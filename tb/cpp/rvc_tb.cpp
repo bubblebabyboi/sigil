@@ -1,4 +1,4 @@
-// Sigil in-house core: RVC decompressor unit testbench.
+// Slopcore in-house core: RVC decompressor unit testbench.
 // Exhaustive: all 65536 parcels compared against a golden
 // expander written directly from the C-extension manual
 // tables (Zca + Zcb + Zcd on RV64), structured differently
@@ -10,9 +10,9 @@
 
 #include "verilated.h"
 #include "verilated_cov.h"
-#include "Vsigil_rvc.h"
+#include "Vslop_rvc.h"
 
-static Vsigil_rvc* dut;
+static Vslop_rvc* dut;
 static long checks = 0, fails = 0;
 
 namespace gold {
@@ -233,7 +233,7 @@ int main(int argc, char** argv) {
   VerilatedContext context;
   context.commandArgs(argc, argv);
   const char* cov_path = std::getenv("COV_FILE");
-  dut = new Vsigil_rvc{&context};
+  dut = new Vslop_rvc{&context};
 
   for (uint32_t c = 0; c < 65536; c++) {
     if ((c & 3) == 3) continue;  // not a 16-bit parcel

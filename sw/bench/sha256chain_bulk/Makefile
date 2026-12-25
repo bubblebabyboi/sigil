@@ -1,11 +1,11 @@
-# Bulk hashing benchmark (../sha256chain/README.md). Built with the Sigil
+# Bulk hashing benchmark (../sha256chain/README.md). Built with the Slopcore
 # SDK; run by the performance harness:
 # make -C sim perf BENCHES=sha256chain_bulk. `make` here builds
 # build/sha256chain_bulk.{elf,bin,dis}; `make run` runs it on soc_rtl_tb.
 # Needs python3 (../sha256chain/gen_kat.py: the expected digests for this
 # buffer size, from hashlib).
 PROG      := sha256chain_bulk
-SIGIL_SDK := ../../sdk
+SLOP_SDK := ../../sdk
 OUT       ?= build
 COMMON    := ../sha256chain
 SRCS      := sha256chain_bulk.c $(COMMON)/sha256_sw.c $(COMMON)/sha256_rvv.c \
@@ -20,7 +20,7 @@ EXTRA_CFLAGS += -falign-functions=64
 EXTRA_CFLAGS += -DSHA256CHAIN_KIB=$(BENCH_ITERATIONS) \
                 -DSHA256CHAIN_KAT_H='"$(notdir $(KAT_H))"' -I$(OUT) -I$(COMMON)
 
-include $(SIGIL_SDK)/sdk.mk
+include $(SLOP_SDK)/sdk.mk
 
 $(ELF): $(KAT_H) $(COMMON)/gen_kat.py $(COMMON)/sha256_bench.h
 

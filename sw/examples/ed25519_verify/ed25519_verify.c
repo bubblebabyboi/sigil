@@ -1,6 +1,6 @@
 /* ed25519_verify: verify an Ed25519 signature with the SDK driver.
  *
- * sigil_ed25519_verify() (sw/sdk/lib/ed25519.c) runs every field
+ * slop_ed25519_verify() (sw/sdk/lib/ed25519.c) runs every field
  * operation mod 2^255 - 19 on the accelerator's field unit and hashes
  * SHA-512(R || A || M) on the streaming hash engine. Use this file as a
  * template: replace the key, message and signature with your own.
@@ -15,7 +15,7 @@
  * RFC 8032 TEST 1.)
  * One verify is about 7.4M cycles (thousands of field ops over MMIO):
  * ~0.12 s at the interim 62.5 MHz F2 clock, ~13 s in soc_rtl_tb. */
-#include "sigil.h"
+#include "slop.h"
 
 static const uint8_t pub[32] = {
     0x3d, 0x40, 0x17, 0xc3, 0xe8, 0x43, 0x89, 0x5a, 0x92, 0xb7, 0x0a,
@@ -34,26 +34,26 @@ static const uint8_t sig[64] = {
 
 int main(void) {
   /* 1. Genuine signature. */
-  sigil_perf_t p = sigil_perf_now();
-  int rc = sigil_ed25519_verify(pub, msg, sizeof msg, sig);
-  sigil_perf_t t = sigil_perf_since(p);
-  sigil_printf("verify(RFC 8032 TEST 2) = %d in %lu cycles (%lu instructions)\n",
+  slop_perf_t p = slop_perf_now();
+  int rc = slop_ed25519_verify(pub, msg, sizeof msg, sig);
+  slop_perf_t t = slop_perf_since(p);
+  slop_printf("verify(RFC 8032 TEST 2) = %d in %lu cycles (%lu instructions)\n",
                rc, (unsigned long)t.cycles, (unsigned long)t.instret);
-  SIGIL_CHECK(rc == SIGIL_ED25519_OK);
+  SLOP_CHECK(rc == SLOP_ED25519_OK);
 
   /* 2. Different message, same signature. */
   const uint8_t other[1] = {0x73};
-  rc = sigil_ed25519_verify(pub, other, sizeof other, sig);
-  sigil_printf("verify(changed message) = %d\n", rc);
-  SIGIL_CHECK(rc == SIGIL_ED25519_MISMATCH);
+  rc = slop_ed25519_verify(pub, other, sizeof other, sig);
+  slop_printf("verify(changed message) = %d\n", rc);
+  SLOP_CHECK(rc == SLOP_ED25519_MISMATCH);
 
   /* 3. S = 2^255 - 1 >= L. */
   uint8_t bad[64];
   memcpy(bad, sig, 32);
   memset(bad + 32, 0xff, 32);
   bad[63] = 0x7f;
-  rc = sigil_ed25519_verify(pub, msg, sizeof msg, bad);
-  sigil_printf("verify(S >= L) = %d\n", rc);
-  SIGIL_CHECK(rc == SIGIL_ED25519_BAD_S);
+  rc = slop_ed25519_verify(pub, msg, sizeof msg, bad);
+  slop_printf("verify(S >= L) = %d\n", rc);
+  SLOP_CHECK(rc == SLOP_ED25519_BAD_S);
   return 0;
 }

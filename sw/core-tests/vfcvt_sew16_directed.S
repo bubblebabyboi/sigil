@@ -24,7 +24,7 @@
 // Expected values follow the spec; the same program runs on Spike
 // when assembled with -DSPIKE_HTIF (tohost exit) and passes there.
 // Before the SEW=16 conversions were enabled (RTL up to 4958c3f)
-// Sigil trapped all six and failed at test 1.
+// Slopcore trapped all six and failed at test 1.
 // Convention: t0 = test number, exit store 0 = pass.
     .option arch, +v
     .option norvc  // norvc last: gas 13 .option arch resets it

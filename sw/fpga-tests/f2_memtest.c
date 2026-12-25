@@ -1,7 +1,7 @@
 /* F2 memory test from the core (issues #65, #66): sparse address test
  * over all of DDR4 (PA 0x8000_0000 + 64 GiB) and HBM (PA 0x10_8000_0000
  * + 16 GiB), then load latency and sequential read rate of each.
- * The full-range pass at AXI speed is the host's job (sigil_host
+ * The full-range pass at AXI speed is the host's job (slop_host
  * --memtest, the CL memory engine); this one checks the whole path
  * from the core: L1 refills / write-backs, the bridge's 80 GiB window,
  * the SmartConnect, the SLR crossings and both memories.

@@ -2,8 +2,8 @@
  * the streaming hash engine (docs/SPEC.md section 3.1).
  *
  * The engine takes the message 4 bytes per MMIO store (HDATA), pads in
- * hardware on HFIN, and exposes the digest on HDOUT. sigil_hash()
- * does the whole sequence; sigil_hash_init/update/final stream a
+ * hardware on HFIN, and exposes the digest on HDOUT. slop_hash()
+ * does the whole sequence; slop_hash_init/update/final stream a
  * message in pieces of any size. Checks:
  *   1. SHA-512 at lengths around the 128-byte block boundary
  *      (0, 3, 111, 112, 127, 128, 129, 255, 1000) vs Python hashlib
@@ -18,7 +18,7 @@
  * Messages: an LCG byte stream, x = x * 1103515245 + 12345 (32-bit,
  * seed 12345), byte = (x >> 16) & 0xff; the expected values below are
  * Python hashlib over the same bytes. */
-#include "sigil.h"
+#include "slop.h"
 
 #define N 1000
 static uint8_t msg[N];
@@ -75,15 +75,15 @@ static int eq_hex(const uint8_t *b, const char *hex, size_t n) {
 
 /* Feed msg[0..len) in pieces of 1, 2, 3, ... bytes. */
 static void hash_pieces(int mode, uint32_t len, uint8_t *out, size_t outlen) {
-  sigil_hash_init(mode);
+  slop_hash_init(mode);
   uint32_t off = 0, piece = 1;
   while (off < len) {
     uint32_t n = len - off < piece ? len - off : piece;
-    sigil_hash_update(msg + off, n);
+    slop_hash_update(msg + off, n);
     off += n;
     piece++;
   }
-  SIGIL_CHECK(sigil_hash_final(out, outlen) == 0);
+  SLOP_CHECK(slop_hash_final(out, outlen) == 0);
 }
 
 int main(void) {
@@ -96,49 +96,49 @@ int main(void) {
 
   /* 1, 2: known answers at every length in the tables. */
   for (unsigned i = 0; i < COUNT(kSha512); i++) {
-    SIGIL_CHECK(sigil_hash(SIGIL_HASH_SHA512, msg, kSha512[i].len, out, 64) == 0);
-    SIGIL_CHECK(eq_hex(out, kSha512[i].hex, 64));
+    SLOP_CHECK(slop_hash(SLOP_HASH_SHA512, msg, kSha512[i].len, out, 64) == 0);
+    SLOP_CHECK(eq_hex(out, kSha512[i].hex, 64));
   }
-  sigil_printf("SHA-512: %u lengths ok\n", (unsigned)COUNT(kSha512));
+  slop_printf("SHA-512: %u lengths ok\n", (unsigned)COUNT(kSha512));
   for (unsigned i = 0; i < COUNT(kSha3); i++) {
-    SIGIL_CHECK(sigil_hash(SIGIL_HASH_SHA3_256, msg, kSha3[i].len, out, 32) == 0);
-    SIGIL_CHECK(eq_hex(out, kSha3[i].hex, 32));
+    SLOP_CHECK(slop_hash(SLOP_HASH_SHA3_256, msg, kSha3[i].len, out, 32) == 0);
+    SLOP_CHECK(eq_hex(out, kSha3[i].hex, 32));
   }
-  sigil_printf("SHA3-256: %u lengths ok\n", (unsigned)COUNT(kSha3));
+  slop_printf("SHA3-256: %u lengths ok\n", (unsigned)COUNT(kSha3));
 
   /* 3. FIPS 180-4 / FIPS 202 "abc". */
-  SIGIL_CHECK(sigil_hash(SIGIL_HASH_SHA512, "abc", 3, out, 64) == 0);
-  SIGIL_CHECK(eq_hex(out,
+  SLOP_CHECK(slop_hash(SLOP_HASH_SHA512, "abc", 3, out, 64) == 0);
+  SLOP_CHECK(eq_hex(out,
                      "ddaf35a193617abacc417349ae20413112e6fa4e89a97ea20a9eeee64b55d39a"
                      "2192992a274fc1a836ba3c23a3feebbd454d4423643ce80e2a9ac94fa54ca49f",
                      64));
-  SIGIL_CHECK(sigil_hash(SIGIL_HASH_SHA3_256, "abc", 3, out, 32) == 0);
-  SIGIL_CHECK(eq_hex(out, "3a985da74fe225b2045c172d6bd390bd855f086e3e9d525b46bfe24511431532",
+  SLOP_CHECK(slop_hash(SLOP_HASH_SHA3_256, "abc", 3, out, 32) == 0);
+  SLOP_CHECK(eq_hex(out, "3a985da74fe225b2045c172d6bd390bd855f086e3e9d525b46bfe24511431532",
                      32));
-  sigil_printf("SHA3-256(\"abc\") = ");
-  sigil_print_hex(out, 32);
-  sigil_putc('\n');
+  slop_printf("SHA3-256(\"abc\") = ");
+  slop_print_hex(out, 32);
+  slop_putc('\n');
 
   /* 4. Streaming in uneven pieces == one shot. */
-  hash_pieces(SIGIL_HASH_SHA512, N, out, 64);
-  SIGIL_CHECK(eq_hex(out, kSha512[COUNT(kSha512) - 1].hex, 64));
-  hash_pieces(SIGIL_HASH_SHA3_256, N, out, 32);
-  SIGIL_CHECK(eq_hex(out, kSha3[COUNT(kSha3) - 1].hex, 32));
-  sigil_printf("piecewise streaming ok\n");
+  hash_pieces(SLOP_HASH_SHA512, N, out, 64);
+  SLOP_CHECK(eq_hex(out, kSha512[COUNT(kSha512) - 1].hex, 64));
+  hash_pieces(SLOP_HASH_SHA3_256, N, out, 32);
+  SLOP_CHECK(eq_hex(out, kSha3[COUNT(kSha3) - 1].hex, 32));
+  slop_printf("piecewise streaming ok\n");
 
   /* 5. SHAKE256, 300 output bytes = 136 + 136 + 28 (two squeezes). */
-  SIGIL_CHECK(sigil_hash(SIGIL_HASH_SHAKE256, msg, N, out, 300) == 0);
-  SIGIL_CHECK(eq_hex(out, kShake300, 300));
-  sigil_printf("SHAKE256 300-byte output ok\n");
+  SLOP_CHECK(slop_hash(SLOP_HASH_SHAKE256, msg, N, out, 300) == 0);
+  SLOP_CHECK(eq_hex(out, kShake300, 300));
+  slop_printf("SHAKE256 300-byte output ok\n");
 
   /* Throughput for 1000-byte messages (cycles per byte x100). */
-  sigil_perf_t p = sigil_perf_now();
-  sigil_hash(SIGIL_HASH_SHA512, msg, N, out, 64);
-  uint64_t c512 = sigil_perf_since(p).cycles;
-  p = sigil_perf_now();
-  sigil_hash(SIGIL_HASH_SHA3_256, msg, N, out, 32);
-  uint64_t c3 = sigil_perf_since(p).cycles;
-  sigil_printf("1000 bytes: SHA-512 %lu cycles (%lu.%02lu cycles/byte), "
+  slop_perf_t p = slop_perf_now();
+  slop_hash(SLOP_HASH_SHA512, msg, N, out, 64);
+  uint64_t c512 = slop_perf_since(p).cycles;
+  p = slop_perf_now();
+  slop_hash(SLOP_HASH_SHA3_256, msg, N, out, 32);
+  uint64_t c3 = slop_perf_since(p).cycles;
+  slop_printf("1000 bytes: SHA-512 %lu cycles (%lu.%02lu cycles/byte), "
                "SHA3-256 %lu cycles (%lu.%02lu cycles/byte)\n",
                (unsigned long)c512, (unsigned long)(c512 / N),
                (unsigned long)(c512 % N / 10), (unsigned long)c3,

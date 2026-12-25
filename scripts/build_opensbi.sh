@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build OpenSBI v1.9 (generic platform, fw_jump) for Sigil (issues #21,
+# Build OpenSBI v1.9 (generic platform, fw_jump) for Slopcore (issues #21,
 # #68) and the device trees (scripts/build_dtbs.sh).
 #   fw_jump at 0x8000_0000, next stage (Linux Image) at 0x8020_0000,
 #   FDT relocated to / passed at 0x8300_0000 (the boot ROM's a1).
@@ -19,10 +19,10 @@ OSBI_TAG=v1.9
 OSBI_COMMIT=cbf9f6734dd85a982c63e3cb5db7ffe09da839ca
 
 if { ! command -v riscv64-linux-gnu-gcc || ! command -v dtc; } >/dev/null 2>&1 \
-   && [ -z "${SIGIL_IN_DOCKER:-}" ]; then
+   && [ -z "${SLOP_IN_DOCKER:-}" ]; then
   command -v docker >/dev/null || {
     echo "error: need riscv64-linux-gnu-gcc and dtc, or Docker" >&2; exit 1; }
-  exec docker run --rm -e SIGIL_IN_DOCKER=1 -v "$PWD:/work" -w /work ubuntu:24.04 \
+  exec docker run --rm -e SLOP_IN_DOCKER=1 -v "$PWD:/work" -w /work ubuntu:24.04 \
     bash -euo pipefail -c '
       apt-get update -qq
       DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends \

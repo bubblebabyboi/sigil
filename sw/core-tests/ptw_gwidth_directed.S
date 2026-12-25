@@ -1,7 +1,7 @@
 // Stale walker response after a G-stage GPA-width fault (issue #73
 // skeptic review of the fetch-walk preemption fix).
 //
-// sigil_mmu leaves W_G_READ without a walker grant in one more case
+// slop_mmu leaves W_G_READ without a walker grant in one more case
 // besides flush/abort and data-miss preemption: g_width_fault (the
 // GPA to translate has bits above 40 set), which ends the walk in
 // its first W_G_READ cycle. In that same cycle the core's walk_issue

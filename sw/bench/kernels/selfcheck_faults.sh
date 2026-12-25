@@ -36,16 +36,16 @@ run_case() { # name file sed-script
   {
     echo "## case $name: $file"
     diff "$here/$file" "$d/$file" | sed 's/^/   /'
-    if ! make -s -C "$d" SIGIL_SDK="$root/sw/sdk" BENCH_ITERATIONS=1 OUT="$d/build" \
+    if ! make -s -C "$d" SLOP_SDK="$root/sw/sdk" BENCH_ITERATIONS=1 OUT="$d/build" \
          >"$d/build.log" 2>&1; then
       echo "   build failed"; sed 's/^/   /' "$d/build.log"
     fi
     "$tb" 200000000 --mem-lat 1:1 --mem-gap 0 --mem-ready 100 \
       --load 0x80000000="$d/build/kernels.bin" \
-      --exit-string "SIGIL TEST PASS kernels" --fail-string "SIGIL TEST FAIL" \
-      +sigil_perf="$d/run.perf" >"$d/run.log" 2>&1
+      --exit-string "SLOP TEST PASS kernels" --fail-string "SLOP TEST FAIL" \
+      +slop_perf="$d/run.perf" >"$d/run.log" 2>&1
     rc=$?
-    grep -E "MISMATCH|KAT|guard band|CHECK OK|SIGIL TEST|TB (PASS|FAIL)" "$d/run.log" | sed 's/^/   /'
+    grep -E "MISMATCH|KAT|guard band|CHECK OK|SLOP TEST|TB (PASS|FAIL)" "$d/run.log" | sed 's/^/   /'
     if [ $rc -ne 0 ]; then
       echo "   testbench exit status $rc: failed, as required"
     else

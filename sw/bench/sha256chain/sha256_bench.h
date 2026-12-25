@@ -9,8 +9,8 @@
  *                  implementation (scalar, RVV, accelerator), the
  *                  benchmark seeds and message, helpers
  *
- * The accelerator side is the SDK driver as is (sigil.h:
- * sigil_sha256, sigil_sha256_block, sigil_hash). */
+ * The accelerator side is the SDK driver as is (slop.h:
+ * slop_sha256, slop_sha256_block, slop_hash). */
 #ifndef SHA256_BENCH_H
 #define SHA256_BENCH_H
 

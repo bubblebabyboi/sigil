@@ -1,5 +1,5 @@
-// Unit testbench for sigil_mbus_axi4 (issue #52): a randomized
-// mbus master (the role of sigil_soc_top's mem_* port) against the
+// Unit testbench for slop_mbus_axi4 (issue #52): a randomized
+// mbus master (the role of slop_soc_top's mem_* port) against the
 // AXI4 slave model (tb/cpp/axi4_slave_model.h) with seeded random
 // latency, R gaps and AW/W/AR backpressure, for any AXI data width
 // the build selects (-GAXI_DATA_W=..., -DAXI_DW_BYTES=...).
@@ -24,7 +24,7 @@
 //
 // Usage: axi_bridge_tb [--txns N] [--quiesce PCT] [axi options]
 // Exit 0 on PASS, 1 on a data/protocol mismatch, 4 on an AXI rule.
-#include "Vsigil_mbus_axi4.h"
+#include "Vslop_mbus_axi4.h"
 #include "verilated.h"
 #include "axi4_slave_model.h"
 
@@ -79,7 +79,7 @@ int main(int argc, char** argv) {
 
   VerilatedContext ctx;
   ctx.commandArgs(argc, argv);
-  const std::unique_ptr<Vsigil_mbus_axi4> dut{new Vsigil_mbus_axi4{&ctx}};
+  const std::unique_ptr<Vslop_mbus_axi4> dut{new Vslop_mbus_axi4{&ctx}};
   dut->clk_i = 0;
   dut->rst_ni = 0;
   dut->quiesce_i = 0;

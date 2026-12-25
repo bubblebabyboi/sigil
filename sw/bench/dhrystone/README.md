@@ -1,7 +1,7 @@
 # Dhrystone 2.1
 
 Reinhold P. Weicker's Dhrystone, C version 2.1 (May 1988), ported to the
-Sigil SDK for the performance harness (`make -C sim perf
+Slopcore SDK for the performance harness (`make -C sim perf
 BENCHES=dhrystone`, [`docs/PERFORMANCE.md`](../../../docs/PERFORMANCE.md)).
 
 ## Source
@@ -16,18 +16,18 @@ parsing it, without running it.
 |---|---|---|
 | `dhry.h` | `6593c6e4e8fe3a483925b2fb6e100d9e65451633da5f519cc40ba49b93859010` | unchanged |
 | `dhry_2.c` | `7954383013caead70e8283375b249ecbaa1aaf092b526acbcac3f187a015c108` | unchanged |
-| `dhry_1.c` | `442e47760cd43c1e6d87cfc0c03134101d97110d417e11a29b5ed42c0eb4767b` | port hunks only, all inside `#ifdef SIGIL_PORT` |
+| `dhry_1.c` | `442e47760cd43c1e6d87cfc0c03134101d97110d417e11a29b5ed42c0eb4767b` | port hunks only, all inside `#ifdef SLOP_PORT` |
 
 The port changes to `dhry_1.c` are:
 
-1. The number of runs is `SIGIL_DHRY_RUNS` (= `BENCH_ITERATIONS`)
+1. The number of runs is `SLOP_DHRY_RUNS` (= `BENCH_ITERATIONS`)
    instead of `scanf`.
-2. `sigil_perf_begin()` comes right after the original *Start timer*
-   block, and `sigil_dhry_perf = sigil_perf_end()` right before the
+2. `slop_perf_begin()` comes right after the original *Start timer*
+   block, and `slop_dhry_perf = slop_perf_end()` right before the
    *Stop timer* block. These calls delimit the measured region: exactly
    the `Number_Of_Runs` loop.
 3. The wall-clock arithmetic and `%f` printout at the end are replaced
-   by `sigil_dhry_finish(...)`. It checks **every** final value that
+   by `slop_dhry_finish(...)`. It checks **every** final value that
    `dhry_1.c` prints against its "should be" value: the globals, both
    records (including `Next_Ptr_Glob->Ptr_Comp == Ptr_Glob->Ptr_Comp`),
    the locals and the strings. It then prints the hardware-counter
@@ -37,10 +37,10 @@ The port changes to `dhry_1.c` are:
 Port glue, outside the measured region except `strcpy`:
 
 - `port/stdio.h` is found first through `-Iport`. It maps `printf` to
-  the SDK's `sigil_printf`.
-- `sigil_port.c` provides `malloc` (the SDK bump allocator), `strcpy`
+  the SDK's `slop_printf`.
+- `slop_port.c` provides `malloc` (the SDK bump allocator), `strcpy`
   (a byte loop, like the SDK's `strcmp`), a `time()` stub, and
-  `sigil_dhry_finish`.
+  `slop_dhry_finish`.
 
 ## Build
 
@@ -50,19 +50,19 @@ The flags are those of `sw/sdk/sdk.mk` (GCC, `-O2 -mstrict-align
 
 - `-fno-inline`: the ground rules ("no procedure merging", `RATIONALE`
   §5);
-- `-DSIGIL_PORT -DTIME -DSIGIL_DHRY_RUNS=<n> -Iport`;
+- `-DSLOP_PORT -DTIME -DSLOP_DHRY_RUNS=<n> -Iport`;
 - `-Wno-implicit-int -Wno-implicit-function-declaration
   -Wno-return-type -Wno-pointer-to-int-cast` for the 1988 K&R C, which
   GCC 14+ otherwise rejects.
 
 `dhry_1.c` and `dhry_2.c` are separate translation units (no LTO), as
-the ground rules require. The SDK's `sigil_perf_*` helpers are
+the ground rules require. The SDK's `slop_perf_*` helpers are
 `always_inline`, so the region edges have no calls under `-fno-inline`.
 
 ## Variants (`bench.json`)
 
 - **`scalar`** is the DMIPS/MHz headline:
-  `SIGIL_MARCH=rv64gc_zba_zbb_zbc_zbs_zcb_zicond_zbkb_zbkx_zkne_zknd_zknh`,
+  `SLOP_MARCH=rv64gc_zba_zbb_zbc_zbs_zcb_zicond_zbkb_zbkx_zkne_zknd_zknh`,
   the SDK ISA without V.
 - **`sdk`** uses the SDK default `-march` (with V). GCC's RISC-V
   backend expands the 56-byte record assignment in `Proc_1`

@@ -1,7 +1,7 @@
 # Vector and FP kernels: C vs RVV
 
 Thirteen small compute kernels, each measured as portable C and as RVV
-1.0 C intrinsics (Zve64d, VLEN-agnostic code; VLEN 512 on Sigil), and
+1.0 C intrinsics (Zve64d, VLEN-agnostic code; VLEN 512 on Slopcore), and
 each checked bit for bit against a scalar reference whose output is
 itself checked against a host-computed known answer. Run by the
 performance harness ([`docs/PERFORMANCE.md`](../../../docs/PERFORMANCE.md)):
@@ -135,7 +135,7 @@ sums mod 2^32 / 2^64), which also makes them order-independent.
 
 ## Output
 
-Besides the harness's `SIGIL PERF` lines, the program prints one summary
+Besides the harness's `SLOP PERF` lines, the program prints one summary
 per kernel from the hardware counters (what an F2 run reports):
 
 ```text

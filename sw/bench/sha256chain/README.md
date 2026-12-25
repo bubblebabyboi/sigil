@@ -1,6 +1,6 @@
 # SHA-256 hash chain and bulk hashing
 
-Issue [#10](https://github.com/bubblebabyboi/sigil/issues/10) for the
+Issue [#10](https://github.com/bubblebabyboi/slopcore/issues/10) for the
 performance harness ([`docs/PERFORMANCE.md`](../../../docs/PERFORMANCE.md)).
 Two benchmarks share the implementations in this directory:
 
@@ -24,10 +24,10 @@ The build needs `python3` (see *Validation*).
 | 0 | SHA-256, plain C | SHA-256 of the buffer, plain C |
 | 1 | SHA-256, C + Zknh | SHA-256 of the buffer, C + Zknh |
 | 2 | SHA-256, RVV ×16: 16 independent chains | SHA-256 of 16 equal segments, RVV ×16 |
-| 3 | SHA-256 on the accelerator, `sigil_sha256_block()` | SHA-512 on the accelerator, `sigil_hash()` |
-| 4 | SHA-256 on the accelerator, `sigil_sha256()` | SHA3-256 on the accelerator, `sigil_hash()` |
-| 5 | SHA-512 chain on the accelerator, `sigil_hash()` | |
-| 6 | SHA3-256 chain on the accelerator, `sigil_hash()` | |
+| 3 | SHA-256 on the accelerator, `slop_sha256_block()` | SHA-512 on the accelerator, `slop_hash()` |
+| 4 | SHA-256 on the accelerator, `slop_sha256()` | SHA3-256 on the accelerator, `slop_hash()` |
+| 5 | SHA-512 chain on the accelerator, `slop_hash()` | |
+| 6 | SHA3-256 chain on the accelerator, `slop_hash()` | |
 
 - **Plain C** ([`sha256_sw.c`](sha256_sw.c)): the FIPS 180-4 textbook
   form: a 64-word schedule array and eight working variables. GCC
@@ -76,8 +76,8 @@ The build needs `python3` (see *Validation*).
     therefore runs SHA-512 and SHA3-256 on the streaming engine, which
     accepts 4 bytes per MMIO store and pads in hardware, and has no
     SHA-256 accelerator region.
-  - `sigil_sha256_block()` takes the chain step in word form: the 8
-    digest words are the next message words 0–7. `sigil_sha256()` is
+  - `slop_sha256_block()` takes the chain step in word form: the 8
+    digest words are the next message words 0–7. `slop_sha256()` is
     the byte API, which packs, pads and unpacks the bytes on every call.
   - The SHA-512 chain hashes the whole 64-byte digest at each step.
 
@@ -95,7 +95,7 @@ image holds every implementation. The variant is `sdk`. The Makefiles add
   hash at offset 2 mod 4 and 6,753 at offset 0. Before the flag was
   added, the code linked before the function decided the offset, and
   that code changed with the iteration count.
-- The SDK's `sigil_hash` chains gained the most: the SHA-512 chain took
+- The SDK's `slop_hash` chains gained the most: the SHA-512 chain took
   43% more cycles before alignment (evidence:
   `docs/evidence/perf-sha256chain-56-2026-10-22`).
 - With the flag, each region's code placement does not depend on the
@@ -117,7 +117,7 @@ Each region is a single call: the accelerator loops are functions too.
 ## Validation
 
 A run passes only if every check below passes. Otherwise the program
-calls `sigil_fail()`.
+calls `slop_fail()`.
 
 1. **Known answers, before any region**
    ([`sha256_kat.c`](sha256_kat.c)). They also warm the caches with the
@@ -127,8 +127,8 @@ calls `sigil_fail()`.
    - **RVV.** All 16 lanes, with one- and two-block messages. At
      vl = 5, the tail lanes must be left untouched. At vl = 3, the RVV
      chain must equal the plain-C chain.
-   - **Accelerator, SHA-256.** `""` and `"abc"`, through `sigil_sha256()`
-     and `sigil_sha256_block()`. These are one-block messages only (see
+   - **Accelerator, SHA-256.** `""` and `"abc"`, through `slop_sha256()`
+     and `slop_sha256_block()`. These are one-block messages only (see
      above).
    - **Accelerator, SHA-512 (FIPS 180-4).** `"abc"` and the 896-bit
      message.
@@ -145,7 +145,7 @@ calls `sigil_fail()`.
 
 ## Output
 
-Each region prints the harness's `SIGIL PERF` line and a `RESULT` line
+Each region prints the harness's `SLOP PERF` line and a `RESULT` line
 with:
 - cycles per hash (or per KiB);
 - bytes/cycle, counting 32 message bytes per SHA-256 or SHA3-256 hash

@@ -1,7 +1,7 @@
 // AXI4 slave memory model + protocol checker for the FPGA bridge
 // testbenches (issue #52): tb/cpp/axi_bridge_tb.cpp (the
-// sigil_mbus_axi4 bridge alone) and tb/cpp/fpga_top_tb.cpp
-// (sigil_fpga_top). Plays the role of the F2 Shell DDR4 AXI port.
+// slop_mbus_axi4 bridge alone) and tb/cpp/fpga_top_tb.cpp
+// (slop_fpga_top). Plays the role of the F2 Shell DDR4 AXI port.
 //
 // Timing knobs (seeded, so runs reproduce):
 //   lat_min..lat_max  cycles from AR acceptance to the first R
@@ -31,8 +31,8 @@
 //   - (slave side, self-check) RVALID/BVALID held until READY.
 // Response ordering is by construction (in-order queues, one ID);
 // the testbenches check the returned data against a reference.
-#ifndef SIGIL_AXI4_SLAVE_MODEL_H_
-#define SIGIL_AXI4_SLAVE_MODEL_H_
+#ifndef SLOP_AXI4_SLAVE_MODEL_H_
+#define SLOP_AXI4_SLAVE_MODEL_H_
 
 #include <cstdint>
 #include <cstdio>
@@ -449,7 +449,7 @@ class Axi4SlaveModel {
   uint64_t b_stall_ = 0;
 };
 
-// ---- Verilator glue (ports named m_axi_* as in sigil_mbus_axi4) ----
+// ---- Verilator glue (ports named m_axi_* as in slop_mbus_axi4) ----
 namespace axi_detail {
 template <typename T>
 void ToBytes(const T& v, uint8_t* out, int n) {
@@ -523,4 +523,4 @@ AxiM AxiSample(Top* dut, int dw) {
   return m;
 }
 
-#endif  // SIGIL_AXI4_SLAVE_MODEL_H_
+#endif  // SLOP_AXI4_SLAVE_MODEL_H_

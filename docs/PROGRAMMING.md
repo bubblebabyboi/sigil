@@ -1,8 +1,8 @@
-# Programming the Sigil SoC
+# Programming the Slopcore SoC
 
-This guide covers writing bare-metal C programs for the Sigil SoC, running
+This guide covers writing bare-metal C programs for the Slopcore SoC, running
 them in the RTL simulator, and running them on an AWS EC2 F2 FPGA with
-the host runtime and Sigil's public AFI. Programs use the
+the host runtime and Slopcore's public AFI. Programs use the
 small SDK in `sw/sdk/`. The examples in `sw/examples/` are short,
 commented templates. Each one checks its own results, so they also
 serve as regression tests (`make -C sim examples`).
@@ -51,7 +51,7 @@ the same hardware, see [`LINUX.md`](LINUX.md).
   the vector unit (`mstatus.FS`/`VS` = Initial; both reset to Off, and FP
   or vector instructions trap while they are Off), installs the SDK trap
   vector, clears `.bss`, calls `main()`, and passes its return value to
-  `sigil_exit()`.
+  `slop_exit()`.
 
 ## 2. Toolchain
 
@@ -113,12 +113,12 @@ make -C sw/examples/hello run
 Output:
 
 ```text
-Hello from Sigil!
+Hello from Slopcore!
 misa = 0x80000000003411af: RV64ABCDFHIMSUV
 loop of 1000 iterations: 2002 instructions, 8037 cycles
 5000-cycle delay: mtime +5035, mcycle +5034, time CSR 34290
 total: 44391 cycles, 11755 instructions retired
-SIGIL TEST PASS hello
+SLOP TEST PASS hello
 SOC RTL TB PASS (exit string at 55920 cycles)
 ```
 
@@ -133,14 +133,14 @@ make -C sw/myprog run      # run on soc_rtl_tb to its PASS/FAIL line
 
 The template's `Makefile` uses the folder name as the program name. It
 finds `sw/sdk` when the folder is in `sw/` or at the repository root.
-From anywhere else, run `make SIGIL_SDK=/path/to/sigil/sw/sdk`. A
+From anywhere else, run `make SLOP_SDK=/path/to/slopcore/sw/sdk`. A
 minimal Makefile:
 
 ```make
 PROG      := myprog            # image and test name
 SRCS      := myprog.c util.c   # optional; default: every *.c and *.S in the folder
-SIGIL_SDK := ../sdk            # path to sw/sdk
-include $(SIGIL_SDK)/sdk.mk
+SLOP_SDK := ../sdk            # path to sw/sdk
+include $(SLOP_SDK)/sdk.mk
 ```
 
 Variables you can set: `OUT` (build directory), `OPT` (default `-O2`),
@@ -152,38 +152,38 @@ no separate library to keep up to date.
 
 ## 4. Memory map
 
-The same map is used by the RTL SoC (`rtl/soc/sigil_soc_top.sv`),
-`sw/linux/sigil.dts` and the FPGA build. Constants are in `sigil.h`.
+The same map is used by the RTL SoC (`rtl/soc/slop_soc_top.sv`),
+`sw/linux/slop.dts` and the FPGA build. Constants are in `slop.h`.
 
 | Address | Size | Device | SDK constant |
 |---|---|---|---|
-| `0x0000_1000` | 4 KiB | boot ROM (jumps to `0x8000_0000`) | `SIGIL_BOOTROM_BASE` |
-| `0x0010_0000` | 4 KiB | test finisher (32-bit write: `0x5555` power off, `0x7777` reboot, `(code << 16) \| 0x3333` fail); on the F2 `sigil_host` ends the run on power off (exit 0) or fail (exit 1); a reboot reloads the boot images and restarts (`--on-reboot rerun`, the default) or exits 5 (`--on-reboot exit`) | — |
-| `0x0010_1000` | 4 KiB | RTC (`google,goldfish-rtc` registers; set to the host's wall clock by `sigil_host`) | — |
-| `0x0200_0000` | 64 KiB | CLINT: `msip` +0x0, `mtimecmp` +0x4000, `mtime` +0xBFF8 | `SIGIL_CLINT_*` |
-| `0x0C00_0000` | 64 MiB | PLIC | `SIGIL_PLIC_BASE` |
-| `0x1000_0000` | 256 B | 16550 UART (byte registers; THR/RBR +0, LSR +5) | `SIGIL_UART_*` |
-| `0x2000_0000` | registers 0x00–0xA0 | crypto accelerator (`docs/SPEC.md` section 3, `sw/sigil_crypto.h`) | `SIGIL_CRYPTO_BASE`, `SIGIL_*` |
-| `0x8000_0000` | 128 MiB (simulators, SDK); F2: 80 GiB, [section 8.1](#81-the-f2-memory-map-64-gib-ddr4-and-16-gib-hbm) | RAM (cacheable) | `SIGIL_RAM_BASE`, `SIGIL_RAM_SIZE` |
+| `0x0000_1000` | 4 KiB | boot ROM (jumps to `0x8000_0000`) | `SLOP_BOOTROM_BASE` |
+| `0x0010_0000` | 4 KiB | test finisher (32-bit write: `0x5555` power off, `0x7777` reboot, `(code << 16) \| 0x3333` fail); on the F2 `slop_host` ends the run on power off (exit 0) or fail (exit 1); a reboot reloads the boot images and restarts (`--on-reboot rerun`, the default) or exits 5 (`--on-reboot exit`) | — |
+| `0x0010_1000` | 4 KiB | RTC (`google,goldfish-rtc` registers; set to the host's wall clock by `slop_host`) | — |
+| `0x0200_0000` | 64 KiB | CLINT: `msip` +0x0, `mtimecmp` +0x4000, `mtime` +0xBFF8 | `SLOP_CLINT_*` |
+| `0x0C00_0000` | 64 MiB | PLIC | `SLOP_PLIC_BASE` |
+| `0x1000_0000` | 256 B | 16550 UART (byte registers; THR/RBR +0, LSR +5) | `SLOP_UART_*` |
+| `0x2000_0000` | registers 0x00–0xA0 | crypto accelerator (`docs/SPEC.md` section 3, `sw/slop_crypto.h`) | `SLOP_CRYPTO_BASE`, `SLOP_*` |
+| `0x8000_0000` | 128 MiB (simulators, SDK); F2: 80 GiB, [section 8.1](#81-the-f2-memory-map-64-gib-ddr4-and-16-gib-hbm) | RAM (cacheable) | `SLOP_RAM_BASE`, `SLOP_RAM_SIZE` |
 
 Image layout (`sw/sdk/link.ld`): `.text` (startup code first), then
 `.rodata`, `.data`, `.bss`, and a 64 KiB stack. The flat `.bin` file
 holds `.text` through `.data` and is loaded at `0x8000_0000`. `.bss`
-and the stack take no space in the file. `sigil_alloc()` hands out the
+and the stack take no space in the file. `slop_alloc()` hands out the
 RAM between the end of the stack (`_end`) and the end of RAM.
 
 ## 5. SDK reference
 
-Include `sigil.h` and nothing else. It includes `sw/sigil_crypto.h`,
+Include `slop.h` and nothing else. It includes `sw/slop_crypto.h`,
 the accelerator register map. The SDK sources are:
 
 | File | Contents |
 |---|---|
-| `sw/sdk/include/sigil.h` | the whole API (documented inline) |
-| `sw/sdk/lib/crt0.S` | `_start`, trap vector `sigil_trap_entry` |
+| `sw/sdk/include/slop.h` | the whole API (documented inline) |
+| `sw/sdk/lib/crt0.S` | `_start`, trap vector `slop_trap_entry` |
 | `sw/sdk/lib/runtime.c` | UART, printf-lite, pass/fail, trap dispatch, delays, allocator, `memcpy`/`memset`/`memmove`/`memcmp`/`strlen`/`strcmp` |
 | `sw/sdk/lib/accel.c` | SHA-256, streaming hash and field-unit drivers |
-| `sw/sdk/lib/ed25519.c` | `sigil_ed25519_verify()` |
+| `sw/sdk/lib/ed25519.c` | `slop_ed25519_verify()` |
 | `sw/sdk/link.ld`, `sw/sdk/sdk.mk` | link script, build rules |
 | `sw/sdk/template/` | starting point for a new program |
 
@@ -191,37 +191,37 @@ the accelerator register map. The SDK sources are:
 
 | Function | Notes |
 |---|---|
-| `sigil_putc(c)`, `sigil_puts(s)` | blocking UART output; `'\n'` is sent as `"\r\n"` |
-| `sigil_getc()` | next received byte or -1 (non-blocking) |
-| `sigil_printf(fmt, ...)` | `%c %s %d %i %u %x %X %p %%`, `l`/`ll`/`z` modifiers, `0` and `-` flags, width. No floating point. |
-| `sigil_print_fixed(x, decimals)` | prints a double in fixed-point notation |
-| `sigil_print_hex(buf, n)` | prints bytes as lowercase hex |
+| `slop_putc(c)`, `slop_puts(s)` | blocking UART output; `'\n'` is sent as `"\r\n"` |
+| `slop_getc()` | next received byte or -1 (non-blocking) |
+| `slop_printf(fmt, ...)` | `%c %s %d %i %u %x %X %p %%`, `l`/`ll`/`z` modifiers, `0` and `-` flags, width. No floating point. |
+| `slop_print_fixed(x, decimals)` | prints a double in fixed-point notation |
+| `slop_print_hex(buf, n)` | prints bytes as lowercase hex |
 
-**Pass/fail and halting:** `sigil_pass()`, `sigil_fail(why)`,
-`sigil_exit(code)`, `SIGIL_CHECK(cond)`, `sigil_set_test_name(name)`,
-`sigil_halt()`. See [section 6](#6-passfail-convention).
+**Pass/fail and halting:** `slop_pass()`, `slop_fail(why)`,
+`slop_exit(code)`, `SLOP_CHECK(cond)`, `slop_set_test_name(name)`,
+`slop_halt()`. See [section 6](#6-passfail-convention).
 
-**CSRs, counters and barriers:** `sigil_csr_read(csr)`,
-`sigil_csr_write/set/clear(csr, v)` (names such as `mstatus`, `mie`,
-`frm`, `vlenb`), `sigil_rdcycle()`, `sigil_rdinstret()`,
-`sigil_rdtime()`, `sigil_perf_now()` / `sigil_perf_since()`,
-`sigil_delay_cycles(n)`, `sigil_fence()`, `sigil_fence_i()`,
-`sigil_wfi()`.
+**CSRs, counters and barriers:** `slop_csr_read(csr)`,
+`slop_csr_write/set/clear(csr, v)` (names such as `mstatus`, `mie`,
+`frm`, `vlenb`), `slop_rdcycle()`, `slop_rdinstret()`,
+`slop_rdtime()`, `slop_perf_now()` / `slop_perf_since()`,
+`slop_delay_cycles(n)`, `slop_fence()`, `slop_fence_i()`,
+`slop_wfi()`.
 
-**Timer and interrupts:** `sigil_mtime()`, `sigil_set_mtimecmp(t)`,
-`sigil_timer_after(ticks)`, `sigil_timer_off()`,
-`sigil_irq_enable(SIGIL_MIE_MTIE | ...)`, `sigil_irq_global_enable()`
-/ `_disable()`, `sigil_set_irq_handler(fn)`,
-`sigil_set_exc_handler(fn)`, `sigil_next_pc(pc)`. See
+**Timer and interrupts:** `slop_mtime()`, `slop_set_mtimecmp(t)`,
+`slop_timer_after(ticks)`, `slop_timer_off()`,
+`slop_irq_enable(SLOP_MIE_MTIE | ...)`, `slop_irq_global_enable()`
+/ `_disable()`, `slop_set_irq_handler(fn)`,
+`slop_set_exc_handler(fn)`, `slop_next_pc(pc)`. See
 [section 10](#10-interrupts-and-the-timer).
 
-**Memory:** `sigil_alloc(n, align)` is a bump allocator with no
-free. The `SIGIL_REG8/32/64(addr)` macros give volatile MMIO access.
+**Memory:** `slop_alloc(n, align)` is a bump allocator with no
+free. The `SLOP_REG8/32/64(addr)` macros give volatile MMIO access.
 
-**Accelerator:** `sigil_sha256()`, `sigil_sha256_block()`,
-`sigil_hash()`, `sigil_hash_init/update/final()`,
-`sigil_fe_modsel()`, `sigil_fe_set_modulus()`,
-`sigil_fe_add/sub/mul/pow()`, `sigil_ed25519_verify()`. See
+**Accelerator:** `slop_sha256()`, `slop_sha256_block()`,
+`slop_hash()`, `slop_hash_init/update/final()`,
+`slop_fe_modsel()`, `slop_fe_set_modulus()`,
+`slop_fe_add/sub/mul/pow()`, `slop_ed25519_verify()`. See
 [section 9](#9-crypto-and-hash-accelerator).
 
 ## 6. Pass/fail convention
@@ -229,20 +229,20 @@ free. The `SIGIL_REG8/32/64(addr)` macros give volatile MMIO access.
 Every SDK program ends with exactly one of these lines on the UART:
 
 ```text
-SIGIL TEST PASS <name>
-SIGIL TEST FAIL <name>: <reason>
+SLOP TEST PASS <name>
+SLOP TEST FAIL <name>: <reason>
 ```
 
-`<name>` is `PROG` from the Makefile (or `sigil_set_test_name()`). The
+`<name>` is `PROG` from the Makefile (or `slop_set_test_name()`). The
 following produce these lines:
 
 - **Return from `main()`:** 0 prints PASS. Anything else prints
   `FAIL ...: exit code N`.
-- **`sigil_pass()` / `sigil_fail(why)`:** call these from anywhere.
-- **`SIGIL_CHECK(cond)`:** prints `check failed at file.c:LINE: cond`,
+- **`slop_pass()` / `slop_fail(why)`:** call these from anywhere.
+- **`SLOP_CHECK(cond)`:** prints `check failed at file.c:LINE: cond`,
   then FAIL.
 - **An unhandled exception:** prints
-  `SIGIL TRAP mcause=0x2 (illegal instruction) mepc=0x... mtval=0x...`,
+  `SLOP TRAP mcause=0x2 (illegal instruction) mepc=0x... mtval=0x...`,
   then FAIL.
 - **An interrupt with no handler installed:** prints FAIL.
 
@@ -255,19 +255,19 @@ The harnesses detect these markers:
 
 | Harness | Pass | Fail |
 |---|---|---|
-| `soc_rtl_tb`, `fpga_top_tb` | `--exit-string "SIGIL TEST PASS <name>"`: exit 0 | `--fail-string "SIGIL TEST FAIL"`: exit 1 (after the rest of that line) |
-| `sigil_host` (F2) | `SIGIL TEST PASS` is a default pass marker: exit 0 | its default fail marker `FAIL` matches `SIGIL TEST FAIL`: exit 1 |
+| `soc_rtl_tb`, `fpga_top_tb` | `--exit-string "SLOP TEST PASS <name>"`: exit 0 | `--fail-string "SLOP TEST FAIL"`: exit 1 (after the rest of that line) |
+| `slop_host` (F2) | `SLOP TEST PASS` is a default pass marker: exit 0 | its default fail marker `FAIL` matches `SLOP TEST FAIL`: exit 1 |
 
 Neither simulator harness recognizes a halted hart, so a program that
 hangs instead of printing a marker ends at the cycle limit (exit 2,
-`TIMEOUT`). Don't print `FAIL` in normal output: `sigil_host`'s
+`TIMEOUT`). Don't print `FAIL` in normal output: `slop_host`'s
 default fail marker is any occurrence of `FAIL`.
 
 ## 7. Running in simulation
 
 ### soc_rtl_tb (RTL SoC)
 
-`build/sim/soc_rtl_tb` is the Verilated `sigil_soc_top`. Core, caches,
+`build/sim/soc_rtl_tb` is the Verilated `slop_soc_top`. Core, caches,
 fabric, boot ROM, CLINT, PLIC, UART and crypto are all RTL. The
 harness provides only the RAM behind the SoC's memory port and captures
 the UART. Build it with `make -C sim ../build/sim/soc_rtl_tb` (the
@@ -275,7 +275,7 @@ SDK's `make run` does this for you).
 
 ```sh
 build/sim/soc_rtl_tb [max_cycles] --load 0x80000000=build/myprog.bin \
-    --exit-string "SIGIL TEST PASS myprog" --fail-string "SIGIL TEST FAIL" \
+    --exit-string "SLOP TEST PASS myprog" --fail-string "SLOP TEST FAIL" \
     [--uart-log FILE] [--uart-in FILE] [--trace-traps] [--no-cache] \
     [--mem-lat A:B] [--mem-gap N] [--mem-ready PCT] [--mem-seed S] [--boot 0xADDR]
 ```
@@ -285,7 +285,7 @@ build/sim/soc_rtl_tb [max_cycles] --load 0x80000000=build/myprog.bin \
 | `max_cycles` | cycle limit (default 100M), then `SOC RTL TB TIMEOUT`, exit 2 |
 | `--load ADDR=FILE` | copy a flat binary into RAM (repeatable) |
 | `--exit-string` / `--fail-string` | UART text that ends the run: exit 0 / 1 |
-| `--uart-in FILE` | bytes fed to the UART receiver (read with `sigil_getc()`) |
+| `--uart-in FILE` | bytes fed to the UART receiver (read with `slop_getc()`) |
 | `--uart-log FILE` | also write the UART output to a file |
 | `--trace-traps` | log every trap the core takes (cycle, mcause, PC) to stderr, interrupts included |
 | `--no-cache` | L1 caches off; every access goes to the bus |
@@ -299,7 +299,7 @@ about 0.5 million SoC cycles per second, so a 15M-cycle program
 
 ### fpga_top_tb (FPGA top)
 
-`build/sim/fpga_top_tb` simulates `rtl/fpga/sigil_fpga_top.sv`, the
+`build/sim/fpga_top_tb` simulates `rtl/fpga/slop_fpga_top.sv`, the
 wrapper the F2 build uses. The SoC sits behind an AXI4 DDR bridge, and
 the UART is a FIFO that the host drains. It takes the same `--load`,
 `--exit-string` and `--fail-string` arguments, plus DDR-like AXI
@@ -332,21 +332,21 @@ register BAR. The core clock is interim: **62.5 MHz** (`AWS_CLK_GEN`
 recipe B1) until timing closes at 100 MHz. The public AFI is
 **`agfi-0c8aa56fde1a48495`** (it supersedes `agfi-0a1fd54ef68bdc754`,
 whose core has the MMU walker race,
-[#74](https://github.com/bubblebabyboi/sigil/issues/74)).
+[#74](https://github.com/bubblebabyboi/slopcore/issues/74)).
 
 The quickest start is the playground setup on a new `f2.6xlarge`
 (FPGA Developer AMI), which installs the SDK, a RISC-V GCC and
-`sigil_host`, loads the AFI and adds `sigil-run`:
+`slop_host`, loads the AFI and adds `slop-run`:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/bubblebabyboi/sigil/main/fpga/scripts/f2_playground_setup.sh | bash
-~/bin/sigil-run ~/hello/hello.c   # build with the SDK template, run on the FPGA
-~/bin/sigil-run prog.bin          # or run an image you built
+curl -fsSL https://raw.githubusercontent.com/bubblebabyboi/slopcore/main/fpga/scripts/f2_playground_setup.sh | bash
+~/bin/slop-run ~/hello/hello.c   # build with the SDK template, run on the FPGA
+~/bin/slop-run prog.bin          # or run an image you built
 ```
 
-The host runtime is `fpga/host/sigil_host.c`. Build it on the F2
+The host runtime is `fpga/host/slop_host.c`. Build it on the F2
 instance against the aws-fpga SDK (setup steps in
-[`FPGA_F2.md`](FPGA_F2.md#flash-sigil-on-your-own-f2)):
+[`FPGA_F2.md`](FPGA_F2.md#flash-slopcore-on-your-own-f2)):
 
 ```sh
 make -C fpga/host SDK_DIR=<aws-fpga>/sdk
@@ -356,10 +356,10 @@ To run an SDK program:
 
 ```sh
 sudo fpga-load-local-image -S 0 -I agfi-0c8aa56fde1a48495 -H     # if the slot does not have it (fpga-describe-local-image -S 0 -H)
-sudo fpga/host/sigil_host --bin build/myprog.bin --timeout 30
+sudo fpga/host/slop_host --bin build/myprog.bin --timeout 30
 ```
 
-What `sigil_host` does:
+What `slop_host` does:
 
 1. Loads the AFI if you pass `--afi agfi-...`. Leave it out when the AFI
    is already loaded: every load resets the FPGA, and the next run zeroes
@@ -369,7 +369,7 @@ What `sigil_host` does:
 3. Holds the SoC in reset and waits for DDR4 and HBM.
 4. Zeroes all 64 GiB of DDR4 once per AFI load (about 17 s). DDR4 has
    ECC, and reading memory that was never written is an error
-   ([#62](https://github.com/bubblebabyboi/sigil/issues/62)).
+   ([#62](https://github.com/bubblebabyboi/slopcore/issues/62)).
 5. Copies the `.bin` to DDR4 at SoC address `0x8000_0000`
    (`--bin F` = `--load 0x80000000=F`; load addresses must be 64-byte
    aligned).
@@ -386,7 +386,7 @@ Other useful options:
 
 | Option | Effect |
 |---|---|
-| `--stdin` | forwards your terminal to the UART receiver (`sigil_getc()`) |
+| `--stdin` | forwards your terminal to the UART receiver (`slop_getc()`) |
 | `--console` | interactive raw terminal (no markers, no timeout); Ctrl-] detaches |
 | `--load 0xADDR=F` | an extra image anywhere in DDR4 or HBM, e.g. input data |
 | `--save 0xADDR=F:SIZE` | after the run, writes SIZE bytes (K/M/G) of memory to a file |
@@ -399,12 +399,12 @@ Other useful options:
 `--ignore-mem-err` is no longer needed with this AFI (#62 is fixed by
 the DDR4 zeroing); it only matters for the first public AFI,
 `agfi-035116450e0a0d093` (#55, 128 MiB, no HBM), which still works with
-the current `sigil_host`; its core also has the walker race (#74), so
+the current `slop_host`; its core also has the walker race (#74), so
 use it for bare-metal programs only.
 
-`sigil_host` recognises `SIGIL TEST PASS` (and the older `SOC CRYPTO
+`slop_host` recognises `SLOP TEST PASS` (and the older `SOC CRYPTO
 PASS`, ... markers) by default, and its default fail marker `FAIL`
-matches `SIGIL TEST FAIL`; `--exit` / `--fail` override them.
+matches `SLOP TEST FAIL`; `--exit` / `--fail` override them.
 
 Status: on a real `f2.6xlarge` at a measured 62.5 MHz, the platform AFI
 `agfi-0a1fd54ef68bdc754` ran the firmware tests and all 7 SDK examples
@@ -425,13 +425,13 @@ On the F2 the SoC's RAM is all of the FPGA's memory
 
 | SoC physical address | Size | Memory | Notes |
 |---|---|---|---|
-| `0x0_8000_0000` – `0x10_7FFF_FFFF` | 64 GiB | DDR4 | ECC; zeroed by `sigil_host` once per AFI load |
+| `0x0_8000_0000` – `0x10_7FFF_FFFF` | 64 GiB | DDR4 | ECC; zeroed by `slop_host` once per AFI load |
 | `0x10_8000_0000` – `0x14_7FFF_FFFF` | 16 GiB | HBM | no ECC; **not** zeroed (`--scrub-hbm` does it): write before you read |
-| above `0x14_8000_0000` | — | none | reads return 0, writes are dropped, and `sigil_host` stops with a memory error |
+| above `0x14_8000_0000` | — | none | reads return 0, writes are dropped, and `slop_host` stops with a memory error |
 
 Both are ordinary cacheable memory: a pointer is all it takes. The SDK
-uses only the first 128 MiB (`SIGIL_RAM_SIZE`, `sw/sdk/link.ld`,
-`sigil_alloc()`), the window every simulator has, so the rest of DDR4
+uses only the first 128 MiB (`SLOP_RAM_SIZE`, `sw/sdk/link.ld`,
+`slop_alloc()`), the window every simulator has, so the rest of DDR4
 and all of HBM are yours to manage. The example
 [`hbm_touch`](../sw/examples/hbm_touch/hbm_touch.c) does it with a
 bump allocator over HBM:
@@ -461,10 +461,10 @@ at +32 GiB, checks the first buffer again (no aliasing) and prints the
 cycles per 64-byte line of each pass. It passes on `fpga_top_tb_f2`
 (`make -C sim fpgatop-f2-examples`; 5.37M cycles with simulated AXI
 timing, which says nothing about F2 latency; built with GCC 16.1 and
-with Ubuntu's GCC 13.2, which `sigil-run` uses;
+with Ubuntu's GCC 13.2, which `slop-run` uses;
 [`evidence/linux-user-docs-73-2026-10-22/`](evidence/linux-user-docs-73-2026-10-22/hbm_touch-gcc16.fpgatop-f2.log)). It needs the F2 map, so
 it does not run on `soc_rtl_tb` or `fpga_top_tb` (128 MiB). On the F2:
-`~/bin/sigil-run ~/sigil/sw/examples/hbm_touch/hbm_touch.c` (not yet
+`~/bin/slop-run ~/slopcore/sw/examples/hbm_touch/hbm_touch.c` (not yet
 run on the F2 itself). The same kinds of accesses from the core
 (`sw/fpga-tests/f2_memtest.c`, a sparse test over all of DDR4 and HBM)
 passed on the F2 with 0 errors.
@@ -479,10 +479,10 @@ Things to know:
 - **Big inputs and outputs:** put data into memory before the run and
   read results back after it, at PCIe speed (3.6 GB/s load, about
   1 GB/s save):
-  `sudo fpga/host/sigil_host --bin prog.bin --load 0x1080000000=input.bin --save 0x1100000000=out.bin:64M`.
+  `sudo fpga/host/slop_host --bin prog.bin --load 0x1080000000=input.bin --save 0x1100000000=out.bin:64M`.
 - **The D$ is write-back** and the host's view of memory does not see
   dirty lines: data the program wrote reaches DDR4/HBM when the line is
-  evicted or after `sigil_fence_i()` (which writes back the whole D$).
+  evicted or after `slop_fence_i()` (which writes back the whole D$).
   Call it before the program ends if the host will `--save` that data.
 - Between AFI loads, DDR4 keeps what earlier runs wrote (it is zeroed
   only once per load); HBM is zeroed only with `--scrub-hbm`.
@@ -494,10 +494,10 @@ details are in `docs/SPEC.md` section 3. Phase 0 is a functional
 accelerator, **not** side-channel hardened, and the SDK code is
 variable-time. Do not use it with private keys.
 
-**SHA-256** (`sigil_sha256(msg, len, digest)`): the engine compresses
+**SHA-256** (`slop_sha256(msg, len, digest)`): the engine compresses
 **one 512-bit block from the IV per start, with no chaining**. The
 driver pads in software, so a message can be at most 55 bytes
-(`SIGIL_SHA256_MAX_LEN`). For a longer message the driver returns -1.
+(`SLOP_SHA256_MAX_LEN`). For a longer message the driver returns -1.
 Hash longer messages in software (`sw/examples/sha256_accel` has a
 compact C version, plus a Zknh version), or use SHA-512 / SHA3 on the
 streaming engine. Measured on a 55-byte message: accelerator 3,688
@@ -509,12 +509,12 @@ messages of any length, and the hardware does the padding.
 
 ```c
 uint8_t d[64];
-sigil_hash(SIGIL_HASH_SHA512, msg, len, d, 64);   /* one shot */
+slop_hash(SLOP_HASH_SHA512, msg, len, d, 64);   /* one shot */
 
-sigil_hash_init(SIGIL_HASH_SHA3_256);              /* or in pieces */
-sigil_hash_update(part1, n1);
-sigil_hash_update(part2, n2);                      /* any sizes */
-sigil_hash_final(d, 32);
+slop_hash_init(SLOP_HASH_SHA3_256);              /* or in pieces */
+slop_hash_update(part1, n1);
+slop_hash_update(part2, n2);                      /* any sizes */
+slop_hash_final(d, 32);
 ```
 
 Output lengths: SHA-512 gives 64 bytes, SHA3-256 and Keccak-256 give
@@ -527,16 +527,16 @@ the bus stalls a store while the engine's buffer is full.
 **Field unit** (256-bit add, sub and mul mod p):
 
 ```c
-sigil_fe_modsel(SIGIL_MOD_CURVE25519);   /* or SIGIL_MOD_SECP256K1 */
-sigil_fe_t a, b, r;                      /* 4 little-endian 64-bit limbs */
-sigil_fe_mul(&a, &b, &r);
-sigil_fe_set_modulus(&n);                /* any odd modulus, e.g. a group order */
-sigil_fe_pow(&a, &e, &r);
+slop_fe_modsel(SLOP_MOD_CURVE25519);   /* or SLOP_MOD_SECP256K1 */
+slop_fe_t a, b, r;                      /* 4 little-endian 64-bit limbs */
+slop_fe_mul(&a, &b, &r);
+slop_fe_set_modulus(&n);                /* any odd modulus, e.g. a group order */
+slop_fe_pow(&a, &e, &r);
 ```
 
-**Ed25519 verify** (`sigil_ed25519_verify(pub, msg, len, sig)`): RFC
+**Ed25519 verify** (`slop_ed25519_verify(pub, msg, len, sig)`): RFC
 8032 verify. The field ops run on the field unit and SHA-512(R‖A‖M)
-runs on the streaming engine. It returns `SIGIL_ED25519_OK` or a
+runs on the streaming engine. It returns `SLOP_ED25519_OK` or a
 reason (`_BAD_KEY`, `_BAD_S`, `_MISMATCH`). One verify takes about 7.4M
 cycles (`ed25519_verify`). secp256k1 ECDSA verify over the same field
 unit is in `sw/soc-tests/crypto_soc_test.c`; it is not in the SDK yet.
@@ -552,14 +552,14 @@ immediately.
 
 ```c
 static void on_irq(uint64_t irq) {          /* mcause without bit 63 */
-  if (irq == SIGIL_IRQ_M_TIMER) sigil_timer_after(1000);   /* re-arm = clear */
+  if (irq == SLOP_IRQ_M_TIMER) slop_timer_after(1000);   /* re-arm = clear */
 }
 
-sigil_set_irq_handler(on_irq);
-sigil_timer_after(1000);
-sigil_irq_enable(SIGIL_MIE_MTIE);
-sigil_irq_global_enable();
-while (!done) sigil_wfi();
+slop_set_irq_handler(on_irq);
+slop_timer_after(1000);
+slop_irq_enable(SLOP_MIE_MTIE);
+slop_irq_global_enable();
+while (!done) slop_wfi();
 ```
 
 How the trap vector behaves:
@@ -577,14 +577,14 @@ How the trap vector behaves:
 
 Measured in `timer_irq`: from the deadline to the handler's first
 instruction takes about 200 cycles, mostly the register save. For
-software interrupts, write 1 to `SIGIL_CLINT_MSIP` and enable
-`SIGIL_MIE_MSIE`.
+software interrupts, write 1 to `SLOP_CLINT_MSIP` and enable
+`SLOP_MIE_MSIE`.
 
-Exceptions call `sigil_set_exc_handler(fn)` if one is set. Return the
-PC to resume at: `sigil_next_pc(mepc)` skips the faulting instruction,
+Exceptions call `slop_set_exc_handler(fn)` if one is set. Return the
+PC to resume at: `slop_next_pc(mepc)` skips the faulting instruction,
 which may be 2 or 4 bytes because of the C extension. Return 0 to fall
-back to the default, which prints `SIGIL TRAP ...` and fails. The
-external interrupt (PLIC, `SIGIL_MIE_MEIE`) is wired, but the SDK has
+back to the default, which prints `SLOP TRAP ...` and fails. The
+external interrupt (PLIC, `SLOP_MIE_MEIE`) is wired, but the SDK has
 no PLIC helpers yet. The register layout is the standard RISC-V PLIC
 at `0x0C00_0000`.
 
@@ -632,14 +632,14 @@ instructions. It may move an FP operation across a `csrw frm` or a
 
 ## 13. Performance counters
 
-`sigil_rdcycle()` and `sigil_rdinstret()` read the 64-bit `mcycle` and
+`slop_rdcycle()` and `slop_rdinstret()` read the 64-bit `mcycle` and
 `minstret` counters, which count from reset. Measure a region like
 this:
 
 ```c
-sigil_perf_t p = sigil_perf_now();
+slop_perf_t p = slop_perf_now();
 work();
-sigil_perf_t t = sigil_perf_since(p);   /* t.cycles, t.instret */
+slop_perf_t t = slop_perf_since(p);   /* t.cycles, t.instret */
 ```
 
 Reading `instret` doesn't count the reading instruction itself. In
@@ -648,9 +648,9 @@ exactly 2N + 2. Today's pipeline is in-order and single-issue with
 blocking caches. A cache hit costs 2 cycles, and a taken branch flushes
 2 slots, so a tight loop runs at about 4 cycles per instruction.
 
-For a benchmark, use `sigil_perf_begin()` / `sigil_perf_end()` instead.
+For a benchmark, use `slop_perf_begin()` / `slop_perf_end()` instead.
 They read the same counters, print
-`SIGIL PERF region=0 cycles=<n> instret=<n>`, and also mark the region
+`SLOP PERF region=0 cycles=<n> instret=<n>`, and also mark the region
 for the simulation-only event counters. The markers are writes to
 `mhpmevent31`, which the core ignores. In simulation those counters
 break every cycle of the region down by cause (fetch, branches, D$,
@@ -660,20 +660,20 @@ benchmarks in `sw/bench/`) runs and validates such programs; see
 
 ## 14. Limits and gotchas
 
-- **No OS services.** The SDK provides only what is in `sigil.h`: no
+- **No OS services.** The SDK provides only what is in `slop.h`: no
   libc beyond `mem*`/`strlen`/`strcmp`, no `malloc`/`free` (use
-  `sigil_alloc`), no files, no libm, no C++ runtime (constructors are
+  `slop_alloc`), no files, no libm, no C++ runtime (constructors are
   not run).
 - **Memory:** 128 MiB of RAM in the SDK (on the F2, the rest of DDR4
   and the HBM are there too: [section 8.1](#81-the-f2-memory-map-64-gib-ddr4-and-16-gib-hbm)),
   64 KiB of stack by default (`STACK_SIZE=`). Nothing detects a stack overflow: it silently
   overwrites `.bss`. Large buffers belong in static storage or
-  `sigil_alloc`, not on the stack.
+  `slop_alloc`, not on the stack.
 - **Misaligned loads and stores trap** (cause 4 or 6). The SDK builds
   with `-mstrict-align`. Pointer casts (`*(uint32_t *)p` on a byte
   buffer) are still your responsibility.
 - **Self-modifying or loaded code:** the D$ is write-back and the I$
-  doesn't snoop. After writing instructions, run `sigil_fence_i()`
+  doesn't snoop. After writing instructions, run `slop_fence_i()`
   before executing them. The fence writes back the whole D$ (256+
   cycles) and invalidates the I$.
 - **Devices are uncached and slow next to the core:** each MMIO access
@@ -692,24 +692,24 @@ benchmarks in `sw/bench/`) runs and validates such programs; see
   writing your own trap and page-table setup (as OpenSBI and Linux do;
   see `docs/CORE.md`).
 - **Timeouts:** the simulators stop at the cycle limit (default 100M
-  for `soc_rtl_tb`, 200M with `make run`) and `sigil_host` at
+  for `soc_rtl_tb`, 200M with `make run`) and `slop_host` at
   `--timeout` seconds. Raise them for long programs.
 
 ## 15. Examples
 
 All examples are in `sw/examples/<name>/<name>.c`. Each checks known
 answers or compares two independent computations, and ends with
-`SIGIL TEST PASS <name>`. Cycle counts are from `make -C sim examples`
+`SLOP TEST PASS <name>`. Cycle counts are from `make -C sim examples`
 (`soc_rtl_tb`, random memory latency). The last column is the cycle at
 which PASS was printed, including startup and UART output.
 
 | Example | What it shows and checks | Key numbers | Total cycles |
 |---|---|---|---|
 | [`hello`](../sw/examples/hello/hello.c) | UART, `misa` (RV64 IMAFDC+V present), exact `instret` of a known loop (2N+2), cycles ≥ instructions, `mtime` tracks `mcycle` | 1000-iteration loop: 2,002 instructions, 8,037 cycles | 56k |
-| [`timer_irq`](../sw/examples/timer_irq/timer_irq.c) | CLINT timer: pending but not taken while masked, exactly 10 periodic interrupts while sleeping in `wfi`, none after `sigil_timer_off()`, one `msip` software interrupt | latency ~206 cycles, 10 ticks in 18,312 cycles (9 × 2000 period) | 51k |
+| [`timer_irq`](../sw/examples/timer_irq/timer_irq.c) | CLINT timer: pending but not taken while masked, exactly 10 periodic interrupts while sleeping in `wfi`, none after `slop_timer_off()`, one `msip` software interrupt | latency ~206 cycles, 10 ticks in 18,312 cycles (9 × 2000 period) | 51k |
 | [`sha256_accel`](../sw/examples/sha256_accel/sha256_accel.c) | SHA-256: FIPS vectors in software (C and Zknh), accelerator == known answers, accelerator == software for every length 0..55, 4-block software vs hashlib, 56 bytes rejected | 55 B: accel 3,688 / C 16,271 / Zknh 12,484 cycles | 1.4M |
 | [`hash_stream`](../sw/examples/hash_stream/hash_stream.c) | streaming engine: SHA-512 at 9 lengths around the block size, SHA3-256 at 7 lengths around the rate (vs hashlib), FIPS "abc", piecewise == one-shot, SHAKE256 300-byte output | 1000 B: SHA-512 7.3 cycles/B, SHA3-256 5.8 cycles/B | 277k |
-| [`ed25519_verify`](../sw/examples/ed25519_verify/ed25519_verify.c) | `sigil_ed25519_verify()` on RFC 8032 TEST 2: accept; changed message rejected; S ≥ L rejected | 7.4M cycles per verify | 14.9M |
+| [`ed25519_verify`](../sw/examples/ed25519_verify/ed25519_verify.c) | `slop_ed25519_verify()` on RFC 8032 TEST 2: accept; changed message rejected; S ≥ L rejected | 7.4M cycles per verify | 14.9M |
 | [`vector_dot`](../sw/examples/vector_dot/vector_dot.c) | RVV intrinsics: VLEN = 512, int32 dot product == scalar for lengths 0..100 and 1000, vector byte copy at unaligned offsets with guard bytes intact | see [section 11](#11-vector-code) | 811k |
 | [`hbm_touch`](../sw/examples/hbm_touch/hbm_touch.c) | **F2 memory map only** ([section 8.1](#81-the-f2-memory-map-64-gib-ddr4-and-16-gib-hbm)): a bump allocator over HBM, 256 KiB written and read back at the start and end of HBM and in DDR4 at +32 GiB, no aliasing | `fpga_top_tb_f2`: ~190 cycles per line written, 180 read (simulated AXI timing, not F2 latency) | 5.37M (`fpga_top_tb_f2`, GCC 16.1; 6.15M with Ubuntu's GCC 13.2) |
 | [`fp_math`](../sw/examples/fp_math/fp_math.c) | correctly rounded `fsqrt.d`/`fsqrt.s`, Newton sqrt(2) within 1 ulp in ≤ 6 steps (takes 5), e from its series within 2 ulp, exact dot product, `fmadd` rounds once, `frm` round-up and the NX flag, conversions | 100-element dot: ~2.5k cycles | 47k |

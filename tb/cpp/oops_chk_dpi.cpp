@@ -1,4 +1,4 @@
-// DPI side of tb/sv/sigil_oops_chk.sv (issue #73 oops hunt): an
+// DPI side of tb/sv/slop_oops_chk.sv (issue #73 oops hunt): an
 // architectural shadow of every cacheable 64-bit word the core's
 // data port has stored or loaded, checked against every later
 // load response and (relative to FENCE.I) every fetch response.

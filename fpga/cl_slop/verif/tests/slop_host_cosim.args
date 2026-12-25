@@ -1,0 +1,15 @@
+# Arguments for fpga/host/slop_host.c in test_slop_host_cosim (one per
+# line; paths relative to the XSIM run directory). Timeout is in
+# simulated seconds.
+--recipe-b
+1
+--scrub
+never
+--bin
+../../../fw/hash_soc_test.bin
+--exit
+SOC HASH PASS
+--timeout
+0.02
+--log
+slop_host_uart.log

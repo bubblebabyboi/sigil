@@ -1,4 +1,4 @@
-/* DDR4 vs HBM on Sigil: node 0 is DDR4 (the CPU's node, default for
+/* DDR4 vs HBM on Slopcore: node 0 is DDR4 (the CPU's node, default for
  * malloc), node 1 is the 16 GiB HBM (no CPUs). Allocates a buffer on
  * each node with libnuma, checks where the pages really landed
  * (move_pages query), and times a write pass and a dependent-load

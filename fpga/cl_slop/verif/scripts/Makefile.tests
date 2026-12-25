@@ -1,0 +1,63 @@
+# Slopcore CL XSIM tests (issue #54). Firmware images are read from
+# $CL_DIR/verif/fw (staged by fpga/scripts/sim_cl_slop.sh).
+#
+# The multi-million-cycle images run with the core on recipe B5
+# (100 MHz) and the unused clock groups slowed down: XSIM spends most
+# of its time on the 250 MHz Shell side, so this is ~1.7x faster per
+# core cycle. Clock rate does not change RTL behaviour; the B1
+# (62.5 MHz) build recipe itself is exercised by test_slop_regs,
+# test_slop_hash and test_slop_host_cosim. Clear the variable to run
+# them at B1.
+SLOP_LONG_RUN_DEFINES ?= +define+SLOP_SIM_SLOW_UNUSED_CLKS +define+SLOP_SIM_RECIPE_B5
+
+# OCL registers, clock recipe + measured core clock, PCIS <-> DDR.
+test_slop_regs: TEST=test_slop_regs
+test_slop_regs: all
+
+# Boot ROM -> sochash firmware ("SOC HASH PASS", ~0.1M core cycles).
+test_slop_hash: TEST=test_slop_hash
+test_slop_hash: all
+
+# Boot ROM -> FPGA smoke firmware + virtual-UART RX line ("FPGA SMOKE PASS").
+test_slop_smoke: TEST=test_slop_smoke
+test_slop_smoke: DEFAULT_DEFINES += $(SLOP_LONG_RUN_DEFINES)
+test_slop_smoke: all
+
+# Boot ROM -> socrtl crypto images ("SOC CRYPTO PASS").
+test_slop_crypto: TEST=test_slop_crypto
+test_slop_crypto: DEFAULT_DEFINES += $(SLOP_LONG_RUN_DEFINES)
+test_slop_crypto: all
+
+test_slop_ed25519: TEST=test_slop_ed25519
+test_slop_ed25519: DEFAULT_DEFINES += $(SLOP_LONG_RUN_DEFINES)
+test_slop_ed25519: all
+
+# Boot ROM -> OpenSBI fw_jump + DTB -> S-mode hello ("HELLO FROM S-MODE").
+test_slop_hello: TEST=test_slop_hello
+test_slop_hello: DEFAULT_DEFINES += $(SLOP_LONG_RUN_DEFINES)
+test_slop_hello: all
+
+# F2 platform (issues #62-#67): memory engine across 4 GiB and the
+# DDR4/HBM boundary, f2_platform_test.bin (RTC, DDR4/HBM window edges,
+# UART bursts, out-of-window read, test finisher), error capture,
+# PCIS read-back of the core's DDR4/HBM lines.
+test_slop_platform: TEST=test_slop_platform
+test_slop_platform: DEFAULT_DEFINES += $(SLOP_LONG_RUN_DEFINES)
+test_slop_platform: all
+
+# Host runtime (fpga/host/slop_host.c) co-simulated through DPI against
+# the CL; arguments in verif/tests/slop_host_cosim.args.
+test_slop_host_cosim: TEST=test_slop_host_cosim
+test_slop_host_cosim: C_FILES = $(C_SDK_USR_UTILS_DIR)/sh_dpi_tasks.c $(CL_DIR)/../host/slop_host.c $(CL_DIR)/../host/cosim/slop_host_cosim.c
+test_slop_host_cosim: C_INCLUDE_DIRS += $(CL_DIR)/../host $(CL_DIR)/../host/cosim
+test_slop_host_cosim: all
+
+# XSIM speed experiment: sochash with the unused AWS_CLK_GEN groups slowed down.
+test_slop_speed: TEST=test_slop_speed
+test_slop_speed: DEFAULT_DEFINES += +define+SLOP_SIM_SLOW_UNUSED_CLKS
+test_slop_speed: all
+
+# XSIM speed experiment: sochash at recipe B5 (core 100 MHz) with slow unused groups.
+test_slop_speed_b5: TEST=test_slop_speed_b5
+test_slop_speed_b5: DEFAULT_DEFINES += +define+SLOP_SIM_SLOW_UNUSED_CLKS +define+SLOP_SIM_RECIPE_B5
+test_slop_speed_b5: all

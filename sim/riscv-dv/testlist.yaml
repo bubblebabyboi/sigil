@@ -1,4 +1,4 @@
-# Sigil riscv-dv test list (issue #8), for sim/riscv-dv/rdv_regress.py.
+# Slopcore riscv-dv test list (issue #8), for sim/riscv-dv/rdv_regress.py.
 #
 # Every riscv-dv built-in test (yaml/base_testlist.yaml and the
 # target/rv64gc, rv64imc, rv32imcb and rv64gcv lists at the pinned
@@ -107,7 +107,7 @@
 - test: riscv_unaligned_load_store_test
   source: yaml/base_testlist.yaml
   description: >
-    Unaligned loads/stores. Sigil (and the Spike config) trap them; the
+    Unaligned loads/stores. Slopcore (and the Spike config) trap them; the
     generated handler skips the access and resumes (patch AE), so a run
     takes about 2,000 misaligned-access traps.
   # Spike's --instructions budget is charged up to 5,000 per trap.
@@ -234,22 +234,22 @@
     +directed_instr_1=riscv_jal_instr,4
 
 # ---------------------------------------------------------------------
-# Directed programs (Sigil additions, like riscv-dv's --asm_test): the
+# Directed programs (Slopcore additions, like riscv-dv's --asm_test): the
 # extensions pygen cannot generate, through the same Spike comparison.
 # Both are PRNG-driven: the driver assembles them with
 # -DRDV_SEED=<gen_seed>, so each seed is a different program (and a
 # different DUT bus timing).
 # ---------------------------------------------------------------------
-- test: sigil_bitmanip_crypto_test
-  source: Sigil directed (sim/riscv-dv/directed)
+- test: slop_bitmanip_crypto_test
+  source: Slopcore directed (sim/riscv-dv/directed)
   description: >
     PRNG-driven Zba/Zbb/Zbs (RV64 W forms), Zbkb/Zbkc/Zbkx, Zkne/Zknd/Zknh
     and Zicond, 300 iterations, operands from the seeded PRNG.
-  asm: directed/sigil_bitmanip_crypto_test.S
+  asm: directed/slop_bitmanip_crypto_test.S
   march: rv64gc_zba_zbb_zbc_zbs_zbkb_zbkc_zbkx_zkne_zknd_zknh_zicond_zcb
 
-- test: sigil_vector_test
-  source: Sigil directed (sim/riscv-dv/directed)
+- test: slop_vector_test
+  source: Slopcore directed (sim/riscv-dv/directed)
   description: >
     Random RVV (Zve64d, VLEN 512): 24 iterations, each with a random legal
     vtype (SEW 8-64, LMUL mf8-m8, ta/ma), AVL in [0, VLMAX], vxrm, frm and
@@ -257,11 +257,11 @@
     fixed-point, widening/narrowing, mask, permutation, reduction and FP
     instructions, masked and unmasked; the whole vector state is reloaded
     (and so compared) every iteration.
-  asm: directed/sigil_vector_test.S
+  asm: directed/slop_vector_test.S
   march: rv64gcv_zcb
 
-- test: sigil_viota_test
-  source: Sigil directed (sim/riscv-dv/directed)
+- test: slop_viota_test
+  source: Slopcore directed (sim/riscv-dv/directed)
   description: >
     viota.m, self-checking, 96 iterations: random legal vtype (SEW 8-64,
     LMUL mf8-m8, ta/tu, ma/mu), AVL 0/1/2/VLMAX-1/VLMAX/above/random, masked
@@ -270,11 +270,11 @@
     masks; every element of the vd group and every other register checked
     in scalar code (and so compared). One iteration in 16 each: vd not
     aligned, v0.t with vd = v0, vill set (must trap, change nothing).
-  asm: directed/sigil_viota_test.S
+  asm: directed/slop_viota_test.S
   march: rv64gcv_zcb
 
-- test: sigil_viota_sweep_test
-  source: Sigil directed (sim/riscv-dv/directed)
+- test: slop_viota_sweep_test
+  source: Slopcore directed (sim/riscv-dv/directed)
   description: >
     viota.m, self-checking, the same program with VIOTA_SWEEP: a sweep of
     all 1408 combinations of the 22 legal vtypes, tu/ta, mu/ma, unmasked/
@@ -282,34 +282,34 @@
     random), vs2 an odd register (not LMUL-aligned) in 6 of 8 iterations,
     v0 in 1 of 8. Each run is one chunk of 88 combinations, (seed's
     RDV_SEED mod 16); legal encodings only.
-  asm: directed/sigil_viota_test.S
+  asm: directed/slop_viota_test.S
   asm_defs: [VIOTA_SWEEP=1]
   march: rv64gcv_zcb
 
-- test: sigil_viota_vstart_test
-  source: Sigil directed (sim/riscv-dv/directed)
+- test: slop_viota_vstart_test
+  source: Slopcore directed (sim/riscv-dv/directed)
   description: >
-    sigil_viota_test with VIOTA_VSTART: half the iterations run viota.m
+    slop_viota_test with VIOTA_VSTART: half the iterations run viota.m
     after csrw vstart (1..64), which RVV 1.0 sec. 15.8 makes an
     illegal-instruction exception (no register changed, vstart kept).
     Failed before the core's vstart check (RTL up to 4958c3f).
-  asm: directed/sigil_viota_test.S
+  asm: directed/slop_viota_test.S
   asm_defs: [VIOTA_VSTART=1]
   march: rv64gcv_zcb
 
-- test: sigil_viota_overlap_test
-  source: Sigil directed (sim/riscv-dv/directed)
+- test: slop_viota_overlap_test
+  source: Slopcore directed (sim/riscv-dv/directed)
   description: >
-    sigil_viota_test with VIOTA_OVERLAP: half the iterations use a vs2
+    slop_viota_test with VIOTA_OVERLAP: half the iterations use a vs2
     inside the vd group, an encoding RVV 1.0 reserves (sec. 15.8, 5.2);
-    Spike and Sigil raise an illegal-instruction exception for it.
+    Spike and Slopcore raise an illegal-instruction exception for it.
     Failed before the core's overlap check (RTL up to 4958c3f).
-  asm: directed/sigil_viota_test.S
+  asm: directed/slop_viota_test.S
   asm_defs: [VIOTA_OVERLAP=1]
   march: rv64gcv_zcb
 
-- test: sigil_priv_test
-  source: Sigil directed (sim/riscv-dv/directed)
+- test: slop_priv_test
+  source: Slopcore directed (sim/riscv-dv/directed)
   description: >
     Random privileged architecture, 128 iterations: Sv39 test mappings
     (random 4 KiB leaves, Svnapot 64 KiB groups, 2 MiB leaves incl.
@@ -319,13 +319,13 @@
     random mstatus (MPP S/U, SUM, MXR, FS, SIE); each iteration one
     random load, store, AMO, LR, FP load, fetch, EBREAK, S CSR access
     or SFENCE.VMA in S or U, traps handled in M or S as delegated.
-  asm: directed/sigil_priv_test.S
+  asm: directed/slop_priv_test.S
   march: rv64gc
   # Spike's --instructions budget is charged up to 5,000 per trap.
   spike_max_instr: 20000000
 
-- test: sigil_hint_test
-  source: Sigil directed (sim/riscv-dv/directed)
+- test: slop_hint_test
+  source: Slopcore directed (sim/riscv-dv/directed)
   description: >
     HINT encodings (what riscv_hint_instr_test would generate; pygen cannot):
     200 blocks of 24 random 32-bit HINTs (rd = x0: LUI, AUIPC, OP-IMM incl.
@@ -335,11 +335,11 @@
     C.ADD rd = x0, C.SLLI rd = x0 or shamt 0, C.SRLI/C.SRAI shamt 0),
     written to memory and executed after FENCE.I with PRNG data in the
     registers.
-  asm: directed/sigil_hint_test.S
+  asm: directed/slop_hint_test.S
   march: rv64gc
 
-- test: sigil_pmp_test
-  source: Sigil directed (sim/riscv-dv/directed)
+- test: slop_pmp_test
+  source: Slopcore directed (sim/riscv-dv/directed)
   description: >
     PMP matching (priority, NA4/NAPOT/TOR boundaries, partial matches of
     8-byte accesses, L in M) with every access kind in M, M+MPRV (MPP S
@@ -351,26 +351,26 @@
     NA4/TOR/NAPOT entries; a sweep of fixed configurations, then 24
     random iterations (odd seeds end with locked entries). Fails on the
     RTL before 3ae351d (8-byte accesses judged by their first word).
-  asm: directed/sigil_pmp_test.S
+  asm: directed/slop_pmp_test.S
   march: rv64gcvh_zcb
   # About 8,000 traps per run; Spike charges up to 5,000 per trap.
   spike_max_instr: 100000000
 
-- test: sigil_pmp_whole64_test
-  source: Sigil directed (sim/riscv-dv/directed)
+- test: slop_pmp_whole64_test
+  source: Slopcore directed (sim/riscv-dv/directed)
   description: >
-    sigil_pmp_test plus whole-register loads with EEW=64 (vl1re64.v,
+    slop_pmp_test plus whole-register loads with EEW=64 (vl1re64.v,
     vl2re64.v): Spike (and Sail) performs their 8-byte elements as single
     accesses, so an NA4 entry or a TOR boundary splitting an element
     fails it (also in M). Failed before the core checked the first byte
     of each such element as the whole element (9bdd552).
-  asm: directed/sigil_pmp_test.S
+  asm: directed/slop_pmp_test.S
   asm_defs: [PMP_WHOLE64]
   march: rv64gcvh_zcb
   spike_max_instr: 100000000
 
-- test: sigil_vf_nanbox_test
-  source: Sigil directed (sim/riscv-dv/directed)
+- test: slop_vf_nanbox_test
+  source: Slopcore directed (sim/riscv-dv/directed)
   description: >
     The f-register scalar of every .vf instruction (NaN-boxing at SEW=32,
     raw at SEW=64, reserved at SEW 8/16): 28 scalars (boxed/unboxed
@@ -378,14 +378,14 @@
     with random ta/ma, AVL, frm, mask and data; every f-register producer
     followed by a .vf consumer after 0-3 instructions; vtype changes right
     before a .vf; scalar F with unboxed operands; self-checked spec values.
-  asm: directed/sigil_vf_nanbox_test.S
+  asm: directed/slop_vf_nanbox_test.S
   march: rv64gcv_zcb
   # About 5,500 illegal-instruction traps (FP at SEW 8/16, widening at
   # SEW=64 or LMUL=8); Spike charges up to 5,000 instructions per trap.
   spike_max_instr: 60000000
 
-- test: sigil_vfcvt_sew16_test
-  source: Sigil directed (sim/riscv-dv/directed)
+- test: slop_vfcvt_sew16_test
+  source: Slopcore directed (sim/riscv-dv/directed)
   description: >
     FP vector conversions at SEW 16 and 8 without Zvfh/Zvfhmin: the
     int16 <-> f32 widening/narrowing conversions are legal, every form
@@ -394,7 +394,7 @@
     ta/ma and AVL. Failed on the RTL up to 4958c3f (pre-existing): the
     core treated every FP vector instruction at SEW < 32 as reserved,
     including the six int16 <-> f32 conversions, which Spike executes.
-  asm: directed/sigil_vfcvt_sew16_test.S
+  asm: directed/slop_vfcvt_sew16_test.S
   march: rv64gcv_zcb
   spike_max_instr: 20000000
 
@@ -411,7 +411,7 @@
 - test: riscv_ebreak_debug_mode_test
   source: yaml/base_testlist.yaml
   excluded: >
-    Needs debug mode (Sdext, debug ROM); Sigil has none and pygen's
+    Needs debug mode (Sdext, debug ROM); Slopcore has none and pygen's
     gen_debug_rom is a TODO.
 
 - test: riscv_full_interrupt_test
@@ -427,7 +427,7 @@
   source: yaml/base_testlist.yaml
   excluded: >
     Generated by scripts/gen_csr_test.py from a CSR description YAML with
-    per-field WARL/reset behaviour; no Sigil description exists yet, and
+    per-field WARL/reset behaviour; no Slopcore description exists yet, and
     upstream marks it no_iss (RTL-only self-check).
 
 - test: riscv_pmp_test
@@ -443,12 +443,12 @@
     pygen's HINT generation (+hint_instr_ratio, riscv_illegal_instr hint
     path) fails with a constraint solve failure for every seed tried
     (docs/evidence/riscv-dv-8-2026-10-22/critic/hint-test-gen-fail.txt).
-    The HINT encodings run in the directed sigil_hint_test instead.
+    The HINT encodings run in the directed slop_hint_test instead.
 
 - test: riscv_misaligned_instr_test
   source: target/rv32i/testlist.yaml
   excluded: >
-    Targets IALIGN=32 cores (JALR to an address with bit 1 set). Sigil
+    Targets IALIGN=32 cores (JALR to an address with bit 1 set). Slopcore
     has C (IALIGN=16), where such targets are legal and JALR clears bit
     0, so no instruction-address-misaligned exception can occur; the test
     also needs 8 sub-programs.
@@ -463,11 +463,11 @@
 
 - test: riscv_load_store_shared_mem_test
   source: target/multi_harts/testlist.yaml
-  excluded: Multi-hart test (the multi_harts target); Sigil is a single-hart core.
+  excluded: Multi-hart test (the multi_harts target); Slopcore is a single-hart core.
 
 - test: riscv_single_hart_test
   source: target/multi_harts/testlist.yaml
-  excluded: Part of the multi_harts target's list; Sigil is a single-hart core.
+  excluded: Part of the multi_harts target's list; Slopcore is a single-hart core.
 
 - test: riscv_invalid_csr_test
   source: target/rv64gc/testlist.yaml
@@ -512,4 +512,4 @@
   source: target/rv32imcb/testlist.yaml
   excluded: >
     Zbt (cmov/cmix/fsl/fsr) was dropped from the ratified B extension;
-    Sigil does not implement it. Zbb runs in riscv_b_ext_test.
+    Slopcore does not implement it. Zbb runs in riscv_b_ext_test.

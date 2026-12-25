@@ -1,4 +1,4 @@
-# Sigil Linux examples, built on the board (or in QEMU) with Debian's
+# Slopcore Linux examples, built on the board (or in QEMU) with Debian's
 # gcc:  make && make run
 CC      ?= gcc
 CFLAGS  ?= -O2 -Wall

@@ -1,7 +1,7 @@
 /* On-core SoC proof of the streaming hash engine (issue #6): runs on
- * the in-house core inside sigil_soc_top, streams messages into
- * sigil_crypto over MMIO (HDATA stores issued back to back, so the
- * AXI write backpressure through sigil_crypto_bridge is
+ * the in-house core inside slop_soc_top, streams messages into
+ * slop_crypto over MMIO (HDATA stores issued back to back, so the
+ * AXI write backpressure through slop_crypto_bridge is
  * exercised), and reports over the RTL 16550 UART. Expected values
  * come from Python hashlib / sw/hash_kat.py (Keccak-256), and the
  * message generator mirrors hash_kat.message().
@@ -16,7 +16,7 @@
  * Builds with sw/soc-tests/crt.S + link.ld (shared, unmodified). */
 #include <stdint.h>
 
-#include "../sigil_crypto.h"
+#include "../slop_crypto.h"
 
 #define UART ((volatile uint8_t *)0x10000000UL)
 #define REG(a) (*(volatile uint32_t *)(a))
@@ -72,32 +72,32 @@ static int eq_hex(const uint8_t *b, const char *hex, uint32_t n) {
 }
 
 static void wait_done(void) {
-  while ((REG(SIGIL_HSTATUS) & SIGIL_HS_DONE) == 0) {
+  while ((REG(SLOP_HSTATUS) & SLOP_HS_DONE) == 0) {
   }
 }
 
 /* Hash `len` bytes of `m` in `mode`, read `outlen` bytes. */
 static void hash(int mode, const uint8_t *m, uint32_t len, uint8_t *o,
                  uint32_t outlen) {
-  REG(SIGIL_HCTRL) = SIGIL_HCTRL_INIT(mode);
+  REG(SLOP_HCTRL) = SLOP_HCTRL_INIT(mode);
   uint32_t i = 0;
   for (; i + 4 <= len; i += 4) {
-    REG(SIGIL_HDATA) = (uint32_t)m[i] | ((uint32_t)m[i + 1] << 8) |
+    REG(SLOP_HDATA) = (uint32_t)m[i] | ((uint32_t)m[i + 1] << 8) |
                       ((uint32_t)m[i + 2] << 16) |
                       ((uint32_t)m[i + 3] << 24);
   }
   uint32_t tail = 0;
   for (uint32_t b = 0; i + b < len; b++) tail |= (uint32_t)m[i + b] << (8 * b);
-  REG(SIGIL_HFIN) = SIGIL_HFIN_WORD(len - i, tail);
+  REG(SLOP_HFIN) = SLOP_HFIN_WORD(len - i, tail);
   wait_done();
-  uint32_t per = (mode == SIGIL_HASH_SHA512) ? 64 : 136, got = 0;
+  uint32_t per = (mode == SLOP_HASH_SHA512) ? 64 : 136, got = 0;
   for (;;) {
     for (uint32_t k = 0; k < per && got < outlen; k += 4) {
-      uint32_t w = REG(SIGIL_HDOUT);
+      uint32_t w = REG(SLOP_HDOUT);
       for (uint32_t b = 0; b < 4 && got < outlen; b++) o[got++] = (uint8_t)(w >> (8 * b));
     }
     if (got >= outlen) return;
-    REG(SIGIL_HCTRL) = SIGIL_HCTRL_SQUEEZE;
+    REG(SLOP_HCTRL) = SLOP_HCTRL_SQUEEZE;
     wait_done();
   }
 }
@@ -105,7 +105,7 @@ static void hash(int mode, const uint8_t *m, uint32_t len, uint8_t *o,
 int main(void) {
   static const uint8_t abc[3] = {'a', 'b', 'c'};
 
-  hash(SIGIL_HASH_SHA512, abc, 3, out, 64);
+  hash(SLOP_HASH_SHA512, abc, 3, out, 64);
   if (!eq_hex(out,
               "ddaf35a193617abacc417349ae20413112e6fa4e89a97ea20a9eeee64b55d39a"
               "2192992a274fc1a836ba3c23a3feebbd454d4423643ce80e2a9ac94fa54ca49f",
@@ -114,7 +114,7 @@ int main(void) {
 
   gen(1000, 1000);
   uint64_t t0 = rdcycle();
-  hash(SIGIL_HASH_SHA512, msg, 1000, out, 64);
+  hash(SLOP_HASH_SHA512, msg, 1000, out, 64);
   uint64_t t1 = rdcycle();
   if (!eq_hex(out,
               "6966f9f5bb6f7c9ee61d34a700158c050349d383e04a8ff28f991c244ee42dd7"
@@ -123,20 +123,20 @@ int main(void) {
     fail(2);
 
   gen(137, 1);
-  hash(SIGIL_HASH_SHA3_256, msg, 137, out, 32);
+  hash(SLOP_HASH_SHA3_256, msg, 137, out, 32);
   if (!eq_hex(out,
               "448f2376ab4e39a960bb9e1b97ebf5353c3540df0a25f2ce9790d6cf752c9019",
               32))
     fail(3);
 
-  hash(SIGIL_HASH_KECCAK256, abc, 3, out, 32);
+  hash(SLOP_HASH_KECCAK256, abc, 3, out, 32);
   if (!eq_hex(out,
               "4e03657aea45a94fc7d47ba826c8d667c0d1e6e33a64a036ec44f58fa12d6c45",
               32))
     fail(4);
 
   gen(3, 2);
-  hash(SIGIL_HASH_SHAKE256, msg, 3, out, 200);
+  hash(SLOP_HASH_SHAKE256, msg, 3, out, 200);
   if (!eq_hex(out,
               "bc558afb79747dbb68d5eafa8f117dcd6d4d99e16c8fa8a321000d1a7bd7c4bd"
               "f74d60d326408476ba55641a7b176523588c6b620cec22eb11f1710425195add"
@@ -148,7 +148,7 @@ int main(void) {
               200))
     fail(5);
 
-  if (REG(SIGIL_HSTATUS) & SIGIL_HS_ERR) fail(6);
+  if (REG(SLOP_HSTATUS) & SLOP_HS_ERR) fail(6);
 
   puts("SHA-512 1000 B: 0x");
   puthex(t1 - t0);

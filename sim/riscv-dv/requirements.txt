@@ -1,5 +1,5 @@
 # Python packages for riscv-dv's pygen generator (issue #8), pinned to
-# what the Sigil regression was validated with (Python 3.12, Ubuntu
+# what the Slopcore regression was validated with (Python 3.12, Ubuntu
 # 24.04). The first five are riscv-dv's own pins/requirements at commit
 # 0d71c2b6; the rest are their dependencies (pip freeze).
 pyvsc==0.9.1.10086043874

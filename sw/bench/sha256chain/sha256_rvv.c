@@ -22,7 +22,7 @@
  * index i ^ 3) turns each big-endian word into a native one. */
 #include <riscv_vector.h>
 
-#include "sigil.h"
+#include "slop.h"
 #include "sha256_bench.h"
 
 typedef vuint32m1_t V;

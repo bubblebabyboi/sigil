@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# Set up the riscv-dv random-instruction generator for the Sigil
+# Set up the riscv-dv random-instruction generator for the Slopcore
 # regression (issue #8; docs/VERIFICATION.md):
 #   third_party/riscv-dv   pinned clone of chipsalliance/riscv-dv (git-ignored,
 #                          never modified)
 #   build/riscv-dv/venv    Python venv with sim/riscv-dv/requirements.txt
 #   build/riscv-dv/gen     copy of riscv-dv's pygen with
-#                          sim/riscv-dv/patches/pygen-sigil.patch applied and
-#                          the 'sigil' target (sim/riscv-dv/target/sigil) added
+#                          sim/riscv-dv/patches/pygen-slop.patch applied and
+#                          the 'slop' target (sim/riscv-dv/target/slop) added
 # Idempotent; scripts/riscv_dv_regress.sh re-runs it when the patch, the
 # core setting or the pin change. PYTHON= picks the interpreter for the
 # venv (default python3; validated with 3.12).
@@ -17,8 +17,8 @@ RDV_URL=https://github.com/chipsalliance/riscv-dv.git
 RDV_SHA=0d71c2b666dec48dde0b804a2138426da56aa252   # master, 2026-09-21
 RDV=third_party/riscv-dv
 B=build/riscv-dv
-PATCH=sim/riscv-dv/patches/pygen-sigil.patch
-SETTING=sim/riscv-dv/target/sigil/riscv_core_setting.py
+PATCH=sim/riscv-dv/patches/pygen-slop.patch
+SETTING=sim/riscv-dv/target/slop/riscv_core_setting.py
 
 if [ ! -e "$RDV/.git" ]; then
   mkdir -p third_party
@@ -48,7 +48,7 @@ cp -R "$RDV/pygen" "$B/gen/pygen"
 # Some upstream files have CRLF line endings; the patch is against LF.
 find "$B/gen/pygen" -name '*.py' -exec perl -pi -e 's/\r$//' {} +
 patch -s -p1 -d "$B/gen" < "$PATCH"
-mkdir -p "$B/gen/pygen/pygen_src/target/sigil"
-cp "$SETTING" "$B/gen/pygen/pygen_src/target/sigil/riscv_core_setting.py"
+mkdir -p "$B/gen/pygen/pygen_src/target/slop"
+cp "$SETTING" "$B/gen/pygen/pygen_src/target/slop/riscv_core_setting.py"
 cat "$PATCH" "$SETTING" <(echo "$RDV_SHA") | sha256sum | cut -d' ' -f1 > "$B/gen/.stamp"
 echo "riscv-dv $RDV_SHA: patched pygen in $B/gen, venv $B/venv ($("$B/venv/bin/python3" --version))"

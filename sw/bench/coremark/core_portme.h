@@ -1,11 +1,11 @@
-/* CoreMark porting layer for the Sigil SDK (bare metal, M-mode, RV64).
+/* CoreMark porting layer for the Slopcore SDK (bare metal, M-mode, RV64).
  *
- * Only core_portme.{h,c} are Sigil code; the benchmark sources are the
+ * Only core_portme.{h,c} are Slopcore code; the benchmark sources are the
  * unmodified EEMBC files fetched into third_party/coremark by
  * fetch_coremark.sh (README.md). The configuration below follows the
  * EEMBC barebones port; the differences are the 64-bit types an LP64
  * target needs (ee_ptr_int, CORE_TICKS) and the timer (mcycle through
- * the SDK's sigil_perf region, see core_portme.c). */
+ * the SDK's slop_perf region, see core_portme.c). */
 #ifndef CORE_PORTME_H
 #define CORE_PORTME_H
 

@@ -117,8 +117,8 @@ main ()
   printf ("Please give the number of runs through the benchmark: ");
   {
     int n;
-#ifdef SIGIL_PORT
-    n = SIGIL_DHRY_RUNS;        /* Sigil port: no console input */
+#ifdef SLOP_PORT
+    n = SLOP_DHRY_RUNS;        /* Slopcore port: no console input */
 #else
     scanf ("%d", &n);
 #endif
@@ -139,8 +139,8 @@ main ()
 #ifdef TIME
   Begin_Time = time ( (long *) 0);
 #endif
-#ifdef SIGIL_PORT
-  sigil_perf_begin ();          /* Sigil port: measured region starts */
+#ifdef SLOP_PORT
+  slop_perf_begin ();          /* Slopcore port: measured region starts */
 #endif
 
   for (Run_Index = 1; Run_Index <= Number_Of_Runs; ++Run_Index)
@@ -193,8 +193,8 @@ main ()
   /* Stop timer */
   /**************/
   
-#ifdef SIGIL_PORT
-  sigil_dhry_perf = sigil_perf_end (); /* Sigil port: region ends */
+#ifdef SLOP_PORT
+  slop_dhry_perf = slop_perf_end (); /* Slopcore port: region ends */
 #endif
 #ifdef TIMES
   times (&time_info);
@@ -259,9 +259,9 @@ main ()
 
   User_Time = End_Time - Begin_Time;
 
-#ifdef SIGIL_PORT
-  /* Sigil port: check every final value above, report, pass/fail */
-  sigil_dhry_finish (Int_1_Loc, Int_2_Loc, Int_3_Loc, (int) Enum_Loc,
+#ifdef SLOP_PORT
+  /* Slopcore port: check every final value above, report, pass/fail */
+  slop_dhry_finish (Int_1_Loc, Int_2_Loc, Int_3_Loc, (int) Enum_Loc,
                      Str_1_Loc, Str_2_Loc, Number_Of_Runs);
 #else
   if (User_Time < Too_Small_Time)

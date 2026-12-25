@@ -3,7 +3,7 @@
  *
  * Plain strip-mined loops (vsetvl per strip, LMUL 8 for the widest
  * operand), VLEN-agnostic: the same binary is correct on any RVV 1.0
- * Zve64d machine. On Sigil (VLEN 512) a strip is 64 e64 / 128 e32
+ * Zve64d machine. On Slopcore (VLEN 512) a strip is 64 e64 / 128 e32
  * elements. The dot products accumulate per element in a vector
  * register (tail undisturbed, so a short last strip keeps the other
  * lanes) and reduce once at the end, as vectorized code usually does
