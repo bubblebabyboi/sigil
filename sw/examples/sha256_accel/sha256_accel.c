@@ -1,7 +1,7 @@
 /* sha256_accel: SHA-256 on the accelerator vs SHA-256 in software.
  *
  * The accelerator's SHA-256 engine compresses one 512-bit block from
- * the IV per start (no chaining), so sigil_sha256() handles messages
+ * the IV per start (no chaining), so slop_sha256() handles messages
  * of up to 55 bytes (one padded block). Longer messages are hashed in
  * software here. Two software versions are compared:
  *   sw C     plain C (GCC uses Zbb rotates)
@@ -17,7 +17,7 @@
  *   5. the driver rejects a 56-byte message (-1)
  * and prints cycle counts for one block: accelerator vs both software
  * versions. */
-#include "sigil.h"
+#include "slop.h"
 
 /* ---------------- software SHA-256 (FIPS 180-4) ---------------- */
 static const uint32_t K[64] = {
@@ -143,51 +143,51 @@ int main(void) {
   /* 1. Software known answers. */
   sha256_c("", 0, d1);
   sha256_zknh("", 0, d2);
-  SIGIL_CHECK(eq_hex(d1, KAT_EMPTY) && eq_hex(d2, KAT_EMPTY));
+  SLOP_CHECK(eq_hex(d1, KAT_EMPTY) && eq_hex(d2, KAT_EMPTY));
   sha256_c("abc", 3, d1);
   sha256_zknh("abc", 3, d2);
-  SIGIL_CHECK(eq_hex(d1, KAT_ABC) && eq_hex(d2, KAT_ABC));
+  SLOP_CHECK(eq_hex(d1, KAT_ABC) && eq_hex(d2, KAT_ABC));
   sha256_c(m448, 56, d1);
   sha256_zknh(m448, 56, d2);
-  SIGIL_CHECK(eq_hex(d1, KAT_448) && eq_hex(d2, KAT_448));
-  sigil_printf("software SHA-256 (C and Zknh) known answers ok\n");
+  SLOP_CHECK(eq_hex(d1, KAT_448) && eq_hex(d2, KAT_448));
+  slop_printf("software SHA-256 (C and Zknh) known answers ok\n");
 
   /* 2. Accelerator known answers. */
-  SIGIL_CHECK(sigil_sha256("", 0, d3) == 0 && eq_hex(d3, KAT_EMPTY));
-  SIGIL_CHECK(sigil_sha256("abc", 3, d3) == 0 && eq_hex(d3, KAT_ABC));
-  sigil_printf("accelerator SHA-256(\"abc\") = ");
-  sigil_print_hex(d3, 32);
-  sigil_putc('\n');
+  SLOP_CHECK(slop_sha256("", 0, d3) == 0 && eq_hex(d3, KAT_EMPTY));
+  SLOP_CHECK(slop_sha256("abc", 3, d3) == 0 && eq_hex(d3, KAT_ABC));
+  slop_printf("accelerator SHA-256(\"abc\") = ");
+  slop_print_hex(d3, 32);
+  slop_putc('\n');
 
   /* 3. Accelerator vs software, every single-block length. */
-  for (size_t n = 0; n <= SIGIL_SHA256_MAX_LEN; n++) {
-    SIGIL_CHECK(sigil_sha256(pat, n, d3) == 0);
+  for (size_t n = 0; n <= SLOP_SHA256_MAX_LEN; n++) {
+    SLOP_CHECK(slop_sha256(pat, n, d3) == 0);
     sha256_c(pat, n, d1);
-    SIGIL_CHECK(memcmp(d1, d3, 32) == 0);
+    SLOP_CHECK(memcmp(d1, d3, 32) == 0);
   }
-  SIGIL_CHECK(eq_hex(d3, KAT_PAT55));
-  sigil_printf("accelerator == software for lengths 0..55\n");
+  SLOP_CHECK(eq_hex(d3, KAT_PAT55));
+  slop_printf("accelerator == software for lengths 0..55\n");
 
   /* 4. Multi-block message: software only. */
   sha256_c(pat, 200, d1);
   sha256_zknh(pat, 200, d2);
-  SIGIL_CHECK(eq_hex(d1, KAT_PAT200) && eq_hex(d2, KAT_PAT200));
+  SLOP_CHECK(eq_hex(d1, KAT_PAT200) && eq_hex(d2, KAT_PAT200));
 
   /* 5. Too long for the one-block engine. */
-  SIGIL_CHECK(sigil_sha256(pat, 56, d3) == -1);
+  SLOP_CHECK(slop_sha256(pat, 56, d3) == -1);
 
   /* Cycle counts for a 55-byte (one-block) message. */
-  sigil_perf_t p = sigil_perf_now();
-  sigil_sha256(pat, 55, d3);
-  sigil_perf_t accel = sigil_perf_since(p);
-  p = sigil_perf_now();
+  slop_perf_t p = slop_perf_now();
+  slop_sha256(pat, 55, d3);
+  slop_perf_t accel = slop_perf_since(p);
+  p = slop_perf_now();
   sha256_c(pat, 55, d1);
-  sigil_perf_t swc = sigil_perf_since(p);
-  p = sigil_perf_now();
+  slop_perf_t swc = slop_perf_since(p);
+  p = slop_perf_now();
   sha256_zknh(pat, 55, d2);
-  sigil_perf_t swk = sigil_perf_since(p);
-  SIGIL_CHECK(memcmp(d1, d3, 32) == 0 && memcmp(d2, d3, 32) == 0);
-  sigil_printf("SHA-256 of 55 bytes: accelerator %lu cycles (%lu instr), "
+  slop_perf_t swk = slop_perf_since(p);
+  SLOP_CHECK(memcmp(d1, d3, 32) == 0 && memcmp(d2, d3, 32) == 0);
+  slop_printf("SHA-256 of 55 bytes: accelerator %lu cycles (%lu instr), "
                "sw C %lu cycles (%lu instr), sw Zknh %lu cycles (%lu instr)\n",
                (unsigned long)accel.cycles, (unsigned long)accel.instret,
                (unsigned long)swc.cycles, (unsigned long)swc.instret,

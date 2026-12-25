@@ -70,8 +70,8 @@ footprint.
 
 1. A **warm-up** call runs outside the window. It fetches the kernel
    into the I$ and its data into the D$.
-2. `sigil_perf_begin_id(id)`, then the measured kernel call, then
-   `sigil_perf_end_id(id)`.
+2. `slop_perf_begin_id(id)`, then the measured kernel call, then
+   `slop_perf_end_id(id)`.
 3. The `MICRO` line, then the **self-check**: the kernel's result is
    compared with a value computed independently in C, for example
    `x + 3 * ops` for the add chain, the not-taken count of a branch

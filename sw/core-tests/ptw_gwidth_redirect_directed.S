@@ -2,7 +2,7 @@
 // on the data port (issue #73 oops review, other-preemption-paths
 // lens; H extension, two-stage translation).
 //
-// sigil_mmu W_G_READ checks g_width_fault (GPA bits above 40 set)
+// slop_mmu W_G_READ checks g_width_fault (GPA bits above 40 set)
 // before walk_grant_i and goes to W_IDLE in the same cycle that
 // it asserts walk_req_o, so the core issues that state's G-root
 // read (hgatp root + GPA[40:30]*8) onto the data port. Nothing

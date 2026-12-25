@@ -14,10 +14,10 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-IMAGE=${SIGIL_KERNEL_IMAGE:-build/linux/Image-initramfs}
-OUT=${SIGIL_QEMU_LOG:-build/linux/qemu-virt-boot.log}
-RTL_LOG=${SIGIL_RTL_LOG:-docs/evidence/linux-debian-73-2026-10-22/soc-rtl-linux-6.12-boot.log}
-TIMEOUT=${SIGIL_QEMU_TIMEOUT:-90}
+IMAGE=${SLOP_KERNEL_IMAGE:-build/linux/Image-initramfs}
+OUT=${SLOP_QEMU_LOG:-build/linux/qemu-virt-boot.log}
+RTL_LOG=${SLOP_RTL_LOG:-docs/evidence/linux-debian-73-2026-10-22/soc-rtl-linux-6.12-boot.log}
+TIMEOUT=${SLOP_QEMU_TIMEOUT:-90}
 
 if [ ! -f "$IMAGE" ]; then
   echo "error: $IMAGE not found -- run: bash scripts/build_linux_kernel.sh" >&2
@@ -53,8 +53,8 @@ else
     '
 fi
 
-if ! grep -aq 'SIGIL_LINUX_BOOT_OK' "$OUT"; then
-  echo "FAIL: QEMU boot did not reach SIGIL_LINUX_BOOT_OK ($OUT)" >&2
+if ! grep -aq 'SLOP_LINUX_BOOT_OK' "$OUT"; then
+  echo "FAIL: QEMU boot did not reach SLOP_LINUX_BOOT_OK ($OUT)" >&2
   tail -20 "$OUT" >&2 || true
   exit 1
 fi
@@ -63,7 +63,7 @@ fi
 # and the build stamp "(user@host) ... #N SMP <date>", so any build of
 # the same kernel version and compiler compares equal).
 markers() {
-  grep -a -E 'Linux version [0-9]|sigil init: userspace alive|uname: Linux|/proc/version:|SIGIL_LINUX_BOOT_OK' "$1" \
+  grep -a -E 'Linux version [0-9]|slop init: userspace alive|uname: Linux|/proc/version:|SLOP_LINUX_BOOT_OK' "$1" \
     | sed -E 's/\r//g; s/^\[[^]]*\] //; s/\([^()]*@[^()]*\) //; s/#[0-9]+ SMP [A-Z][a-z]{2} [A-Z][a-z]{2} [ 0-9]{2} [0-9:]{8} [A-Z]+ [0-9]{4}/#N SMP <date>/'
 }
 qemu_markers=$(markers "$OUT")

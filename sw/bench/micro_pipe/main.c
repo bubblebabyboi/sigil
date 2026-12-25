@@ -97,8 +97,8 @@ int main(void) {
     static const char *const names[] = {"brpat_never", "brpat_always", "brpat_alt",
                                         "brpat_rand"};
     const uint64_t ptrips = micro_trips(64), pops = ptrips * 64;
-    uint8_t *pat = sigil_alloc(pops, 64);
-    SIGIL_CHECK(pat != NULL);
+    uint8_t *pat = slop_alloc(pops, 64);
+    SLOP_CHECK(pat != NULL);
     for (int k = PAT_NEVER; k <= PAT_RAND; k++) {
       uint64_t nt = make_pattern(pat, pops, k);
       MICRO_REGION(12 + k, names[k], pops, k_brpat(1, pat), r = k_brpat(ptrips, pat));
@@ -138,17 +138,17 @@ int main(void) {
 
   {
     const uint64_t m = 0x0badc0ffee0ddf00ull, v = 0x1122334455667788ull;
-    sigil_csr_write(mscratch, m);
+    slop_csr_write(mscratch, m);
     MICRO_REGION(23, "csrr", ops, k_csrr(1), r = k_csrr(trips));
     micro_check("csrr", "mscratch", r, m);
 
     MICRO_REGION(24, "csrw", ops, k_csrw(1, 0), r = k_csrw(trips, v));
-    micro_check("csrw", "mscratch", sigil_csr_read(mscratch), v);
+    micro_check("csrw", "mscratch", slop_csr_read(mscratch), v);
 
-    sigil_csr_write(mscratch, m);
+    slop_csr_write(mscratch, m);
     MICRO_REGION(25, "csrrw", ops, k_csrrw(1, v), r = k_csrrw(trips, v));
     micro_check("csrrw", "register", r, v);
-    micro_check("csrrw", "mscratch", sigil_csr_read(mscratch), m);
+    micro_check("csrrw", "mscratch", slop_csr_read(mscratch), m);
   }
 
   MICRO_REGION(26, "fence", ops, k_fence(1), r = k_fence(trips));

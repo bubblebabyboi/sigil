@@ -1,5 +1,5 @@
 // Data-miss preemption of a fetch walk whose PTE read is already
-// on the data port (issue #73 Linux oops; fixed by sigil_mmu
+// on the data port (issue #73 Linux oops; fixed by slop_mmu
 // walk_abandon_o, which makes the core drop that read).
 //
 // S-mode code ends a 4 KiB page A with a load from VA_D (a page
@@ -7,7 +7,7 @@
 // NOPs, so IF runs on into page B, misses the TLB and starts a
 // fetch walk whose root read (root[0]) goes onto the data port
 // while the load is still in ID/EX. The load then reaches MEM
-// with a TLB miss of its own: sigil_mmu preempts the fetch walk
+// with a TLB miss of its own: slop_mmu preempts the fetch walk
 // ("an older data miss preempts a fetch walk") and restarts as a
 // data walk for VA_D, but the fetch walk's root read is still in
 // flight. Its response must not be consumed by the data walk: if

@@ -1,6 +1,6 @@
-// sigil_fpga_ocl harness (issue #54, FPGA F3): the core-clock half of
+// slop_fpga_ocl harness (issue #54, FPGA F3): the core-clock half of
 // the AWS F2 CL driven only through its OCL AXI4-Lite registers, the
-// way fpga/host/sigil_host.c drives the FPGA, with the AXI4 DDR model
+// way fpga/host/slop_host.c drives the FPGA, with the AXI4 DDR model
 // (tb/cpp/axi4_slave_model.h, 512-bit) behind the bridge. Checks the
 // register map reset values, scratch/boot-PC read-write, the cycle
 // counter (64-bit snapshot read; delta against the harness clock), the
@@ -18,7 +18,7 @@
 //          --exit-string TEXT [--uart-in FILE] [--axi-lat A:B]
 //          [--axi-gap N] [--axi-ready PCT] [--axi-seed S]
 // Exit status: 0 pass, 1 fail, 2 timeout/usage, 4 AXI protocol error.
-#include "Vsigil_fpga_ocl.h"
+#include "Vslop_fpga_ocl.h"
 #include "verilated.h"
 #include "axi4_slave_model.h"
 
@@ -65,12 +65,12 @@ std::vector<uint8_t> ReadFile(const char* path, bool* ok) {
 
 struct Harness {
   VerilatedContext ctx;
-  std::unique_ptr<Vsigil_fpga_ocl> dut;
+  std::unique_ptr<Vslop_fpga_ocl> dut;
   Axi4SlaveModel* axi;
   uint64_t cycle = 0, max_cycles;
   int fails = 0;
 
-  Harness(Axi4SlaveModel* a, uint64_t maxc) : dut(new Vsigil_fpga_ocl{&ctx}), axi(a), max_cycles(maxc) {
+  Harness(Axi4SlaveModel* a, uint64_t maxc) : dut(new Vslop_fpga_ocl{&ctx}), axi(a), max_cycles(maxc) {
     dut->clk_i = 0;
     dut->rst_ni = 0;
     dut->ddr_ready_i = 1;
@@ -196,12 +196,12 @@ int main(int argc, char** argv) {
   }
   Axi4SlaveModel axi(cfg, kDw, 0, &ddr);
   Harness h(&axi, max_cycles);
-  h.ctx.commandArgs(argc, argv);  // plusargs, e.g. +sigil_perf=<file> (rtl/core/sigil_perf.svh)
+  h.ctx.commandArgs(argc, argv);  // plusargs, e.g. +slop_perf=<file> (rtl/core/slop_perf.svh)
   std::fprintf(stderr, "fpga_ocl_tb: 512-bit AXI, %s\n", cfg.Describe().c_str());
   for (int i = 0; i < 8; ++i) h.Tick();
 
   // Register map after reset.
-  h.Check("ID", h.Rd(R_ID), 0x5349474Cu);
+  h.Check("ID", h.Rd(R_ID), 0x534C4F50u);
   h.Check("VERSION", h.Rd(R_VERSION), 0x00040001u);
   h.Check("CLK_KHZ", h.Rd(R_CLK_KHZ), 62500u);
   h.Check("CTRL", h.Rd(R_CTRL), 0x3u);

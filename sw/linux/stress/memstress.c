@@ -1,8 +1,8 @@
-/* Linux user-space memory stress for the Sigil F2 bring-up (#73):
+/* Linux user-space memory stress for the Slopcore F2 bring-up (#73):
  * an alternate initramfs /init (scripts/build_stress_kernels.sh).
  * Checks that what user code writes to RAM reads back, under the things
  * Linux does that bare-metal tests do not: page faults, timer
- * interrupts and context switches between processes, FENCE.I (on Sigil
+ * interrupts and context switches between processes, FENCE.I (on Slopcore
  * it writes back every dirty D$ line), fork/COW, LR/SC and AMOs.
  * Prints MEMSTRESS PASS or MEMSTRESS FAIL lines with the first bad
  * addresses. */
@@ -131,6 +131,6 @@ int main(void) {
   }
   printf("memstress: %d processes done (%.1f s)\n", np, now() - t0);
   printf(bad ? "MEMSTRESS FAIL (%ld)\n" : "MEMSTRESS PASS (%ld)\n", bad);
-  printf("SIGIL_LINUX_BOOT_OK memstress\n");
+  printf("SLOP_LINUX_BOOT_OK memstress\n");
   for (;;) pause();
 }

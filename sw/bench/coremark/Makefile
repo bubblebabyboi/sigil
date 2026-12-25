@@ -1,4 +1,4 @@
-# EEMBC CoreMark (README.md). Built with the Sigil SDK; run by the
+# EEMBC CoreMark (README.md). Built with the Slopcore SDK; run by the
 # performance harness: make -C sim perf BENCHES=coremark.
 # `make` here builds build/coremark.{elf,bin,dis}; `make run` runs it
 # on soc_rtl_tb. The benchmark sources are the unmodified EEMBC files at
@@ -6,7 +6,7 @@
 # fetch_coremark.sh on first use (needs network once); only the porting
 # layer core_portme.{c,h} lives here.
 PROG      := coremark
-SIGIL_SDK := ../../sdk
+SLOP_SDK := ../../sdk
 
 COREMARK_DIR ?= $(abspath ../../../third_party/coremark)
 COREMARK_SRCS := $(addprefix $(COREMARK_DIR)/,core_list_join.c core_main.c \
@@ -31,9 +31,9 @@ $(error COREMARK_RUN must be performance or validation)
 endif
 
 EXTRA_CFLAGS += -I. -I$(COREMARK_DIR) -DITERATIONS=$(BENCH_ITERATIONS) \
-                $(COREMARK_RUN_DEF) -DSIGIL_COREMARK_CLOCK_HZ=$(COREMARK_CLOCK_HZ)u
+                $(COREMARK_RUN_DEF) -DSLOP_COREMARK_CLOCK_HZ=$(COREMARK_CLOCK_HZ)u
 
-include $(SIGIL_SDK)/sdk.mk
+include $(SLOP_SDK)/sdk.mk
 
 # CoreMark prints its compiler flags: sdk.mk's code-generation flags
 # (CFLAGS without -D/-I/-W/-g), so the report states what was built.

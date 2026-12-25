@@ -16,8 +16,8 @@
     "0": "sha256 plain C",
     "1": {"label": "sha256 Zknh", "baseline": 0},
     "2": {"label": "sha256 RVV x16 (16 segments)", "baseline": 0},
-    "3": "sha512 accel sigil_hash",
-    "4": "sha3-256 accel sigil_hash"
+    "3": "sha512 accel slop_hash",
+    "4": "sha3-256 accel slop_hash"
   },
   "variants": {
     "sdk": {

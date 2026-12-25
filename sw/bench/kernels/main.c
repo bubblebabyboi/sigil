@@ -19,7 +19,7 @@
  * counters (mcycle) of each region: what an F2 run reports. */
 #include "kernels.h"
 #include "kernels_kat.h"
-#include "sigil.h"
+#include "slop.h"
 
 #ifndef KERNELS_ITERATIONS
 #define KERNELS_ITERATIONS 4
@@ -99,7 +99,7 @@ static uint8_t canary(unsigned i) { return (uint8_t)(0xA5 ^ (0x3B * (i + 1))); }
 
 static void *buf(size_t bytes) {
   size_t span = round64(bytes) + 2u * GUARD;
-  if (pool_used + span > POOL_BYTES || nbuf == MAXBUF) sigil_fail("buffer pool exhausted");
+  if (pool_used + span > POOL_BYTES || nbuf == MAXBUF) slop_fail("buffer pool exhausted");
   uint8_t *p = pool + pool_used;
   memset(p, canary(nbuf), span);
   pool_used += span;
@@ -130,16 +130,16 @@ static uint64_t fnv1a64(const void *p, size_t n) {
 static const char *cur; /* kernel being checked */
 
 static void fail_at(const char *what, long idx) {
-  sigil_printf("KERNEL %s: %s MISMATCH", cur, what);
-  if (idx >= 0) sigil_printf(" at byte %ld", idx);
-  sigil_printf("\n");
-  sigil_fail(cur);
+  slop_printf("KERNEL %s: %s MISMATCH", cur, what);
+  if (idx >= 0) slop_printf(" at byte %ld", idx);
+  slop_printf("\n");
+  slop_fail(cur);
 }
 
 static void check_kat(const void *ref, size_t bytes, uint64_t kat) {
   uint64_t h = fnv1a64(ref, bytes);
   if (h != kat) {
-    sigil_printf("KERNEL %s: reference hash %016lx, KAT %016lx\n", cur,
+    slop_printf("KERNEL %s: reference hash %016lx, KAT %016lx\n", cur,
                  (unsigned long)h, (unsigned long)kat);
     fail_at("reference vs KAT", -1);
   }
@@ -151,7 +151,7 @@ static void check_out(const char *impl, const void *out, const void *ref, size_t
   for (size_t i = 0; i < bytes; i++)
     if (a[i] != b[i]) fail_at(impl, (long)i);
   if (!guards_ok(out, bytes)) {
-    sigil_printf("KERNEL %s: %s wrote outside its output (guard band)\n", cur, impl);
+    slop_printf("KERNEL %s: %s wrote outside its output (guard band)\n", cur, impl);
     fail_at(impl, -1);
   }
 }
@@ -172,11 +172,11 @@ static unsigned nimpl;
   do {                                                    \
     call;                                                 \
     reset;                                                \
-    sigil_perf_begin_id(10u * (k) + (impl));              \
+    slop_perf_begin_id(10u * (k) + (impl));              \
     for (unsigned r_ = 0; r_ < R; r_++) {                 \
       call;                                               \
     }                                                     \
-    sigil_perf_t t_ = sigil_perf_end_id(10u * (k) + (impl)); \
+    slop_perf_t t_ = slop_perf_end_id(10u * (k) + (impl)); \
     cyc[impl] = t_.cycles;                                \
     ins[impl] = t_.instret;                               \
     if ((impl) + 1u > nimpl) nimpl = (impl) + 1u;         \
@@ -186,22 +186,22 @@ static unsigned nimpl;
  * ... speedup <C/RVV>" from the hardware counters, then the expect
  * line. */
 static void report(unsigned units, const char *unit) {
-  sigil_printf("KERNEL %s %u %s per call:", cur, units, unit);
+  slop_printf("KERNEL %s %u %s per call:", cur, units, unit);
   for (unsigned i = 0; i < nimpl; i++) {
-    sigil_printf(" %s ", impl_name[i]);
-    sigil_print_fixed((double)cyc[i] / R, 1);
-    sigil_printf(" cyc (IPC ");
-    sigil_print_fixed((double)ins[i] / (double)cyc[i], 3);
-    sigil_printf(", ");
-    sigil_print_fixed((double)units * R / (double)cyc[i], 4);
-    sigil_printf(" %s/cyc)", unit);
+    slop_printf(" %s ", impl_name[i]);
+    slop_print_fixed((double)cyc[i] / R, 1);
+    slop_printf(" cyc (IPC ");
+    slop_print_fixed((double)ins[i] / (double)cyc[i], 3);
+    slop_printf(", ");
+    slop_print_fixed((double)units * R / (double)cyc[i], 4);
+    slop_printf(" %s/cyc)", unit);
   }
   for (unsigned i = 1; i < nimpl; i++) {
-    sigil_printf(" speedup %s ", impl_name[i]);
-    sigil_print_fixed((double)cyc[IMPL_C] / (double)cyc[i], 2);
-    sigil_printf("x");
+    slop_printf(" speedup %s ", impl_name[i]);
+    slop_print_fixed((double)cyc[IMPL_C] / (double)cyc[i], 2);
+    slop_printf("x");
   }
-  sigil_printf("\nKERNEL %s CHECK OK %s=%u iterations=%u\n", cur, unit, units, R);
+  slop_printf("\nKERNEL %s CHECK OK %s=%u iterations=%u\n", cur, unit, units, R);
   nimpl = 0;
 }
 
@@ -426,8 +426,8 @@ static void k_mac_i16(void) {
 }
 
 int main(void) {
-  sigil_printf("kernels: VLEN=%lu bits, %u calls per region\n",
-               (unsigned long)(sigil_csr_read(vlenb) * 8), R);
+  slop_printf("kernels: VLEN=%lu bits, %u calls per region\n",
+               (unsigned long)(slop_csr_read(vlenb) * 8), R);
   k_vadd_i32();
   k_vadd_i64();
   k_daxpy();
@@ -441,6 +441,6 @@ int main(void) {
   k_fir();
   k_mac_i8();
   k_mac_i16();
-  sigil_printf("KERNELS CHECK OK kernels=13 iterations=%u\n", R);
-  sigil_pass();
+  slop_printf("KERNELS CHECK OK kernels=13 iterations=%u\n", R);
+  slop_pass();
 }

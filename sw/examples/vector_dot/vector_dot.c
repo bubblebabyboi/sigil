@@ -15,7 +15,7 @@
  * the counts show where it stands. */
 #include <riscv_vector.h>
 
-#include "sigil.h"
+#include "slop.h"
 
 #define N 1000
 static int32_t a[N], b[N];
@@ -58,12 +58,12 @@ __attribute__((noinline)) static void copy_vector(uint8_t *d, const uint8_t *s,
 
 int main(void) {
   /* 1. Vector length. */
-  uint64_t vlenb = sigil_csr_read(vlenb);
+  uint64_t vlenb = slop_csr_read(vlenb);
   size_t vl16 = __riscv_vsetvlmax_e32m1();
-  sigil_printf("VLEN = %lu bits, e32/m1 holds %lu elements\n",
+  slop_printf("VLEN = %lu bits, e32/m1 holds %lu elements\n",
                (unsigned long)(vlenb * 8), (unsigned long)vl16);
-  SIGIL_CHECK(vlenb == 64);
-  SIGIL_CHECK(vl16 == 16);
+  SLOP_CHECK(vlenb == 64);
+  SLOP_CHECK(vl16 == 16);
 
   /* Test data with negative values and large magnitudes. */
   uint32_t x = 1;
@@ -75,15 +75,15 @@ int main(void) {
   }
 
   /* 2. Dot product: every short length (strip tails), then N. */
-  for (size_t n = 0; n <= 100; n++) SIGIL_CHECK(dot_vector(a, b, n) == dot_scalar(a, b, n));
-  sigil_perf_t p = sigil_perf_now();
+  for (size_t n = 0; n <= 100; n++) SLOP_CHECK(dot_vector(a, b, n) == dot_scalar(a, b, n));
+  slop_perf_t p = slop_perf_now();
   int64_t dv = dot_vector(a, b, N);
-  sigil_perf_t tv = sigil_perf_since(p);
-  p = sigil_perf_now();
+  slop_perf_t tv = slop_perf_since(p);
+  p = slop_perf_now();
   int64_t ds = dot_scalar(a, b, N);
-  sigil_perf_t ts = sigil_perf_since(p);
-  SIGIL_CHECK(dv == ds);
-  sigil_printf("dot(%d x int32) = %ld: vector %lu cycles (%lu instr), "
+  slop_perf_t ts = slop_perf_since(p);
+  SLOP_CHECK(dv == ds);
+  slop_printf("dot(%d x int32) = %ld: vector %lu cycles (%lu instr), "
                "scalar %lu cycles (%lu instr)\n",
                N, (long)dv, (unsigned long)tv.cycles, (unsigned long)tv.instret,
                (unsigned long)ts.cycles, (unsigned long)ts.instret);
@@ -95,17 +95,17 @@ int main(void) {
     size_t so = offs[t][0], d0 = offs[t][1], n = offs[t][2];
     memset(dst, 0xA5, sizeof dst);
     copy_vector(dst + 8 + d0, src + so, n);
-    SIGIL_CHECK(memcmp(dst + 8 + d0, src + so, n) == 0);
-    for (size_t i = 0; i < 8 + d0; i++) SIGIL_CHECK(dst[i] == 0xA5);
-    for (size_t i = 8 + d0 + n; i < sizeof dst; i++) SIGIL_CHECK(dst[i] == 0xA5);
+    SLOP_CHECK(memcmp(dst + 8 + d0, src + so, n) == 0);
+    for (size_t i = 0; i < 8 + d0; i++) SLOP_CHECK(dst[i] == 0xA5);
+    for (size_t i = 8 + d0 + n; i < sizeof dst; i++) SLOP_CHECK(dst[i] == 0xA5);
   }
-  p = sigil_perf_now();
+  p = slop_perf_now();
   copy_vector(dst, src, 4096);
-  uint64_t cv = sigil_perf_since(p).cycles;
-  p = sigil_perf_now();
+  uint64_t cv = slop_perf_since(p).cycles;
+  p = slop_perf_now();
   memcpy(dst, src, 4096); /* SDK memcpy: 8 bytes per ld/sd */
-  uint64_t cs = sigil_perf_since(p).cycles;
-  sigil_printf("copy 4096 bytes: vector (e8) %lu cycles, scalar memcpy %lu cycles\n",
+  uint64_t cs = slop_perf_since(p).cycles;
+  slop_printf("copy 4096 bytes: vector (e8) %lu cycles, scalar memcpy %lu cycles\n",
                (unsigned long)cv, (unsigned long)cs);
   return 0;
 }

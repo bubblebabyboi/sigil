@@ -8,7 +8,7 @@
  * GCC's auto-vectorizer. Floating-point expressions contract to fused
  * multiply-adds (GCC's default -ffp-contract=fast for GNU C), like the
  * RVV vfmacc forms. */
-#include "sigil.h" /* memcpy, memset */
+#include "slop.h" /* memcpy, memset */
 
 #include "kernels.h"
 

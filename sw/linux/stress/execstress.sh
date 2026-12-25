@@ -4,7 +4,7 @@
 # the initramfs page cache — the many-process fork/exec/exit load under
 # which Debian's systemd boot oopses on the F2, without pmem, ext4 or
 # systemd. Built by scripts/build_stress_kernels.sh; prints
-# "EXECSTRESS DONE" (and SIGIL_LINUX_BOOT_OK) when every loop finished.
+# "EXECSTRESS DONE" (and SLOP_LINUX_BOOT_OK) when every loop finished.
 /bin/busybox mkdir -p /proc /sys /tmp /dev
 /bin/busybox --install -s /bin
 mount -t proc proc /proc; mount -t sysfs sys /sys; mount -t tmpfs tmp /tmp
@@ -21,5 +21,5 @@ for p in 1 2 3 4 5 6; do
 done
 wait
 echo "EXECSTRESS DONE $(cut -d" " -f1 /proc/uptime)"
-echo "SIGIL_LINUX_BOOT_OK execstress"
+echo "SLOP_LINUX_BOOT_OK execstress"
 while :; do sleep 3600; done

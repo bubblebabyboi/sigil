@@ -9,7 +9,7 @@
   "variants": {
     "scalar": {
       "description": "scalar ISA, -march=rv64gc_zba_zbb_zbc_zbs_zcb_zicond_zbkb_zbkx_zkne_zknd_zknh (the DMIPS/MHz headline)",
-      "make": {"SIGIL_MARCH": "rv64gc_zba_zbb_zbc_zbs_zcb_zicond_zbkb_zbkx_zkne_zknd_zknh"}
+      "make": {"SLOP_MARCH": "rv64gc_zba_zbb_zbc_zbs_zcb_zicond_zbkb_zbkx_zkne_zknd_zknh"}
     },
     "sdk": {
       "description": "SDK default -march (with V): GCC expands the 56-byte struct copy into a vle8/vse8 loop",

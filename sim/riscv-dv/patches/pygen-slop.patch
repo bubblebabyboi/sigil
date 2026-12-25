@@ -1,0 +1,1077 @@
+Slopcore fixes to riscv-dv's Python generator (pygen) at riscv-dv
+0d71c2b666dec48dde0b804a2138426da56aa252, applied by
+scripts/riscv_dv_setup.sh to a copy in build/riscv-dv/gen (the clone in
+third_party/riscv-dv is never modified; the copy's .py files are
+converted to LF line endings first). Issue #8, docs/VERIFICATION.md.
+Most hunks carry a "Slopcore patch" comment. What each fix is for:
+
+A  isa/riscv_instr.py: `from imp import reload` -> importlib (Python
+   3.12 removed imp).
+B  riscv_asm_program_gen.py: without sub-programs the main program gets
+   the whole +instr_cnt (SV: main + sum(sub) == instr_cnt; pygen drew
+   the main count from [10, instr_cnt]).
+C  riscv_asm_program_gen.py setup_misa: a target with a read-only misa
+   sets MISA_VALUE in its core setting; write exactly that value, so a
+   writable-misa ISS (Spike) keeps the same extensions.
+D  isa/riscv_b_instr.py: ratified spellings for draft-0.92 B mnemonics
+   whose encodings were ratified under new names (pcnt -> cpop,
+   sbset/sbclr/sbinv/sbext[i] -> bset/bclr/binv/bext[i]).
+E  isa/riscv_instr.py build_basic_instruction_list: EBREAK/C.EBREAK/
+   DRET/WFI were added as strings (KeyError: 'EBREAK' with
+   +no_ebreak=0) and SYNCH as a nested list.
+F  riscv_privileged_common_seq.py: rcs.implemeted_csr typo.
+G  riscv_amo_instr_lib.py: avail_regs re-declared in the AMO base
+   stream (pyvsc AttributeError on construction).
+H  randrange(0, n - 1) -> randrange(0, n) and randrange(0, 1) ->
+   randrange(0, 2) everywhere: SV $urandom_range is inclusive, so the
+   last list entry was never picked and a one-entry list raised.
+I  riscv_instr_stream.py randomize_instr: re-pick (up to 32 times) when
+   the picked instruction cannot meet the stream's register
+   constraints (e.g. a compressed op vs avail_regs) instead of failing.
+J  riscv_amo_instr_lib.py: reserve the elements of rs1_reg (a list).
+K  test/riscv_instr_base_test.py: recursion limit 20000 (deepcopy of
+   the AMO stream objects).
+L  riscv_amo_instr_lib.py: LR/SC/AMO address registers as in SV: rs1 is
+   the stream's base register, rd must differ from it (pygen left LR/SC
+   rs1 free and forced the AMO rd into the base registers).
+M  isa/riscv_instr.py get_rand_instr: SV semantics (candidates =
+   supported instructions narrowed by include_instr and by the
+   included categories/groups, minus the excluded). pygen looked
+   categories up by enum where the tables are keyed by name (the AMO
+   stream drew from every instruction) and ignored exclusions whenever
+   an include list was given.
+N  test/riscv_instr_base_test.py: with one test per process run it
+   in-process; a sys.exit() in a multiprocessing worker hung the pool.
+O  riscv_loop_instr.py: loop counter/limit init and counter update are
+   ADDIs with the constrained values, the backward branch compares the
+   counter with the limit register, and loops nest as in SV (pygen used
+   unconstrained random instructions, so loops need not terminate).
+P  riscv_instr_stream.py mix_instr_stream: positions from [0, cnt-1] as
+   in SV; [0, cnt] let the last instruction of a contained stream land
+   before earlier ones (a loop branch ahead of its counter update).
+Q  isa/riscv_b_instr.py is_supported: operator precedence made every B
+   group except Zbb ignore +enable_b_extension.
+R  riscv_amo_instr_lib.py: LR and SC of the same width. A mismatched pair
+   (e.g. lr.w + sc.d) has an implementation-defined SC outcome (the
+   reservation set must contain the SC's bytes: Slopcore reserves exactly
+   the LR's bytes, Spike accepts any SC to the LR address).
+S  riscv_load_store_instr_lib.py: load/store streams as in SV: address =
+   base + offset exactly, inside the data page, offset within the
+   locality range (pygen used base+offset-1 or base+offset and never
+   range-checked); the allowed instruction list starts afresh for each
+   access (pygen kept extending one list, so c.lwsp etc. allowed for a
+   small offset stayed allowed for offsets the encoding cannot hold:
+   assembler "illegal operands"); the base register is never x0 or a
+   reserved register (rs1_c was commented out: "la zero, ..."), and the
+   SP-reserved check tests membership in either list. The hazard
+   stream's own randomize_offset gets the same address fix (its
+   misaligned ld/sd ended tests early in the generic exception handler)
+   and draws the reuse-previous-address decision per access, as in SV.
+T  riscv_privil_reg.py, riscv_privileged_common_seq.py: SSTATUS and SIE
+   field layouts (from SV, plus VS), and no riscv_reg.randomize() for
+   SSTATUS (broken in pygen; the MSTATUS path never calls it): S-mode
+   boots aborted with "reg SSTATUS is not supported yet".
+U  riscv_asm_program_gen.py gen_privileged_mode_switch_routine: the
+   mode-switch code was collected in a list that the next loop
+   iteration reset, so only M-mode boots got their mstatus setup and
+   mret; +boot_mode=s/u programs silently stayed in M-mode.
+V  riscv_instr_gen_config.py: without +boot_mode, boot in a random
+   supported mode (SV boot_privileged_mode_dist_c; a TODO in pygen, so
+   every program booted in M-mode). Chosen after seeding.
+W  riscv_asm_program_gen.py gen_trap_handlers: the S-mode trap handler
+   section for S/U boots, as in SV (stvec points at it; link error
+   "undefined reference to stvec_handler" otherwise). pygen does not
+   delegate traps (gen_delegation_instr is a TODO), so traps still go
+   to M-mode.
+X  isa/riscv_instr.py get_load_store_instr/get_instr: deep copies of
+   the instruction templates (SV clone()). Shallow copies shared the
+   operand fields, so all loads/stores of one kind printed the operands
+   randomized last (a load using another stream's base register,
+   reading an unmapped address).
+Y  riscv_directed_instr_lib.py riscv_jal_instr: exclude the reserved
+   registers from the jal rd one by one (not_inside(<vsc list>) did
+   nothing; "jal tp" clobbered the trap handlers' stack pointer).
+Z  riscv_loop_instr.py: loop counter and limit registers all distinct
+   (SV unique {cnt, limit}); "bge t3, t3, target" looped forever.
+AA isa/riscv_compressed_instr.py: compressed FP loads/stores (c.fld,
+   c.fsd, c.fldsp, c.fsdsp, c.flw family) print FP register operands
+   and "(sp)" (integer register names: assembler "illegal operands").
+AB riscv_load_store_instr_lib.py gen_load_store_instr: the "unaligned"
+   branch was indented under the 8-byte alignment test instead of under
+   `if not cfg.enable_unaligned_load_store`, so every access that was
+   not 8-byte aligned allowed lh/sh/lw/sw/ld/sd: programs hit misaligned
+   traps, which end a riscv-dv test in the generic exception handler.
+AC riscv_asm_program_gen.py: exception dispatch as in SV (ECALL from U
+   and S as well as M, and BREAKPOINT) and an ebreak handler (a TODO in
+   pygen) that resumes after the 2- or 4-byte ebreak; the first ebreak
+   used to end riscv_ebreak_test.
+AD riscv_instr_gen_config.py ra_c: the return-address register differs
+   from the configured sp/tp registers (pygen compared with the literal
+   x2/x4, so "jal t6" could overwrite the kernel stack pointer t6 and the
+   next trap handler trapped forever).
+AE riscv_asm_program_gen.py: a misaligned load or store/AMO exception
+   resumes after the 2- or 4-byte access (misaligned_handler, like the
+   ebreak handler) instead of ending the test in test_done. Slopcore traps
+   every misaligned access, so riscv_unaligned_load_store_test ended at
+   its first one (about 240 records and one trap per run).
+
+diff -ruN -x __pycache__ -x slop a/pygen/pygen_src/isa/riscv_b_instr.py b/pygen/pygen_src/isa/riscv_b_instr.py
+--- a/pygen/pygen_src/isa/riscv_b_instr.py
++++ b/pygen/pygen_src/isa/riscv_b_instr.py
+@@ -75,6 +75,19 @@
+         self.imm_mask = self.imm_mask << self.imm_len
+ 
+     # Convert the instruction to assembly code
++    # Slopcore patch: draft-0.92 B mnemonics whose encodings were ratified
++    # under new names (Zbb cpop, Zbs bset/bclr/binv/bext).
++    RATIFIED_NAME = {"PCNT": "cpop",
++                     "SBSET": "bset", "SBSETI": "bseti",
++                     "SBCLR": "bclr", "SBCLRI": "bclri",
++                     "SBINV": "binv", "SBINVI": "binvi",
++                     "SBEXT": "bext", "SBEXTI": "bexti"}
++
++    def get_instr_name(self):
++        if self.instr_name.name in self.RATIFIED_NAME:
++            return self.RATIFIED_NAME[self.instr_name.name]
++        return super().get_instr_name()
++
+     def convert2asm(self, prefix = " "):
+         asm_str_final = ""
+         asm_str = ""
+@@ -121,7 +134,8 @@
+         pass
+ 
+     def is_supported(self, cfg):
+-        return (cfg.enable_b_extension and
++        # Slopcore patch: parenthesised; enable_b_extension gated only ZBB.
++        return (cfg.enable_b_extension and (
+                 ("ZBB" in cfg.enable_bitmanip_groups and self.instr_name.name in
+                  ["CLZ", "CTZ", "CLZW", "CTZW", "PCNT", "PCNTW",
+                   "SLO", "SLOI", "SLOW", "SLOIW",
+@@ -170,7 +184,7 @@
+                 ("ZB_TMP" in cfg.enable_bitmanip_groups and self.instr_name.name in
+                  ["SEXT_B", "SEXT_H"
+                   ])
+-                )
++                ))
+ 
+     # Coverage related functions
+     def update_src_regs(self, operands):
+diff -ruN -x __pycache__ -x slop a/pygen/pygen_src/isa/riscv_compressed_instr.py b/pygen/pygen_src/isa/riscv_compressed_instr.py
+--- a/pygen/pygen_src/isa/riscv_compressed_instr.py
++++ b/pygen/pygen_src/isa/riscv_compressed_instr.py
+@@ -166,6 +166,22 @@
+     def convert2asm(self, prefix=""):
+         asm_str = pkg_ins.format_string(string=self.get_instr_name(),
+                                         length=pkg_ins.MAX_INSTR_STR_LEN)
++        # Slopcore patch: FP operands of compressed FP loads/stores.
++        fp_ls = {riscv_instr_name_t.C_FLD: "{a} f{rd}, {imm}({rs1})",
++                 riscv_instr_name_t.C_FLW: "{a} f{rd}, {imm}({rs1})",
++                 riscv_instr_name_t.C_FSD: "{a} f{rs2}, {imm}({rs1})",
++                 riscv_instr_name_t.C_FSW: "{a} f{rs2}, {imm}({rs1})",
++                 riscv_instr_name_t.C_FLDSP: "{a} f{rd}, {imm}(sp)",
++                 riscv_instr_name_t.C_FLWSP: "{a} f{rd}, {imm}(sp)",
++                 riscv_instr_name_t.C_FSDSP: "{a} f{rs2}, {imm}(sp)",
++                 riscv_instr_name_t.C_FSWSP: "{a} f{rs2}, {imm}(sp)"}
++        if self.instr_name in fp_ls:
++            asm_str = fp_ls[self.instr_name].format(
++                a=asm_str, rd=int(self.rd), rs1=self.rs1.name, rs2=int(self.rs2),
++                imm=self.get_imm())
++            if self.comment != "":
++                asm_str = asm_str + " #" + self.comment
++            return asm_str.lower()
+         if self.category != riscv_instr_category_t.SYSTEM:
+             if self.format in [riscv_instr_format_t.CI_FORMAT, riscv_instr_format_t.CIW_FORMAT]:
+                 if self.instr_name is riscv_instr_name_t.C_NOP:
+diff -ruN -x __pycache__ -x slop a/pygen/pygen_src/isa/riscv_instr.py b/pygen/pygen_src/isa/riscv_instr.py
+--- a/pygen/pygen_src/isa/riscv_instr.py
++++ b/pygen/pygen_src/isa/riscv_instr.py
+@@ -15,7 +15,7 @@
+ import sys
+ import random
+ import vsc
+-from imp import reload
++from importlib import reload
+ from collections import defaultdict
+ from bitstring import BitArray
+ from importlib import import_module
+@@ -189,20 +189,20 @@
+         cls.basic_instr = (cls.instr_category["SHIFT"] + cls.instr_category["ARITHMETIC"] +
+                            cls.instr_category["LOGICAL"] + cls.instr_category["COMPARE"])
+         if cfg.no_ebreak == 0:
+-            cls.basic_instr.append("EBREAK")
++            cls.basic_instr.append(riscv_instr_name_t.EBREAK)
+             for _ in rcs.supported_isa:
+                 if(riscv_instr_group_t.RV32C in rcs.supported_isa and
+                    not(cfg.disable_compressed_instr)):
+-                    cls.basic_instr.append("C_EBREAK")
++                    cls.basic_instr.append(riscv_instr_name_t.C_EBREAK)
+                     break
+         if cfg.no_dret == 0:
+-            cls.basic_instr.append("DRET")
++            cls.basic_instr.append(riscv_instr_name_t.DRET)
+         if cfg.no_fence == 0:
+-            cls.basic_instr.append(cls.instr_category["SYNCH"])
++            cls.basic_instr.extend(cls.instr_category["SYNCH"])
+         if(cfg.no_csr_instr == 0 and cfg.init_privileged_mode == "MACHINE_MODE"):
+             cls.basic_instr.append(cls.instr_category["CSR"])
+         if cfg.no_wfi == 0:
+-            cls.basic_instr.append("WFI")
++            cls.basic_instr.append(riscv_instr_name_t.WFI)
+ 
+     @classmethod
+     def create_csr_filter(cls, cfg):
+@@ -225,52 +225,41 @@
+     def get_rand_instr(cls, include_instr=[], exclude_instr=[],
+                        include_category=[], exclude_category=[],
+                        include_group=[], exclude_group=[]):
+-        idx = BitArray(uint = 0, length = 32)
+-        name = ""
++        # Slopcore patch: SV riscv-dv semantics. Candidates are the supported
++        # instructions, narrowed to include_instr and to the included
++        # categories/groups (if given), minus the excluded ones. pygen
++        # looked categories/groups up by enum where the tables are keyed
++        # by name (so e.g. the AMO stream drew from every instruction),
++        # mixed name strings with enum members, and ignored the
++        # exclusions whenever an include list was present.
++        def key(x):
++            return x.name if hasattr(x, "name") else x
++
++        def member(x):
++            return riscv_instr_name_t[x] if isinstance(x, str) else x
+         allowed_instr = []
+-        disallowed_instr = []
+-        # allowed_categories = []
++        disallowed_instr = set()
+         for items in include_category:
+-            allowed_instr.extend(cls.instr_category[items])
+-        for items in exclude_category:
+-            if items in cls.instr_category:
+-                disallowed_instr.extend(cls.instr_category[items])
++            allowed_instr.extend(cls.instr_category.get(key(items), []))
+         for items in include_group:
+-            allowed_instr.extend(cls.instr_group[items])
++            allowed_instr.extend(cls.instr_group.get(key(items), []))
++        for items in exclude_category:
++            disallowed_instr.update(cls.instr_category.get(key(items), []))
+         for items in exclude_group:
+-            if items in cls.instr_group:
+-                disallowed_instr.extend(cls.instr_group[items])
+-
+-        disallowed_instr.extend(exclude_instr)
+-
+-        # TODO Randomization logic needs to be frame with PyVSC library
+-        if len(disallowed_instr) == 0:
+-            try:
+-                if len(include_instr) > 0:
+-                    if len(include_instr) == 1:
+-                        idx = 0
+-                    else:
+-                        idx = random.randrange(0, len(include_instr) - 1)
+-                    name = include_instr[idx]
+-                elif len(allowed_instr) > 0:
+-                    idx = random.randrange(0, len(allowed_instr) - 1)
+-                    name = allowed_instr[idx]
+-                else:
+-                    idx = random.randrange(0, len(cls.instr_names) - 1)
+-                    name = cls.instr_names[idx]
+-            except Exception:
+-                logging.critical("[%s] Cannot generate random instruction", riscv_instr.__name__)
+-                sys.exit(1)
+-        else:
+-            try:
+-                name = random.choice(cls.instr_names)
+-                if len(include_instr) > 0:
+-                    name = random.choice(include_instr)
+-                if len(allowed_instr) > 0:
+-                    name = random.choice(allowed_instr)
+-            except Exception:
+-                logging.critical("[%s] Cannot generate random instruction", riscv_instr.__name__)
+-                sys.exit(1)
++            disallowed_instr.update(cls.instr_group.get(key(items), []))
++        disallowed_instr.update(member(i) for i in exclude_instr)
++        cands = list(cls.instr_names)
++        if len(include_instr) > 0:
++            inc = set(member(i) for i in include_instr)
++            cands = [n for n in cands if n in inc]
++        if include_category or include_group:
++            alw = set(allowed_instr)
++            cands = [n for n in cands if n in alw]
++        cands = [n for n in cands if n not in disallowed_instr]
++        if not cands:
++            logging.critical("[%s] Cannot generate random instruction", riscv_instr.__name__)
++            sys.exit(1)
++        name = random.choice(cands)
+         # rs1 rs2 values are overwriting and the last generated values are
+         # getting assigned for a particular instruction hence creating different
+         # object address and id to ratain the randomly generated values.
+@@ -283,9 +272,9 @@
+         if len(load_store_instr) == 0:
+             load_store_instr = cls.instr_category["LOAD"] + \
+                 cls.instr_category["STORE"]
+-        cls.idx = random.randrange(0, len(load_store_instr) - 1)
++        cls.idx = random.randrange(0, len(load_store_instr))
+         name = load_store_instr[cls.idx]
+-        instr_h = copy.copy(cls.instr_template[name])
++        instr_h = copy.deepcopy(cls.instr_template[name])  # Slopcore patch
+         return instr_h
+ 
+     @classmethod
+@@ -293,7 +282,7 @@
+         if not cls.instr_template.get(name):
+             logging.critical("Cannot get instr %s", name)
+             sys.exit(1)
+-        instr_h = copy.copy(cls.instr_template[name])
++        instr_h = copy.deepcopy(cls.instr_template[name])  # Slopcore patch
+         return instr_h
+ 
+     def set_rand_mode(self):
+diff -ruN -x __pycache__ -x slop a/pygen/pygen_src/riscv_amo_instr_lib.py b/pygen/pygen_src/riscv_amo_instr_lib.py
+--- a/pygen/pygen_src/riscv_amo_instr_lib.py
++++ b/pygen/pygen_src/riscv_amo_instr_lib.py
+@@ -37,8 +37,6 @@
+         self.data_page_id = vsc.uint32_t()
+         self.max_offset = vsc.uint32_t()
+         self.XLEN = vsc.uint32_t(rcs.XLEN)
+-        # User can specify a small group of available registers to generate various hazard condition
+-        self.avail_regs = vsc.randsz_list_t(vsc.enum_t(riscv_reg_t))
+ 
+     @vsc.constraint
+     def num_of_rs1_reg_c(self):
+@@ -71,7 +69,7 @@
+     def pre_randomize(self):
+         self.data_page = cfg.amo_region
+         max_data_page_id = len(self.data_page)
+-        self.data_page_id = random.randrange(0, max_data_page_id - 1)
++        self.data_page_id = random.randrange(0, max_data_page_id)
+         self.max_offset = self.data_page[self.data_page_id].size_in_bytes
+ 
+     # Use "la" instruction to initialize the offset regiseter
+@@ -86,7 +84,8 @@
+ 
+     def post_randomize(self):
+         self.gen_amo_instr()
+-        self.reserved_rd.append(self.rs1_reg)
++        for reg in self.rs1_reg:  # Slopcore patch: append the elements
++            self.reserved_rd.append(reg)
+         self.add_mixed_instr(self.num_mixed_instr)
+         self.init_offset_reg()
+         super().post_randomize()
+@@ -118,17 +117,26 @@
+         if riscv_instr_group_t.RV64A in rcs.supported_isa:
+             allowed_lr_instr.append(riscv_instr_name_t.LR_D)
+             allowed_sc_instr.append(riscv_instr_name_t.SC_D)
++        # Slopcore patch: same width for the LR and the SC.
++        pick = random.randrange(0, len(allowed_lr_instr))
++        allowed_lr_instr = [allowed_lr_instr[pick]]
++        allowed_sc_instr = [allowed_sc_instr[pick]]
++        # Slopcore patch: constrain against the (already randomized) base
++        # register value; pyvsc cannot reference self.rs1_reg inline.
++        base = riscv_reg_t(int(self.rs1_reg[0]))
+         self.lr_instr = riscv_instr.get_rand_instr(include_instr = allowed_lr_instr)
+         self.sc_instr = riscv_instr.get_rand_instr(include_instr = allowed_sc_instr)
+         with self.lr_instr.randomize_with():
+-            # self.lr_instr.rs1 == self.rs1_reg[0]  # TODO Getting error
++            self.lr_instr.rs1 == base  # Slopcore patch
++            self.lr_instr.rd != base
+             with vsc.if_then(self.reserved_rd.size > 0):
+                 self.lr_instr.rd.not_inside(vsc.rangelist(self.reserved_rd))
+             with vsc.if_then(cfg.reserved_regs.size > 0):
+                 self.lr_instr.rd.not_inside(vsc.rangelist(cfg.reserved_regs))
+             # self.lr_instr.rd != self.rs1_reg[0]  # TODO
+         with self.sc_instr.randomize_with():
+-            # self.sc_instr.rs1 == self.rs1_reg[0]  # TODO
++            self.sc_instr.rs1 == base  # Slopcore patch
++            self.sc_instr.rd != base
+             with vsc.if_then(self.reserved_rd.size > 0):
+                 self.sc_instr.rd.not_inside(vsc.rangelist(self.reserved_rd))
+             with vsc.if_then(cfg.reserved_regs.size > 0):
+@@ -174,6 +182,7 @@
+         self.num_of_rs1_reg < 5
+ 
+     def gen_amo_instr(self):
++        bases = [riscv_reg_t(int(r)) for r in self.rs1_reg]  # Slopcore patch
+         for i in range(self.num_amo):
+             self.amo_instr.append(riscv_instr.get_rand_instr(
+                                   include_category=[riscv_instr_category_t.AMO]))
+@@ -182,8 +191,8 @@
+                     self.amo_instr[i].rd.not_inside(vsc.rangelist(self.reserved_rd))
+                 with vsc.if_then(cfg.reserved_regs.size > 0):
+                     self.amo_instr[i].rd.not_inside(vsc.rangelist(cfg.reserved_regs))
+-                self.amo_instr[i].rs1.inside(vsc.rangelist(self.rs1_reg))
+-                self.amo_instr[i].rd.inside(vsc.rangelist(self.rs1_reg))
++                self.amo_instr[i].rs1.inside(vsc.rangelist(bases))  # Slopcore patch
++                self.amo_instr[i].rd.not_inside(vsc.rangelist(bases))
+             self.instr_list.insert(0, self.amo_instr[i])
+ 
+ 
+diff -ruN -x __pycache__ -x slop a/pygen/pygen_src/riscv_asm_program_gen.py b/pygen/pygen_src/riscv_asm_program_gen.py
+--- a/pygen/pygen_src/riscv_asm_program_gen.py
++++ b/pygen/pygen_src/riscv_asm_program_gen.py
+@@ -100,7 +100,13 @@
+             label_name = gt_lbl_str
+             gt_lbl_str = riscv_instr_sequence()
+             self.main_program.append(gt_lbl_str)
+-            self.main_program[hart].instr_cnt = cfg.main_program_instr_cnt
++            # Slopcore patch: SV riscv-dv constrains main + sum(sub) == instr_cnt;
++            # pygen draws main from [10, instr_cnt]. With no sub-programs
++            # (the call stack is unimplemented in pygen) use all of it.
++            if cfg.num_of_sub_program == 0:
++                self.main_program[hart].instr_cnt = cfg.instr_cnt
++            else:
++                self.main_program[hart].instr_cnt = cfg.main_program_instr_cnt
+             self.main_program[hart].is_debug_program = 0
+             self.main_program[hart].label_name = label_name
+             self.generate_directed_instr_stream(hart=hart,
+@@ -353,6 +359,15 @@
+ 
+     # Setup MISA based on supported extensions
+     def setup_misa(self):
++        # Slopcore patch: a target with a read-only misa names its value
++        # (MISA_VALUE); write exactly that so a writable-misa ISS keeps
++        # the same extensions enabled.
++        if hasattr(rcs, "MISA_VALUE"):
++            self.instr_stream.append("{}li x{}, {}".format(
++                pkg_ins.indent, cfg.gpr[0], hex(rcs.MISA_VALUE)))
++            self.instr_stream.append("{}csrw {}, x{}".format(
++                pkg_ins.indent, hex(privileged_reg_t.MISA), cfg.gpr[0]))
++            return
+         misa = vsc.bit_t(rcs.XLEN)
+         if rcs.XLEN == 32:
+             misa[rcs.XLEN - 1:rcs.XLEN - 2] = 1
+@@ -617,7 +632,7 @@
+             if cfg.require_signature_addr:
+                 # TODO
+                 pass
+-        self.instr_stream.extend(instr)
++            self.instr_stream.extend(instr)  # Slopcore patch: inside the loop
+ 
+     # Setup EPC before entering target privileged mode
+     def setup_epc(self, hart):
+@@ -740,6 +755,8 @@
+         self.gen_ebreak_handler(hart)
+         # Illegal instruction handler
+         self.gen_illegal_instr_handler(hart)
++        # Slopcore patch: misaligned load/store/AMO handler
++        self.gen_misaligned_handler(hart)
+         # Generate page table fault handling routine
+         # Page table fault is always handled in machine mode, as virtual address translation may be
+         # broken when page fault happens.
+@@ -760,6 +777,15 @@
+                                       privileged_reg_t.MEPC, privileged_reg_t.MSCRATCH,
+                                       privileged_reg_t.MSTATUS, privileged_reg_t.MIE,
+                                       privileged_reg_t.MIP)
++        if (privileged_mode_t.SUPERVISOR_MODE in rcs.supported_privileged_mode and
++                cfg.init_privileged_mode <= privileged_mode_t.SUPERVISOR_MODE):
++            # Slopcore patch: S-mode section as in SV (for S/U boots, which
++            # set stvec and get an S-mode interrupt handler).
++            self.gen_trap_handler_section(hart, "s", privileged_reg_t.SCAUSE,
++                                          privileged_reg_t.STVEC, privileged_reg_t.STVAL,
++                                          privileged_reg_t.SEPC, privileged_reg_t.SSCRATCH,
++                                          privileged_reg_t.SSTATUS, privileged_reg_t.SIE,
++                                          privileged_reg_t.SIP)
+ 
+     # Generate the interrupt and trap handler for different privileged mode.
+     # The trap handler checks the xCAUSE to determine the type of the exception and jumps to
+@@ -813,16 +839,37 @@
+         instr.extend(("csrr x{}, {} # {}".format(cfg.gpr[0], hex(epc), epc.name),
+                       "csrr x{}, {} # {}".format(cfg.gpr[0], hex(cause), cause.name),
+                       # Check if it's an ECALL exception. Jump to ECALL exception handler
+-                      # TODO ECALL_SMODE, ECALL_UMODE
++                      # Slopcore patch: ECALL_UMODE/SMODE and BREAKPOINT as in SV
++                      "li x{}, {} # ECALL_UMODE".format(cfg.gpr[1],
++                                                        hex(exception_cause_t.ECALL_UMODE)),
++                      "beq x{}, x{}, {}ecall_handler".format(
++                      cfg.gpr[0], cfg.gpr[1], pkg_ins.hart_prefix(hart)),
++                      "li x{}, {} # ECALL_SMODE".format(cfg.gpr[1],
++                                                        hex(exception_cause_t.ECALL_SMODE)),
++                      "beq x{}, x{}, {}ecall_handler".format(
++                      cfg.gpr[0], cfg.gpr[1], pkg_ins.hart_prefix(hart)),
+                       "li x{}, {} # ECALL_MMODE".format(cfg.gpr[1],
+                                                         hex(exception_cause_t.ECALL_MMODE)),
+                       "beq x{}, x{}, {}ecall_handler".format(
+                       cfg.gpr[0], cfg.gpr[1], pkg_ins.hart_prefix(hart)),
++                      "li x{}, {} # BREAKPOINT".format(cfg.gpr[1],
++                                                        hex(exception_cause_t.BREAKPOINT)),
++                      "beq x{}, x{}, {}ebreak_handler".format(
++                      cfg.gpr[0], cfg.gpr[1], pkg_ins.hart_prefix(hart)),
+                       # Illegal instruction exception
+                       "li x{}, {} # ILLEGAL_INSTRUCTION".format(
+                       cfg.gpr[1], hex(exception_cause_t.ILLEGAL_INSTRUCTION)),
+                       "beq x{}, x{}, {}illegal_instr_handler".format(
+                       cfg.gpr[0], cfg.gpr[1], pkg_ins.hart_prefix(hart)),
++                      # Slopcore patch: misaligned load/store/AMO -> resume after it
++                      "li x{}, {} # LOAD_ADDRESS_MISALIGNED".format(
++                      cfg.gpr[1], hex(exception_cause_t.LOAD_ADDRESS_MISALIGNED)),
++                      "beq x{}, x{}, {}misaligned_handler".format(
++                      cfg.gpr[0], cfg.gpr[1], pkg_ins.hart_prefix(hart)),
++                      "li x{}, {} # STORE_AMO_ADDRESS_MISALIGNED".format(
++                      cfg.gpr[1], hex(exception_cause_t.STORE_AMO_ADDRESS_MISALIGNED)),
++                      "beq x{}, x{}, {}misaligned_handler".format(
++                      cfg.gpr[0], cfg.gpr[1], pkg_ins.hart_prefix(hart)),
+                       # Skip checking tval for illegal instruction as it's implementation specific
+                       "csrr x{}, {} # {}".format(cfg.gpr[1], hex(tval), tval.name),
+                       # use JALR to jump to test_done.
+@@ -890,8 +937,41 @@
+     # TODO: Support ebreak exception delegation
+     # TODO: handshake the correct Xcause CSR based on delegation privil. mode
+     def gen_ebreak_handler(self, hart):
+-        # TODO
+-        pass
++        # Slopcore patch: SV gen_ebreak_handler, stepping over 2 or 4 bytes.
++        instr = []
++        g0, g1 = cfg.gpr[0], cfg.gpr[1]
++        instr.extend(("csrr  x{}, {}".format(g0, hex(privileged_reg_t.MEPC)),
++                      "lhu   x{}, 0(x{})".format(g1, g0),
++                      "andi  x{}, x{}, 3".format(g1, g1),
++                      "addi  x{}, x{}, -3".format(g1, g1),
++                      "addi  x{}, x{}, 2".format(g0, g0),
++                      "bnez  x{}, 1f".format(g1),
++                      "addi  x{}, x{}, 2".format(g0, g0),
++                      "1: csrw  {}, x{}".format(hex(privileged_reg_t.MEPC), g0)))
++        pkg_ins.pop_gpr_from_kernel_stack(privileged_reg_t.MSTATUS, privileged_reg_t.MSCRATCH,
++                                          cfg.mstatus_mprv, cfg.sp, cfg.tp, instr)
++        instr.append("mret")
++        self.gen_section(pkg_ins.get_label("ebreak_handler", hart), instr)
++
++    # Slopcore patch: misaligned load/store/AMO handler. The core traps
++    # every misaligned access (no Zicclsm); skip the 2- or 4-byte
++    # instruction at mepc and resume (satp is Bare, so mepc is a
++    # physical address M-mode can read), like the ebreak handler.
++    def gen_misaligned_handler(self, hart):
++        instr = []
++        g0, g1 = cfg.gpr[0], cfg.gpr[1]
++        instr.extend(("csrr  x{}, {}".format(g0, hex(privileged_reg_t.MEPC)),
++                      "lhu   x{}, 0(x{})".format(g1, g0),
++                      "andi  x{}, x{}, 3".format(g1, g1),
++                      "addi  x{}, x{}, -3".format(g1, g1),
++                      "addi  x{}, x{}, 2".format(g0, g0),
++                      "bnez  x{}, 1f".format(g1),
++                      "addi  x{}, x{}, 2".format(g0, g0),
++                      "1: csrw  {}, x{}".format(hex(privileged_reg_t.MEPC), g0)))
++        pkg_ins.pop_gpr_from_kernel_stack(privileged_reg_t.MSTATUS, privileged_reg_t.MSCRATCH,
++                                          cfg.mstatus_mprv, cfg.sp, cfg.tp, instr)
++        instr.append("mret")
++        self.gen_section(pkg_ins.get_label("misaligned_handler", hart), instr)
+ 
+     # Illegal instruction handler
+     # Note: Save the illegal instruction to MTVAL is optional in the spec, and mepc could be
+diff -ruN -x __pycache__ -x slop a/pygen/pygen_src/riscv_callstack_gen.py b/pygen/pygen_src/riscv_callstack_gen.py
+--- a/pygen/pygen_src/riscv_callstack_gen.py
++++ b/pygen/pygen_src/riscv_callstack_gen.py
+@@ -127,7 +127,7 @@
+             # Make sure all program has a caller so that no program is obsolete.
+ 
+             for j in range(len(sub_program_id_pool)):
+-                caller_id = random.randrange(0, len(sub_program_cnt) - 1)
++                caller_id = random.randrange(0, len(sub_program_cnt))
+                 sub_program_cnt[caller_id] += 1
+ 
+             for j in range(len(program_list)):
+diff -ruN -x __pycache__ -x slop a/pygen/pygen_src/riscv_data_page_gen.py b/pygen/pygen_src/riscv_data_page_gen.py
+--- a/pygen/pygen_src/riscv_data_page_gen.py
++++ b/pygen/pygen_src/riscv_data_page_gen.py
+@@ -37,7 +37,7 @@
+         data = [0] * num_of_bytes
+         for i in range(len(data)):
+             if pattern == data_pattern_t.RAND_DATA:
+-                temp_data = random.randrange(0, (2**8) - 1)
++                temp_data = random.randrange(0, (2**8))
+                 data[i] = temp_data
+             elif pattern == data_pattern_t.INCR_VAL:
+                 data[i] = (idx + i) % 256
+diff -ruN -x __pycache__ -x slop a/pygen/pygen_src/riscv_directed_instr_lib.py b/pygen/pygen_src/riscv_directed_instr_lib.py
+--- a/pygen/pygen_src/riscv_directed_instr_lib.py
++++ b/pygen/pygen_src/riscv_directed_instr_lib.py
+@@ -136,7 +136,8 @@
+                     vsc.dist(self.jump[i].rd, [vsc.weight(riscv_reg_t.RA, 5), vsc.weight(
+                         vsc.rng(riscv_reg_t.SP, riscv_reg_t.T0), 1),
+                         vsc.weight(vsc.rng(riscv_reg_t.T2, riscv_reg_t.T6), 2)])
+-                    self.jump[i].rd.not_inside(cfg.reserved_regs)
++                    for reg in [riscv_reg_t(int(r)) for r in cfg.reserved_regs]:
++                        self.jump[i].rd != reg  # Slopcore patch
+             self.jump[i].label = "{}".format(i)
+ 
+         for i in range(len(order)):
+@@ -274,7 +275,7 @@
+ 
+             self.push_stack_instr[i + 1].process_load_store = 0
+         if allow_branch:
+-            self.enable_branch = random.randrange(0, 1)
++            self.enable_branch = random.randrange(0, 2)
+         else:
+             self.enable_branch = 0
+         if self.enable_branch:
+diff -ruN -x __pycache__ -x slop a/pygen/pygen_src/riscv_instr_gen_config.py b/pygen/pygen_src/riscv_instr_gen_config.py
+--- a/pygen/pygen_src/riscv_instr_gen_config.py
++++ b/pygen/pygen_src/riscv_instr_gen_config.py
+@@ -15,6 +15,7 @@
+ import logging
+ import argparse
+ import vsc
++import random
+ from importlib import import_module
+ from pygen_src.riscv_instr_pkg import (mtvec_mode_t, f_rounding_mode_t,
+                                        riscv_reg_t, privileged_mode_t,
+@@ -378,8 +379,8 @@
+ 
+     @vsc.constraint
+     def ra_c(self):
+-        self.ra != riscv_reg_t.SP
+-        self.ra != riscv_reg_t.TP
++        self.ra != self.sp  # Slopcore patch: the configured registers
++        self.ra != self.tp
+         self.ra != riscv_reg_t.ZERO
+ 
+     @vsc.constraint
+@@ -468,6 +469,10 @@
+         pass
+ 
+     def post_randomize(self):
++        # Slopcore patch: random boot mode when +boot_mode is not given.
++        if not self.boot_mode_opts:
++            self.init_privileged_mode = random.choice(list(rcs.supported_privileged_mode))
++            self.init_privil_mode = self.init_privileged_mode
+         # Setup the list all reserved registers
+         self.reserved_regs.extend((self.tp, self.sp, self.scratch_reg))
+         # Need to save all loop registers, and RA/T0
+diff -ruN -x __pycache__ -x slop a/pygen/pygen_src/riscv_instr_sequence.py b/pygen/pygen_src/riscv_instr_sequence.py
+--- a/pygen/pygen_src/riscv_instr_sequence.py
++++ b/pygen/pygen_src/riscv_instr_sequence.py
+@@ -255,7 +255,7 @@
+     def generate_return_routine(self, prefix):
+         routine_str = ''
+         jump_instr = [riscv_instr_name_t.JALR]
+-        rand_lsb = random.randrange(0, 1)
++        rand_lsb = random.randrange(0, 2)
+         ra = vsc.rand_enum_t(riscv_reg_t)
+         try:
+             with vsc.randomize_with(ra):
+@@ -270,7 +270,7 @@
+             jump_instr.append(riscv_instr_name_t.C_JR)
+             if not (riscv_reg_t.RA in cfg.reserved_regs):
+                 jump_instr.append(riscv_instr_name_t.C_JALR)
+-        i = random.randrange(0, len(jump_instr) - 1)
++        i = random.randrange(0, len(jump_instr))
+         if jump_instr[i] == riscv_instr_name_t.C_JALR:
+             routine_str = prefix + "c.jalr x{}".format(ra.get_val())
+         elif jump_instr[i] == riscv_instr_name_t.C_JR:
+diff -ruN -x __pycache__ -x slop a/pygen/pygen_src/riscv_instr_stream.py b/pygen/pygen_src/riscv_instr_stream.py
+--- a/pygen/pygen_src/riscv_instr_stream.py
++++ b/pygen/pygen_src/riscv_instr_stream.py
+@@ -14,6 +14,7 @@
+ import logging
+ import sys
+ import vsc
++from vsc.model.solve_failure import SolveFailure
+ from pygen_src.riscv_instr_pkg import riscv_instr_name_t,\
+     riscv_instr_category_t, riscv_instr_format_t, riscv_reg_t
+ from pygen_src.isa.riscv_instr import riscv_instr
+@@ -124,7 +125,8 @@
+         if len(insert_instr_position) > 0:
+             insert_instr_position.sort()
+         for i in range(new_instr_cnt):
+-            insert_instr_position[i] = random.randint(0, current_instr_cnt)
++            # Slopcore patch: SV range [0, cnt-1] keeps the order intact.
++            insert_instr_position[i] = random.randint(0, max(current_instr_cnt - 1, 0))
+         if len(insert_instr_position) > 0:
+             insert_instr_position.sort()
+         if contained:
+@@ -232,11 +234,16 @@
+             elif (not cfg.no_ebreak and not cfg.enable_ebreak_in_debug_rom):
+                 exclude_instr.extend([riscv_instr_name_t.EBREAK.name,
+                                       riscv_instr_name_t.C_EBREAK.name])
+-        instr = riscv_instr.get_rand_instr(
+-            include_instr = self.allowed_instr, exclude_instr = exclude_instr,
+-            include_group = include_group)
+-        instr = self.randomize_gpr(instr)
+-        return instr
++        # Slopcore patch: re-pick when the register constraints cannot be met.
++        for attempt in range(32):
++            instr = riscv_instr.get_rand_instr(
++                include_instr = self.allowed_instr, exclude_instr = exclude_instr,
++                include_group = include_group)
++            try:
++                return self.randomize_gpr(instr)
++            except SolveFailure:
++                if attempt == 31:
++                    raise
+ 
+     def randomize_gpr(self, instr):
+         with instr.randomize_with() as it:
+diff -ruN -x __pycache__ -x slop a/pygen/pygen_src/riscv_load_store_instr_lib.py b/pygen/pygen_src/riscv_load_store_instr_lib.py
+--- a/pygen/pygen_src/riscv_load_store_instr_lib.py
++++ b/pygen/pygen_src/riscv_load_store_instr_lib.py
+@@ -91,9 +91,16 @@
+                     offset_ = random.randrange(-256, 256)
+                 elif self.locality == locality_e.SPARSE:
+                     offset_ = random.randrange(-2048, 2047)
+-                var1 = self.base + offset_ - 1
+-                var2 = self.base + offset_ + 1
+-                addr_ = random.randrange(var1, var2)
++                # Slopcore patch: addr == base + offset inside the page, offset
++                # within the locality range (and a 12-bit immediate).
++                addr_ = self.base + offset_
++                if not 0 <= addr_ < self.max_load_store_offset:
++                    span = {locality_e.NARROW: 16, locality_e.HIGH: 64,
++                            locality_e.MEDIUM: 256}.get(self.locality, 2048)
++                    lo = max(-span, -self.base)
++                    hi = min(span - 1, self.max_load_store_offset - 1 - self.base)
++                    offset_ = random.randint(lo, hi) if lo <= hi else 0
++                    addr_ = self.base + offset_
+             except Exception:
+                 logging.critical("Cannot randomize load/store offset")
+                 sys.exit(1)
+@@ -102,13 +109,20 @@
+ 
+     def pre_randomize(self):
+         super().pre_randomize()
+-        if(riscv_reg_t.SP in [cfg.reserved_regs, self.reserved_rd]):
++        # Slopcore patch: membership in either list (not in a list of lists).
++        if riscv_reg_t.SP in list(cfg.reserved_regs) + list(self.reserved_rd):
+             self.use_sp_as_rs1 = 0
+             with vsc.raw_mode():
+                 self.use_sp_as_rs1.rand_mode = False
+             self.sp_rnd_order_c.constraint_mode(False)
+ 
+     def post_randomize(self):
++        # Slopcore patch: rs1_c from SV (commented out in pygen).
++        banned = set(cfg.reserved_regs) | set(self.reserved_rd) | {riscv_reg_t.ZERO}
++        if self.use_sp_as_rs1 and riscv_reg_t.SP not in banned:
++            self.rs1_reg = riscv_reg_t.SP
++        elif self.rs1_reg in banned:
++            self.rs1_reg = random.choice([r for r in riscv_reg_t if r not in banned])
+         self.randomize_offset()
+         # rs1 cannot be modified by other instructions
+         if not(self.rs1_reg in self.reserved_rd):
+@@ -131,8 +145,8 @@
+             # Assign the allowed load/store instructions based on address alignment
+             # This is done separately rather than a constraint to improve the randomization
+             # performance
+-            allowed_instr.extend(
+-                [riscv_instr_name_t.LB, riscv_instr_name_t.LBU, riscv_instr_name_t.SB])
++            # Slopcore patch: a fresh list per access (SV assigns, pygen extended).
++            allowed_instr = [riscv_instr_name_t.LB, riscv_instr_name_t.LBU, riscv_instr_name_t.SB]
+             if not cfg.enable_unaligned_load_store:
+                 if (self.addr[i] & 1) == 0:
+                     allowed_instr.extend(
+@@ -177,32 +191,32 @@
+                                     (riscv_instr_group_t.RV32DC in rcs.supported_isa)):
+                                 allowed_instr.extend(
+                                     [riscv_instr_name_t.C_FLD, riscv_instr_name_t.C_FSD])
+-                else:  # unalligned load/store
+-                    allowed_instr.extend([riscv_instr_name_t.LW, riscv_instr_name_t.SW,
+-                                          riscv_instr_name_t.LH, riscv_instr_name_t.LHU,
+-                                          riscv_instr_name_t.SH])
+-                    # Compressed load/store still needs to be alligned
+-                    if (self.offset[i] in range(128) and (self.offset[i] % 4 == 0) and
+-                        (riscv_instr_group_t.RV32C in rcs.supported_isa) and
++            else:  # unalligned load/store (Slopcore patch: dedented, see AB)
++                allowed_instr.extend([riscv_instr_name_t.LW, riscv_instr_name_t.SW,
++                                      riscv_instr_name_t.LH, riscv_instr_name_t.LHU,
++                                      riscv_instr_name_t.SH])
++                # Compressed load/store still needs to be alligned
++                if (self.offset[i] in range(128) and (self.offset[i] % 4 == 0) and
++                    (riscv_instr_group_t.RV32C in rcs.supported_isa) and
++                        enable_compressed_load_store):
++                    if self.rs1_reg == riscv_reg_t.SP:
++                        allowed_instr.extend(
++                            [riscv_instr_name_t.C_LWSP, riscv_instr_name_t.C_SWSP])
++                    else:
++                        allowed_instr.extend(
++                            [riscv_instr_name_t.C_LW, riscv_instr_name_t.C_SW])
++                if rcs.XLEN >= 64:
++                    allowed_instr.extend(
++                        [riscv_instr_name_t.LWU, riscv_instr_name_t.LD, riscv_instr_name_t.SD])
++                    if (self.offset[i] in range(256) and (self.offset[i] % 8 == 0) and
++                        (riscv_instr_group_t.RV64C in rcs.supported_isa) and
+                             enable_compressed_load_store):
+                         if self.rs1_reg == riscv_reg_t.SP:
+                             allowed_instr.extend(
+                                 [riscv_instr_name_t.C_LWSP, riscv_instr_name_t.C_SWSP])
+                         else:
+                             allowed_instr.extend(
+-                                [riscv_instr_name_t.C_LW, riscv_instr_name_t.C_SW])
+-                    if rcs.XLEN >= 64:
+-                        allowed_instr.extend(
+-                            [riscv_instr_name_t.LWU, riscv_instr_name_t.LD, riscv_instr_name_t.SD])
+-                        if (self.offset[i] in range(256) and (self.offset[i] % 8 == 0) and
+-                            (riscv_instr_group_t.RV64C in rcs.supported_isa) and
+-                                enable_compressed_load_store):
+-                            if self.rs1_reg == riscv_reg_t.SP:
+-                                allowed_instr.extend(
+-                                    [riscv_instr_name_t.C_LWSP, riscv_instr_name_t.C_SWSP])
+-                            else:
+-                                allowed_instr.extend(
+-                                    [riscv_instr_name_t.C_LD, riscv_instr_name_t.C_SD])
++                                [riscv_instr_name_t.C_LD, riscv_instr_name_t.C_SD])
+             instr = riscv_instr.get_load_store_instr(allowed_instr)
+             instr.has_rs1 = 0
+             instr.has_imm = 0
+@@ -285,8 +299,8 @@
+         offset_ = vsc.rand_int32_t()
+         self.offset = [0] * self.num_load_store
+         self.addr = [0] * self.num_load_store
+-        rand_num = random.randrange(0, 100)
+         for i in range(self.num_load_store):
++            rand_num = random.randrange(0, 100)  # Slopcore patch: per access
+             if (i > 0) and (rand_num < self.hazard_ratio):
+                 self.offset[i] = self.offset[i - 1]
+                 self.addr[i] = self.addr[i - 1]
+@@ -300,9 +314,15 @@
+                         offset_ = random.randrange(-256, 256)
+                     elif self.locality == locality_e.SPARSE:
+                         offset_ = random.randrange(-2048, 2047)
+-                    var1 = self.base + offset_ - 1
+-                    var2 = self.base + offset_ + 1
+-                    addr_ = random.randrange(var1, var2)
++                    # Slopcore patch: addr == base + offset inside the page.
++                    addr_ = self.base + offset_
++                    if not 0 <= addr_ < self.max_load_store_offset:
++                        span = {locality_e.NARROW: 16, locality_e.HIGH: 64,
++                                locality_e.MEDIUM: 256}.get(self.locality, 2048)
++                        lo = max(-span, -self.base)
++                        hi = min(span - 1, self.max_load_store_offset - 1 - self.base)
++                        offset_ = random.randint(lo, hi) if lo <= hi else 0
++                        addr_ = self.base + offset_
+                 except Exception:
+                     logging.critical("Cannot randomize load/store offset")
+                     sys.exit(1)
+diff -ruN -x __pycache__ -x slop a/pygen/pygen_src/riscv_loop_instr.py b/pygen/pygen_src/riscv_loop_instr.py
+--- a/pygen/pygen_src/riscv_loop_instr.py
++++ b/pygen/pygen_src/riscv_loop_instr.py
+@@ -13,6 +13,7 @@
+ """
+ 
+ import vsc
++import random
+ import sys
+ import logging
+ from pygen_src.riscv_instr_gen_config import cfg
+@@ -133,7 +134,29 @@
+             with vsc.else_then:
+                 self.loop_step_val[i] < 0
+ 
++    def slop_addi(self, rd, rs1, val, comment):
++        # Slopcore patch: ADDI rd, rs1, val (val fits a 12-bit immediate).
++        instr = riscv_instr.get_rand_instr(include_instr = [riscv_instr_name_t.ADDI])
++        with instr.randomize_with():
++            instr.rd == rd
++            instr.rs1 == rs1
++            instr.imm == (val & 0xFFFFFFFF)
++        instr.comment = pkg_ins.format_string(comment)
++        return instr
++
+     def post_randomize(self):
++        # Slopcore patch: counters and limits all distinct.
++        cnts = [riscv_reg_t(int(r)) for r in self.loop_cnt_reg]
++        banned = set(cnts) | set(riscv_reg_t(int(r)) for r in cfg.reserved_regs)
++        banned |= set(riscv_reg_t(int(r)) for r in self.reserved_rd) | {riscv_reg_t.ZERO}
++        for i in range(len(self.loop_limit_reg)):
++            lim = riscv_reg_t(int(self.loop_limit_reg[i]))
++            if lim == riscv_reg_t.ZERO:
++                continue  # c.beqz/c.bnez loops compare with zero
++            if lim in banned:
++                lim = random.choice([r for r in riscv_reg_t if r not in banned])
++                self.loop_limit_reg[i] = lim
++            banned.add(lim)
+         for i in range(len(self.loop_cnt_reg)):
+             self.reserved_rd.append(self.loop_cnt_reg[i])
+         for i in range(len(self.loop_limit_reg)):
+@@ -146,39 +169,17 @@
+         self.loop_update_instr = [0] * self.num_of_nested_loop
+         self.loop_branch_instr = [0] * self.num_of_nested_loop
+         self.loop_branch_target_instr = [0] * self.num_of_nested_loop
++        # Slopcore patch: see the header of pygen-slop.patch (loop stream).
+         for i in range(self.num_of_nested_loop):
+-            # Instruction to init the loop counter
+-            try:
+-                self.loop_init_instr.insert(2 * i, riscv_instr.get_rand_instr())
+-                # TODO
+-                '''self.loop_update_instr[i] = riscv_instr.get_rand_instr(
+-                include_instr = [riscv_instr_name_t.ADDI])'''
+-                # Removed include_instr ADDI for now to avoid unrecognized colon
+-                with self.loop_init_instr[2 * i].randomize_with():
+-                    self.loop_init_instr[2 * i].rd == self.loop_cnt_reg[i]
+-                    self.loop_init_instr[2 * i].rs1 == riscv_reg_t.ZERO
+-                    self.loop_init_instr[2 * i].imm == self.loop_init_val[i]
+-                    self.loop_init_instr[2 * i].comment = \
+-                        pkg_ins.format_string("init loop {} counter".format(i))
+-            except Exception:
+-                logging.critical("Cannot randomize loop init1 instruction")
+-                sys.exit(1)
+-            # Instruction to init loop limit
+-            try:
+-                self.loop_init_instr[2 * i + 1] = riscv_instr.get_rand_instr()
+-                # TODO
+-                '''self.loop_update_instr[i] = riscv_instr.get_rand_instr(
+-                include_instr = [riscv_instr_name_t.ADDI])'''
+-                # Removed include_instr ADDI for now to avoid unrecognized colon
+-                with self.loop_init_instr[2 * i + 1].randomize_with():
+-                    self.loop_init_instr[2 * i + 1].rd == self.loop_limit_reg[i]
+-                    self.loop_init_instr[2 * i + 1].rs1 == riscv_reg_t.ZERO
+-                    self.loop_init_instr[2 * i + 1].imm == self.loop_limit_val[i]
+-                    self.loop_init_instr[2 * i + 1].comment = \
+-                        pkg_ins.format_string("init loop {} limit".format(i))
+-            except Exception:
+-                logging.critical("Cannot randomize loop init2 instruction")
+-                sys.exit(1)
++            cnt = riscv_reg_t(int(self.loop_cnt_reg[i]))
++            lim = riscv_reg_t(int(self.loop_limit_reg[i]))
++            btype = riscv_instr_name_t(int(self.branch_type[i]))
++            self.loop_init_instr[2 * i] = self.slop_addi(
++                cnt, riscv_reg_t.ZERO, int(self.loop_init_val[i]),
++                "init loop {} counter".format(i))
++            self.loop_init_instr[2 * i + 1] = self.slop_addi(
++                lim, riscv_reg_t.ZERO, int(self.loop_limit_val[i]),
++                "init loop {} limit".format(i))
+             # Branch target instruction, can be anything
+             self.loop_branch_target_instr[i] = riscv_instr.get_rand_instr(
+                 include_category = [riscv_instr_category_t.ARITHMETIC.name,
+@@ -204,30 +205,14 @@
+             self.loop_branch_target_instr[i].label = pkg_ins.format_string(
+                 "{}_{}_t".format(self.label, i))
+             # Instruction to update loop counter
+-            self.loop_update_instr[i] = riscv_instr.get_rand_instr()
+-            # TODO
+-            '''self.loop_update_instr[i] = riscv_instr.get_rand_instr(
+-                include_instr = [riscv_instr_name_t.ADDI])'''
+-            # Removing include_instr ADDI for now to avoid unrecognized colon
+-            # Commenting for now due to key error
+-            '''with self.loop_update_instr[i].randomize_with():
+-                self.loop_update_instr[i].rd == self.loop_cnt_reg[i]
+-                self.loop_update_instr[i].rs1 == self.loop_cnt_reg[i]
+-                self.loop_update_instr[i].imm == self.loop_step_val[i]'''
+-            self.loop_update_instr[i].comment = pkg_ins.format_string(
+-                "update loop {} counter".format(i))
++            self.loop_update_instr[i] = self.slop_addi(
++                cnt, cnt, int(self.loop_step_val[i]), "update loop {} counter".format(i))
+             # Backward branch instruction
+-            self.loop_branch_instr[i] = riscv_instr.get_rand_instr(
+-                include_instr = [self.branch_type[i]])
+-            self.loop_branch_instr[i].randomize()
++            self.loop_branch_instr[i] = riscv_instr.get_rand_instr(include_instr = [btype])
+             with self.loop_branch_instr[i].randomize_with():
+-                self.loop_branch_instr[i].rs1 == self.loop_cnt_reg[i]
+-                # Getting PyVSC related error
+-                # TODO
+-                '''with vsc.if_then((self.branch_type[i] != riscv_instr_name_t.C_BEQZ) or
+-                                 (self.branch_type[i] != riscv_instr_name_t.C_BNEZ)):
+-                    self.loop_branch_instr[i].rs2 == self.loop_limit_reg[i]
+-                '''
++                self.loop_branch_instr[i].rs1 == cnt
++                if btype not in [riscv_instr_name_t.C_BEQZ, riscv_instr_name_t.C_BNEZ]:
++                    self.loop_branch_instr[i].rs2 == lim
+             self.loop_branch_instr[i].comment = pkg_ins.format_string(
+                 "branch for loop {}".format(i))
+             self.loop_branch_instr[i].imm_str = self.loop_branch_target_instr[i].label
+@@ -244,12 +229,12 @@
+ 
+     # Build the whole loop structure from innermost loop to the outermost loop
+     def build_loop_instr_stream(self):
++        # Slopcore patch: loop i wraps the loops built before it (SV order).
+         self.loop_instr = []
+         for i in range(self.num_of_nested_loop):
+-            self.loop_instr.append(self.loop_init_instr[2 * i])
+-            self.loop_instr.append(self.loop_init_instr[2 * i + 1])
+-            self.loop_instr.append(self.loop_branch_target_instr[i])
+-            self.loop_instr.append(self.loop_update_instr[i])
+-            self.loop_instr.append(self.loop_instr[i])
+-            self.loop_instr.append(self.loop_branch_instr[i])
++            self.loop_instr = ([self.loop_init_instr[2 * i],
++                                self.loop_init_instr[2 * i + 1],
++                                self.loop_branch_target_instr[i],
++                                self.loop_update_instr[i]] +
++                               self.loop_instr + [self.loop_branch_instr[i]])
+         logging.info("Totally {} instructions have been added".format(len(self.loop_instr)))
+diff -ruN -x __pycache__ -x slop a/pygen/pygen_src/riscv_privil_reg.py b/pygen/pygen_src/riscv_privil_reg.py
+--- a/pygen/pygen_src/riscv_privil_reg.py
++++ b/pygen/pygen_src/riscv_privil_reg.py
+@@ -74,6 +74,41 @@
+             self.add_field("WPEI2", 1, reg_field_access_t.WPRI)
+             self.add_field("MEIE", 1, reg_field_access_t.WARL)
+             self.add_field("WPRI3", rcs.XLEN - 12, reg_field_access_t.WPRI)
++        # Slopcore patch: supervisor status / interrupt-enable registers.
++        elif reg_name == privileged_reg_t.SSTATUS:
++            self.privil_level = privileged_level_t.S_LEVEL
++            self.add_field("UIE", 1, reg_field_access_t.WARL)
++            self.add_field("SIE", 1, reg_field_access_t.WARL)
++            self.add_field("WPRI0", 2, reg_field_access_t.WPRI)
++            self.add_field("UPIE", 1, reg_field_access_t.WARL)
++            self.add_field("SPIE", 1, reg_field_access_t.WARL)
++            self.add_field("WPRI1", 2, reg_field_access_t.WPRI)
++            self.add_field("SPP", 1, reg_field_access_t.WLRL)
++            self.add_field("VS", 2, reg_field_access_t.WARL)
++            self.add_field("WPRI2", 2, reg_field_access_t.WPRI)
++            self.add_field("FS", 2, reg_field_access_t.WARL)
++            self.add_field("XS", 2, reg_field_access_t.WARL)
++            self.add_field("WPRI3", 1, reg_field_access_t.WPRI)
++            self.add_field("SUM", 1, reg_field_access_t.WARL)
++            self.add_field("MXR", 1, reg_field_access_t.WARL)
++            if rcs.XLEN == 32:
++                self.add_field("WPRI4", 11, reg_field_access_t.WPRI)
++            else:
++                self.add_field("WPRI4", 12, reg_field_access_t.WPRI)
++                self.add_field("UXL", 2, reg_field_access_t.WARL)
++                self.add_field("WPRI5", rcs.XLEN - 35, reg_field_access_t.WPRI)
++            self.add_field("SD", 1, reg_field_access_t.WARL)
++        elif reg_name == privileged_reg_t.SIE:
++            self.privil_level = privileged_level_t.S_LEVEL
++            self.add_field("USIE", 1, reg_field_access_t.WARL)
++            self.add_field("SSIE", 1, reg_field_access_t.WARL)
++            self.add_field("WPRI0", 2, reg_field_access_t.WPRI)
++            self.add_field("UTIE", 1, reg_field_access_t.WARL)
++            self.add_field("STIE", 1, reg_field_access_t.WARL)
++            self.add_field("WPRI1", 2, reg_field_access_t.WPRI)
++            self.add_field("UEIE", 1, reg_field_access_t.WARL)
++            self.add_field("SEIE", 1, reg_field_access_t.WARL)
++            self.add_field("WPRI2", rcs.XLEN - 10, reg_field_access_t.WPRI)
+         # TODO add condition for rest of the modes
+         else:
+             logging.error("reg %0s is not supported yet", reg_name.name)
+diff -ruN -x __pycache__ -x slop a/pygen/pygen_src/riscv_privileged_common_seq.py b/pygen/pygen_src/riscv_privileged_common_seq.py
+--- a/pygen/pygen_src/riscv_privileged_common_seq.py
++++ b/pygen/pygen_src/riscv_privileged_common_seq.py
+@@ -62,7 +62,7 @@
+     def setup_smode_reg(self, mode, regs):
+         self.sstatus = riscv_privil_reg()
+         self.sstatus.init_reg(privileged_reg_t.SSTATUS)
+-        self.sstatus.randomize()
++        # Slopcore patch: no randomize() (broken for riscv_reg in pygen).
+         self.sstatus_set_field(mode, regs)
+         self.sie_set_field(mode, regs)
+ 
+@@ -182,7 +182,7 @@
+ 
+     def sie_set_field(self, mode, regs):
+         # Enable external and timer interrupt
+-        if privileged_reg_t.SIE in rcs.implemeted_csr:
++        if privileged_reg_t.SIE in rcs.implemented_csr:
+             self.sie = riscv_privil_reg()
+             self.sie.init_reg(privileged_reg_t.SIE)
+             if cfg.randomize_csr:
+diff -ruN -x __pycache__ -x slop a/pygen/pygen_src/test/riscv_instr_base_test.py b/pygen/pygen_src/test/riscv_instr_base_test.py
+--- a/pygen/pygen_src/test/riscv_instr_base_test.py
++++ b/pygen/pygen_src/test/riscv_instr_base_test.py
+@@ -11,6 +11,7 @@
+ """
+ 
+ import sys
++sys.setrecursionlimit(20000)  # Slopcore patch: deepcopy of AMO streams
+ import logging
+ import time
+ import random
+@@ -34,8 +35,11 @@
+         self.asm = ""
+ 
+     def run(self):
+-        with multiprocessing.Pool(processes = cfg.num_of_tests) as pool:
+-            ret = pool.map(self.run_phase, list(range(cfg.num_of_tests)))
++        if cfg.num_of_tests == 1:  # Slopcore patch: fail fast, no pool
++            ret = [self.run_phase(0)]
++        else:
++            with multiprocessing.Pool(processes = cfg.num_of_tests) as pool:
++                ret = pool.map(self.run_phase, list(range(cfg.num_of_tests)))
+         if 1 in ret:
+             raise Exception("Test-generation jobs failed")
+ 

@@ -9,7 +9,7 @@
 // cannot use the data port (MEM owns it) and waits in W_VS_READ.
 // When load1 completes, load2 enters MEM with a TLB miss, so in
 // that same cycle the walker issues the fetch walk's root read
-// (MEM no longer needs the port) AND sigil_mmu preempts the fetch
+// (MEM no longer needs the port) AND slop_mmu preempts the fetch
 // walk for load2's data walk. The response of the fetch read (a
 // D$ hit: all page-table lines stay resident here) is then taken
 // as load2's root PTE.

@@ -1,7 +1,7 @@
 # Performance
 
-This document covers Sigil's performance (issue
-[#56](https://github.com/bubblebabyboi/sigil/issues/56), epic #61):
+This document covers Slopcore's performance (issue
+[#56](https://github.com/bubblebabyboi/slopcore/issues/56), epic #61):
 
 - **§1–9, method.** How performance is measured: the harness, the
   simulation counters, configurations, benchmarks, validation, metrics
@@ -11,7 +11,7 @@ This document covers Sigil's performance (issue
   configurations, two memory models) and on F2 hardware.
 - **§12.** Where the cycles go.
 - **§13.** SHA-256 on the scalar core, with Zknh, with RVV and on the
-  accelerator ([#10](https://github.com/bubblebabyboi/sigil/issues/10)).
+  accelerator ([#10](https://github.com/bubblebabyboi/slopcore/issues/10)).
 - **§14.** Upgrade candidates, ranked on the evidence.
 - **§15.** The evidence sets.
 
@@ -96,15 +96,15 @@ same images on F2 hardware.
 A benchmark marks the code it wants measured:
 
 ```c
-#include "sigil.h"
-sigil_perf_begin();
+#include "slop.h"
+slop_perf_begin();
 work();
-sigil_perf_t t = sigil_perf_end();   /* prints "SIGIL PERF region=0 cycles=.. instret=.." */
+slop_perf_t t = slop_perf_end();   /* prints "SLOP PERF region=0 cycles=.. instret=.." */
 ```
 
-`sigil_perf_begin()` writes a **begin marker** and then reads
-`mcycle`/`minstret`. `sigil_perf_end()` reads them again, writes an
-**end marker**, prints the `SIGIL PERF` line and returns the delta. The
+`slop_perf_begin()` writes a **begin marker** and then reads
+`mcycle`/`minstret`. `slop_perf_end()` reads them again, writes an
+**end marker**, prints the `SLOP PERF` line and returns the delta. The
 `_id(n)` forms tag up to 256 regions, one open at a time. The marker and
 counter reads are always inlined, so they add no call overhead at the
 region edges, even under `-fno-inline`.
@@ -115,7 +115,7 @@ the command (1 = begin, 2 = end) in 7:0. `mhpmevent3..31` are legal WARL
 CSRs on this core, and writes to them are ignored. The marker therefore
 has no architectural effect. A CSR write does not flush this pipeline,
 so the marker costs one ordinary instruction. On hardware it is a
-no-op, and the `SIGIL PERF` line (from `mcycle`/`minstret`) is the only
+no-op, and the `SLOP PERF` line (from `mcycle`/`minstret`) is the only
 measurement.
 
 In simulation, the event counters (§3) count every cycle from the begin
@@ -123,7 +123,7 @@ marker's CSR write up to, but not including, the end marker's. When the
 end marker arrives they write one record. By construction, the
 simulation `cycles` and `instret` equal the `mcycle` and `minstret`
 deltas between the two markers. The record carries both values, and the
-harness checks that they agree. The program's own `SIGIL PERF` window
+harness checks that they agree. The program's own `SLOP PERF` window
 lies a few instructions inside the marker window: its reads come after
 the begin marker and before the end marker. The difference is a few
 tens of cycles and about ten instructions. It is fixed for a given
@@ -135,8 +135,8 @@ shows it as `HW-counter cycles` next to `cycles`.
 
 ### Wiring
 
-[`rtl/core/sigil_perf.svh`](../rtl/core/sigil_perf.svh) is textually
-included at the end of `sigil_cpu` (core + L1s + bus arbiter) inside
+[`rtl/core/slop_perf.svh`](../rtl/core/slop_perf.svh) is textually
+included at the end of `slop_cpu` (core + L1s + bus arbiter) inside
 `` `ifndef SYNTHESIS``:
 
 - **No effect on any netlist.** Every synthesis flow defines
@@ -158,17 +158,17 @@ included at the end of `sigil_cpu` (core + L1s + bus arbiter) inside
     bus master port, with `u_arb.busy_q`.
   - `u_icache.perf_miss` / `u_dcache.perf_miss`: one-line simulation
     taps (the lookup of the current request missed).
-- **Every harness gets it.** `core_tb` and `soc_tb` (top `sigil_cpu`),
-  `soc_rtl_tb` and the srammacro builds (`sigil_soc_top`), and
+- **Every harness gets it.** `core_tb` and `soc_tb` (top `slop_cpu`),
+  `soc_rtl_tb` and the srammacro builds (`slop_soc_top`), and
   `fpga_top_tb`/`fpga_ocl_tb` all include it. It is excluded from
   coverage (`verilator coverage_off`), so the coverage figures of the
   existing gates do not change.
 - **Lint.** Clean on Verilator 5.020 (Ubuntu 24.04/CI), 5.044 and 5.048
   (`make lint`).
 
-Output: one line per end marker, `SIGIL_PERF v1 region=<id> seq=<n>
+Output: one line per end marker, `SLOP_PERF v1 region=<id> seq=<n>
 <key>=<value> ...`, appended to the file named by the plusarg
-`+sigil_perf=<file>` (written to stderr without it). Every harness
+`+slop_perf=<file>` (written to stderr without it). Every harness
 forwards plusargs. The record also carries `mcycle_begin`,
 `mcycle_delta`, `minstret_delta`, the build configuration
 (`cfg_sram_oreg`, `cfg_vrf_oreg`, `cfg_ic`/`cfg_dc` as sets × ways ×
@@ -233,7 +233,7 @@ These counters are not exclusive. They count raw events or busy cycles:
 | Stall/busy cycles | `loaduse_cyc`, `muldiv_busy`, `fpu_busy` (scalar FP), `vec_busy`, `vec_ex_stall`, `vls_cyc`, `fetch_stall_cyc`, `itlb_cyc`, `dtlb_cyc`, `mem_stall_cyc` |
 | I$ (fetch port) | `ic_access` (requests accepted), `ic_miss`, `ic_unc` (uncached), `ic_miss_cyc` (cycles with a miss outstanding) |
 | D$ (data port: MEM + walker) | `dc_load`, `dc_store`, `dc_clean`, `dc_miss`, `dc_unc`, `dc_miss_cyc`, `dc_unc_cyc` |
-| Memory bus (`sigil_cpu` master port) | `bus_ifill`, `bus_iunc`, `bus_dfill`, `bus_dwb` (write-back bursts), `bus_dunc` (single beats); `bus_busy_cyc` (transaction in flight or offered), `bus_req_wait` (valid && !ready), `bus_rsp_wait` (in flight, no request beat, no response beat) |
+| Memory bus (`slop_cpu` master port) | `bus_ifill`, `bus_iunc`, `bus_dfill`, `bus_dwb` (write-back bursts), `bus_dunc` (single beats); `bus_busy_cyc` (transaction in flight or offered), `bus_req_wait` (valid && !ready), `bus_rsp_wait` (in flight, no request beat, no response beat) |
 
 Two items of the #56 counter list have no counter of their own:
 
@@ -243,7 +243,7 @@ Two items of the #56 counter list have no counter of their own:
   dc_miss − dc_unc`. The report prints both, with the miss-outstanding
   cycles (§8).
 - **There are no CSR flushes.** On this core a CSR instruction never
-  flushes the pipeline: `flush` in `sigil_core.sv` covers only taken
+  flushes the pipeline: `flush` in `slop_core.sv` covers only taken
   branches, `jal`, `jalr`, xRET, FENCE.I and SFENCE/HFENCE. CSR
   instructions are counted by `ret_csr`, the serializing flushes by
   `xret_flush`, `fencei_flush` and `sfence_flush`, and traps by
@@ -257,23 +257,23 @@ synthesized design, with the same defines and parameters:
 | `CONFIG` | Build | L1 geometry | SRAM read latency |
 |---|---|---|---|
 | `default` | default SoC | I$ 8 KiB 2-way, D$ 16 KiB 4-way, 64 B lines | 1 cycle |
-| `sky130` | sky130hd chip configuration: `SIGIL_SRAM_SKY130`, the OpenRAM macro behavioural models, `SIGIL_SOC_PARAMS_SKY130` (srammacro family `sky130`) | I$ and D$ 4 KiB direct-mapped | 2 cycles (`SRAM_OREG`: caches and VRF) |
-| `oreg` | `SIGIL_SRAM_OREG` on the default arrays (family `oreg`) | default | 2 cycles |
-| `fpga` | the F2 build: `SIGIL_VRF_OREG` (family `vrforeg`, #53) | default | VRF 2 cycles, caches 1 |
+| `sky130` | sky130hd chip configuration: `SLOP_SRAM_SKY130`, the OpenRAM macro behavioural models, `SLOP_SOC_PARAMS_SKY130` (srammacro family `sky130`) | I$ and D$ 4 KiB direct-mapped | 2 cycles (`SRAM_OREG`: caches and VRF) |
+| `oreg` | `SLOP_SRAM_OREG` on the default arrays (family `oreg`) | default | 2 cycles |
+| `fpga` | the F2 build: `SLOP_VRF_OREG` (family `vrforeg`, #53) | default | VRF 2 cycles, caches 1 |
 
 `MEM` selects the testbench and the external memory model. Both models
 are deterministic: fixed latencies and no random backpressure or gaps,
 so every run of the same image gives identical counts (§6).
 
-- **`soc`**: `soc_rtl_tb` (`sigil_soc_top`). RAM is the memory-bus
+- **`soc`**: `soc_rtl_tb` (`slop_soc_top`). RAM is the memory-bus
   slave model (`tb/cpp/mbus_model.h`). The default `PERF_SOC_ARGS` is
   `--mem-lat 1:1 --mem-gap 0 --mem-ready 100`. The first response beat
   comes 1 cycle after the request beat that completes the request, then
   one 8-byte beat per cycle, and requests are always accepted. A 64-byte
   line refill therefore takes 1 + 8 bus cycles after the request is
   accepted. This is an ideal on-chip SRAM.
-- **`axi`**: `fpga_top_tb` (`sigil_fpga_top`, the design that runs on
-  F2). RAM sits behind the real `sigil_mbus_axi4` bridge, a 64-bit AXI4
+- **`axi`**: `fpga_top_tb` (`slop_fpga_top`, the design that runs on
+  F2). RAM sits behind the real `slop_mbus_axi4` bridge, a 64-bit AXI4
   port, in the AXI DDR model (`tb/cpp/axi4_slave_model.h`). The default
   `PERF_AXI_ARGS` is `--axi-lat 24:24 --axi-gap 0 --axi-ready 100
   --uart-pop 100`. The first R beat comes 24 cycles after AR acceptance
@@ -308,7 +308,7 @@ automatically, so adding one needs no change to any shared file.
 
 ```text
 sw/bench/<name>/
-  Makefile      PROG := <name>; SIGIL_SDK := ../../sdk; include $(SIGIL_SDK)/sdk.mk
+  Makefile      PROG := <name>; SLOP_SDK := ../../sdk; include $(SLOP_SDK)/sdk.mk
   bench.json    metadata (below)
   *.c *.h ...   sources
 ```
@@ -320,7 +320,7 @@ sw/bench/<name>/
 - compile the iteration count in from `BENCH_ITERATIONS`, with a default
   (`BENCH_ITERATIONS ?= N`, `EXTRA_CFLAGS += -DMY_RUNS=$(BENCH_ITERATIONS)`);
 - accept the usual `sdk.mk` overrides on the command line (`OUT`,
-  `RISCV_PREFIX`, `SIGIL_MARCH`, `OPT`, ...).
+  `RISCV_PREFIX`, `SLOP_MARCH`, `OPT`, ...).
 
 The harness runs `make -C sw/bench/<name> OUT=<dir>
 BENCH_ITERATIONS=<n> RISCV_PREFIX=<p> <variant make vars>` into a clean
@@ -328,13 +328,13 @@ directory and runs `<dir>/<name>.bin`.
 
 **Program.** The program:
 
-- puts `sigil_perf_begin()` / `sigil_perf_end()` (or the `_id` forms)
+- puts `slop_perf_begin()` / `slop_perf_end()` (or the `_id` forms)
   around exactly the work being measured, once per region;
 - checks its own output after the region against known answers
   (checksums, KATs, reference values);
-- prints its `expect` lines, then `SIGIL TEST PASS <name>` via
-  `sigil_pass()`, only if every check passed. Otherwise it calls
-  `sigil_fail()`.
+- prints its `expect` lines, then `SLOP TEST PASS <name>` via
+  `slop_pass()`, only if every check passed. Otherwise it calls
+  `slop_fail()`.
 
 **`bench.json`:**
 
@@ -379,16 +379,16 @@ A run is a result only if all of these hold. A run that fails any of
 them is listed under `failed` in `results.json`, left out of the
 tables, and makes `make perf` fail:
 
-1. the testbench exits 0 on `SIGIL TEST PASS <name>`, and the program
+1. the testbench exits 0 on `SLOP TEST PASS <name>`, and the program
    printed it only after its own checks passed;
 2. every `expect` line, the bench's and the variant's, is in the UART
    output;
-3. there is exactly one `SIGIL_PERF` record per declared region (the
+3. there is exactly one `SLOP_PERF` record per declared region (the
    variant's `regions`, if it lists them), and no record for any other
    region;
 4. in each record, `cycles == mcycle_delta`,
    `instret == minstret_delta` and `stk_sum == cycles`;
-5. the program's `SIGIL PERF region=<id>` line is present, and its
+5. the program's `SLOP PERF region=<id>` line is present, and its
    cycle count is no greater than, and within 1000 cycles of, the
    marker window;
 6. with `REPEAT > 1`: every repeat of the same (bench, variant,
@@ -479,7 +479,7 @@ moved.
 
 The images the harness builds run unchanged on the F2 FPGA. On
 hardware the region markers are no-ops (§2). A hardware run therefore
-gives the program's own `SIGIL PERF` lines (`mcycle`/`minstret`) and
+gives the program's own `SLOP PERF` lines (`mcycle`/`minstret`) and
 its UART output, but not the event counters of §3. Comparing hardware
 with simulation means comparing the same image's `HW-counter cycles`
 (`hw_cycles` in `results.csv`) with the simulated ones.
@@ -492,15 +492,15 @@ The scripts are in
 | 1. Build the images with the harness's make arguments and record their sha256 | build host (sigil-verify) | `build_images.sh`, writes `SHA256SUMS` |
 | 2. Launch one `f2.6xlarge` from the FPGA Developer AMI with a hard cap | AWS | `user-data.sh` (`shutdown -h +55`), with shutdown behaviour `terminate` |
 | 3. Copy `bins/`, `fpga/host/` (as `host/`) and the two instance scripts to `~/f2perf` | | |
-| 4. Build `sigil_host` against aws-fpga and load the AFI | instance | `setup_f2.sh` |
+| 4. Build `slop_host` against aws-fpga and load the AFI | instance | `setup_f2.sh` |
 | 5. Check the image sha256s, then run every image 3 times (the 1000-iteration CoreMarks twice) | instance | `run_f2.sh` |
 | 6. Validate against the simulation logs of the same images, then tabulate | build host | `f2_validate.py`, `f2_report.py` |
 
 Each run is:
 
 ```sh
-sudo ./host/sigil_host --ignore-mem-err --bin bins/<image>.bin --timeout 60 \
-     --exit "SIGIL TEST PASS <bench>" --fail "SIGIL TEST FAIL" --log logs/<image>.r<k>.uart
+sudo ./host/slop_host --ignore-mem-err --bin bins/<image>.bin --timeout 60 \
+     --exit "SLOP TEST PASS <bench>" --fail "SLOP TEST FAIL" --log logs/<image>.r<k>.uart
 ```
 
 `--ignore-mem-err` is the #62 workaround the current AFI needs.
@@ -508,11 +508,11 @@ sudo ./host/sigil_host --ignore-mem-err --bin bins/<image>.bin --timeout 60 \
 A hardware run counts as a result only if `f2_validate.py` finds all
 of the following:
 
-1. `sigil_host` exited 0 on `SIGIL TEST PASS`. The program prints this
+1. `slop_host` exited 0 on `SLOP TEST PASS`. The program prints this
    only after its own CRC, KAT or known-answer checks pass.
 2. There was no UART TX overflow.
 3. Every `expect` line is present.
-4. There is exactly one `SIGIL PERF` line per declared region.
+4. There is exactly one `SLOP PERF` line per declared region.
 5. The UART output equals the simulation output of the same image, line
    for line. Only numbers on timing lines may differ. Every CHECK, KAT
    and CRC line must be byte-identical, which also catches dropped
@@ -522,7 +522,7 @@ The images must be byte-identical to the simulated ones; `run_f2.sh`
 checks the sha256s on the instance.
 
 Compare against the simulation of the AFI's own design (§4). See
-[`docs/FPGA_F2.md`](FPGA_F2.md) ("Flash Sigil on your own F2", and the
+[`docs/FPGA_F2.md`](FPGA_F2.md) ("Flash Slopcore on your own F2", and the
 cost guardrails) for loading an AFI. Terminate the instance when done.
 The last full run used 5 min 35 s of instance time.
 
@@ -915,7 +915,7 @@ what removing that bubble would save. The front-end model and the
 
 ## 13. SHA-256: scalar, Zknh, RVV and the accelerator (#10)
 
-Issue [#10](https://github.com/bubblebabyboi/sigil/issues/10) asks
+Issue [#10](https://github.com/bubblebabyboi/slopcore/issues/10) asks
 where hashing throughput should live: on the scalar core, on the
 vector unit, or on the accelerator.
 
@@ -958,8 +958,8 @@ The 100 MHz (#53 target, `default`) and 25 MHz (W7 sky130 floorplan,
 | plain C | 9,918.2 | 15,634.4 | 9,918.2 | 9,918.4 | 6,301 | 10,082 | 1,599 |
 | C + Zknh | 6,753.2 (1.47x) | 10,747.4 (1.45x) | 6,753.2 (1.47x) | 6,753.4 | 9,255 | 14,808 | 2,326 |
 | RVV ×16 multi-buffer | 4,642.0 (2.14x) | 4,949.1 (3.16x) | 4,854.6 (2.04x) | 4,642.6 | 13,462 | 21,542 | 5,051 |
-| **accelerator, `sigil_sha256_block`** | **572.1 (17.34x)** | **792.2 (19.74x)** | 572.1 (17.34x) | **572.1** | **109,250** | 174,797 | 31,559 |
-| accelerator, `sigil_sha256` (byte API) | 2,793.1 (3.55x) | 4,422.2 (3.54x) | 2,793.1 (3.55x) | 2,793.3 | 22,375 | 35,802 | 5,653 |
+| **accelerator, `slop_sha256_block`** | **572.1 (17.34x)** | **792.2 (19.74x)** | 572.1 (17.34x) | **572.1** | **109,250** | 174,797 | 31,559 |
+| accelerator, `slop_sha256` (byte API) | 2,793.1 (3.55x) | 4,422.2 (3.54x) | 2,793.1 (3.55x) | 2,793.3 | 22,375 | 35,802 | 5,653 |
 | SHA-512 chain (64 B), accelerator | 2,472.2 | 3,775.3 | 2,472.2 | 2,472.3 | 25,280 | 40,450 | 6,622 |
 | SHA3-256 chain, accelerator | 1,370.1 | 2,120.2 | 1,370.1 | 1,370.1 | 45,616 | 72,986 | 11,791 |
 
@@ -1022,7 +1022,7 @@ unless marked as a model result.
 
 | Change | Gain | Kind |
 |---|---|---|
-| Pack the `sigil_sha256` byte API by word (software only) | The 846 extra instructions per hash fall to about 40: 2,793 → about 690 cycles/hash (about 4x) | estimate |
+| Pack the `slop_sha256` byte API by word (software only) | The 846 extra instructions per hash fall to about 40: 2,793 → about 690 cycles/hash (about 4x) | estimate |
 | Posted uncached stores (§14, #5) | Block API 572 → about 504 cycles/hash (1.13x); bulk SHA-512/SHA3 1.26–1.32x | estimate |
 | 64-bit HDATA writes, with the posted stores | Bulk about 2.5x (each feed iteration moves 8 bytes) | estimate |
 | Hash DMA from RAM, SHA-256 stream mode | Bulk SHA-512 limited by the engine at 1.6 B/cycle, about 6.7x | estimate |
@@ -1075,7 +1075,7 @@ were dropped.
 | 6 | **Pipelined FPU** (one op per cycle for add, mul and FMA), so the vector unit can stream FP elements. | — | `vfmacc` takes 8 cycles per element. `stk_vec` matches 8N + 4 exactly (dgemm 1,069,568). `vec` share: dgemm 68.5%, sgemm 68.4%, fir 71.0%. | *Estimate*: dgemm/sgemm 2.32x, fir 2.56x, ddot 1.81x, saxpy 1.67x, daxpy 1.64x. No change on CoreMark, Dhrystone or SHA. | 4–8 kµm² (0.6–1.2%); about 600 FF, 300–600 LUT, no DSP | low | medium |
 | 7 | **Vector integer multiply on the M unit's pipelined multiplier.** | — | `vwmul`/`vwmacc` take 5–6 cycles per element in the iterative vector multiplier. `vec` share: mac_i8 49.7%, idot 49.2%. | *Estimate*: mac_i8 1.49x, mac_i16 1.54x, idot_i32 1.65x. Combined with #4: mac_i8 about 4.2x. | about neutral; frees about 4 DSPs | low–medium | medium |
 | 8 | **Smaller items** (§14.2) | — | | 1–30% on narrow workloads | | | |
-| 9 | **Dual core**: two `sigil_cpu` on a 2-master fabric with coherent D$s. | **multicore** | Bus is 0.0% busy on CoreMark and Dhrystone. Private I$s escape the saturated port. | *Estimate*: 2.0x aggregate throughput on independent, cache-resident work. Single-thread 1.0x. Per-MHz scores unchanged. Bulk hashing 1.0x (one accelerator). | +585 kµm² (+85%); +55 k LUT | low per core, medium on the fabric | very high (coherence, LR/SC, per-hart CLINT/PLIC, multi-hart boot and SBI) |
+| 9 | **Dual core**: two `slop_cpu` on a 2-master fabric with coherent D$s. | **multicore** | Bus is 0.0% busy on CoreMark and Dhrystone. Private I$s escape the saturated port. | *Estimate*: 2.0x aggregate throughput on independent, cache-resident work. Single-thread 1.0x. Per-MHz scores unchanged. Bulk hashing 1.0x (one accelerator). | +585 kµm² (+85%); +55 k LUT | low per core, medium on the fabric | very high (coherence, LR/SC, per-hart CLINT/PLIC, multi-hart boot and SBI) |
 | 10 | **In-order dual issue.** | **superscalar** | The I$ port is 94.9% busy (CoreMark), so a second issue slot would wait on the same fetch. | *Bound*: today at most **1.053x** CoreMark, 1.022x Dhrystone, 1.011x SHA C. After #1–3 it can shorten only the retire cycles (62% of the model's #1+#2 CoreMark cycles). The pairing rate is unmeasured, so there is no figure (§14.5). | +40–50 kµm² (+6–7%); +6–10 k LUT | high | very high |
 | 11 | **Fine-grained multithreading**, 2 threads. | **multithreading** | Both threads share the same saturated I$ port. The stalls it would hide (`dc_lat`, redirects, `muldiv`) already overlap the fetch gap. | *Bound*: today at most 1.053x aggregate on CoreMark and 1.022x on Dhrystone, single-thread 1.0x or worse. After #1–2, at most about 1.6x aggregate (single-issue IPC ≤ 1 against the model's 0.62). | about +150 kµm² (+22%); +15–20 k LUT | medium–high | very high (per-thread privilege and H-extension state) |
 
@@ -1100,7 +1100,7 @@ were dropped.
 | `-O2`, not `-O3` | CoreMark `-O3` is 19% slower (more straddles) | measured |
 | Do not let GCC turn small struct copies into `vle8`/`vse8` (Dhrystone `sdk`) | `scalar` scores 0.371 DMIPS/MHz, against 0.327 for `sdk` | measured |
 | Use e64, not e8, for RVV memcpy/memset | e8 runs at 0.29–0.49x of C; e64 at 2.5–3.0x | measured |
-| Pack the `sigil_sha256` byte API by word | 846 extra instructions per hash, measured. 2,793 → about 690 cycles/hash | estimate |
+| Pack the `slop_sha256` byte API by word | 846 extra instructions per hash, measured. 2,793 → about 690 cycles/hash | estimate |
 
 ### 14.3 Roadmap items: branch predictor, superscalar, multithreading, multicore
 
@@ -1152,7 +1152,7 @@ were dropped.
 | Does the predictor need a BTB? | No: predecoded targets | "a BTB becomes the next lever" | — | Trace: BTB-64 1.117x against predecode 1.118x. Prediction at extraction already hides the target. | **No BTB** |
 | What does a D$ hit cost? | 1 cycle, fully exposed after the fetch fix | 0.5 today, 1 after | 0.5 today | `ld_indep` and `st` 2.53 against 2.03 for an ALU op. All three agree. | 0.5 today, 1 after #1 |
 | Pipelined I$ (a request accepted during lookup): fmax risk | medium | high | — | #53 timing: the I$ enable is on path family B (−3.857 ns at 10 ns), the second-worst. The tag compare would go in front of it. | **High on FPGA**, natural on sky130. Small gain (+2.9%), ranked low. |
-| Where to post the accelerator's stores | — | in the D$ (core side), removes all 4 `io` cycles | in the crypto bridge, `io` 4.0 → 0.5 | RTL (`sigil_dcache.sv`, `sigil_soc_fabric.sv`, `sigil_crypto_bridge.sv`): the 4 `io` cycles are the D$ uncached state machine (`S_UNC_REQ`→`S_UNC_RSP`→`S_UNC_DONE`) plus the fabric's `D_ACC`/`D_RSP` handshake. The bridge's own wait is only part of that. | **Core side** (#5). A bridge-only post saves less; measure it before choosing it. |
+| Where to post the accelerator's stores | — | in the D$ (core side), removes all 4 `io` cycles | in the crypto bridge, `io` 4.0 → 0.5 | RTL (`slop_dcache.sv`, `slop_soc_fabric.sv`, `slop_crypto_bridge.sv`): the 4 `io` cycles are the D$ uncached state machine (`S_UNC_REQ`→`S_UNC_RSP`→`S_UNC_DONE`) plus the fabric's `D_ACC`/`D_RSP` handshake. The bridge's own wait is only part of that. | **Core side** (#5). A bridge-only post saves less; measure it before choosing it. |
 | Dual issue after the fetch fix | "nothing to issue" | — | 1.25x if 30% of instructions pair | Neither is measured. Retire is 62% of the model's #1+#2 cycles, so dual issue is not useless, but the 30% pairing rate is an assumption. | **Both figures dropped.** Only today's bound (1.053x) stands. Measure the pairing rate from the traces. |
 | Multithreading after the fix | — | — | "about 1.2x realistic" | No counter or model supports 1.2x. | **Dropped.** The bound (about 1.6x) stands. |
 | Verification effort of the fetch fix | 3–4 weeks | 1–2 weeks | — | Not measurable. The front-end estimate includes the 4-byte PMP grain splitting a doubleword, and page-boundary prefetch, which the memory estimate does not cover. | **1–4 weeks**; plan for the upper end |

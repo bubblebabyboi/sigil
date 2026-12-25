@@ -1,4 +1,4 @@
-// Core-level harness for the Sigil CPU (sigil_cpu: core +
+// Core-level harness for the Slopcore CPU (slop_cpu: core +
 // L1 I$/D$) over a paged memory behind the mbus slave model
 // (tb/cpp/mbus_model.h) with configurable, seeded random
 // latency and backpressure. Two program modes:
@@ -32,13 +32,13 @@
 // Usage: core_tb <program.bin|elf> [max_cycles] [--expect-trap CAUSE]
 //          [--irq-timer-after N] [--no-cache] [--mem-lat A:B]
 //          [--mem-gap N] [--mem-ready PCT] [--mem-seed S] [--trace]
-//          [--drain N] [+sigil_trace=FILE]
+//          [--drain N] [+slop_trace=FILE]
 // --drain N (ELF mode): after the HTIF tohost write, keep clocking
 // N more cycles before exiting (same verdict), so the store and
 // the instructions older than it retire into the commit trace
-// that +sigil_trace=FILE writes (rtl/core/sigil_core.sv, sim only).
+// that +slop_trace=FILE writes (rtl/core/slop_core.sv, sim only).
 // Exit status: 0 pass, 1 test failure, 2 timeout, 3 unexpected trap.
-#include "Vsigil_cpu.h"
+#include "Vslop_cpu.h"
 #include "verilated.h"
 #include "verilated_cov.h"
 #include "mbus_model.h"
@@ -238,7 +238,7 @@ int main(int argc, char** argv) {
 
   VerilatedContext context;
   context.commandArgs(argc, argv);
-  const std::unique_ptr<Vsigil_cpu> dut{new Vsigil_cpu{&context}};
+  const std::unique_ptr<Vslop_cpu> dut{new Vslop_cpu{&context}};
   const char* cov_path = std::getenv("COV_FILE");
 
   auto finish = [&](int rc) {

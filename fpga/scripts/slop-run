@@ -1,0 +1,33 @@
+#!/bin/bash
+# slop-run: build (if C) and run a program on the Slopcore SoC in this F2's FPGA.
+#   slop-run hello.c [more.c ...] [-- slop_host options]
+#   slop-run program.bin           [-- slop_host options]
+#   slop-run some/dir              (a folder with .c files)
+set -euo pipefail
+AGFI=agfi-0c8aa56fde1a48495
+SLOP=$HOME/slopcore
+srcs=(); extra=()
+while [ $# -gt 0 ]; do
+  if [ "$1" = -- ]; then shift; extra=("$@"); break; fi
+  srcs+=("$1"); shift
+done
+[ ${#srcs[@]} -gt 0 ] || { echo "usage: slop-run file.c|dir|file.bin [-- slop_host options]"; exit 2; }
+# Load the Slopcore AFI if this slot does not already have it.
+if ! sudo fpga-describe-local-image -S 0 -H 2>/dev/null | grep -q "$AGFI.*loaded"; then
+  echo "[slop-run] loading $AGFI ..."
+  sudo fpga-load-local-image -S 0 -I "$AGFI" -H > /dev/null
+fi
+if [ ${#srcs[@]} -eq 1 ] && [[ "${srcs[0]}" == *.bin ]]; then
+  bin="${srcs[0]}"
+else
+  name=$(basename "${srcs[0]%.c}"); name=${name//[^A-Za-z0-9_]/_}
+  work=$(mktemp -d /tmp/slop-run-XXXX)/$name
+  cp -r "$SLOP/sw/sdk/template" "$work"; rm -f "$work"/*.c
+  for s in "${srcs[@]}"; do
+    if [ -d "$s" ]; then cp "$s"/*.c "$s"/*.h "$work"/ 2>/dev/null || true; else cp "$s" "$work"/; fi
+  done
+  make -s -C "$work" SLOP_SDK="$SLOP/sw/sdk" RISCV_PREFIX=riscv64-unknown-elf- >/dev/null
+  bin="$work/build/$name.bin"
+  echo "[slop-run] built $bin ($(stat -c %s "$bin") bytes)"
+fi
+exec sudo "$SLOP/fpga/host/slop_host" --bin "$bin" --timeout 60 "${extra[@]}"

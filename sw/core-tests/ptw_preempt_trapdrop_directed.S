@@ -10,7 +10,7 @@
 // normally travel with a bubble between them; the first load's
 // mem_stall lets the fetch of the third catch up, so the misaligned
 // load reaches WB (trap_take) in the same cycle the data-missing
-// load sits in MEM, i.e. the cycle in which sigil_mmu would preempt
+// load sits in MEM, i.e. the cycle in which slop_mmu would preempt
 // F1. The trap must win (abort), R1 is dropped and the load is
 // squashed.
 // Step 2: the M handler waits d loop iterations and returns to the

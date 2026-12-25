@@ -1,9 +1,9 @@
-/* Sigil SDK link script: one image in the 128 MiB RAM window at
+/* Slopcore SDK link script: one image in the 128 MiB RAM window at
  * 0x8000_0000 (where the boot ROM jumps). The flat binary
  * (objcopy -O binary) holds .text through .data; .bss, the stack and
  * the heap are not in the file and are zeroed / used at run time.
  * Stack size: -Wl,--defsym=__stack_size=N (default 64 KiB). The bump
- * allocator (sigil_alloc) hands out [_end, end of RAM). */
+ * allocator (slop_alloc) hands out [_end, end of RAM). */
 OUTPUT_ARCH("riscv")
 ENTRY(_start)
 

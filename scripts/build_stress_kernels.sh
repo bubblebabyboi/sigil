@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Build the Sigil Linux stress kernels for the F2 bring-up (#73): the
-# sigil_defconfig kernel with an embedded initramfs whose /init is
+# Build the Slopcore Linux stress kernels for the F2 bring-up (#73): the
+# slop_defconfig kernel with an embedded initramfs whose /init is
 #   Image-memstress   sw/linux/stress/memstress.c (static C: anonymous
 #                     memory, FENCE.I, fork/COW, AMO + LR/SC, 6 processes)
 #   Image-execstress  sw/linux/stress/execstress.sh + Debian's static
@@ -9,7 +9,7 @@
 #                     Debian disk (/dev/pmem0) read-only, checksums files
 #                     and execs Debian binaries from it (needs the disk)
 # Outputs: build/linux/stress/{Image-memstress,Image-execstress,Image-pmemstress,SHA256SUMS}.
-# Boot them like Image-initramfs (OpenSBI fw_jump + any sigil-*.dtb);
+# Boot them like Image-initramfs (OpenSBI fw_jump + any slop-*.dtb);
 # only pmemstress needs the disk image in the pmem window. Run scripts/build_linux_kernel.sh first (source + config).
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -22,7 +22,7 @@ BB_SHA256=4add476d2b185c5b487c285b38d790f0881a7e4a8e2ddde835f917e770eb8633
 [ -d "$SRC/kernel" ] || { echo "error: run scripts/build_linux_kernel.sh first" >&2; exit 1; }
 mkdir -p "$OUT/initramfs"
 export ARCH=riscv CROSS_COMPILE=riscv64-linux-gnu-
-export KBUILD_BUILD_USER=sigil KBUILD_BUILD_HOST=sigil-build
+export KBUILD_BUILD_USER=slop KBUILD_BUILD_HOST=slop-build
 
 # Static busybox from the same Debian snapshot as the root file system.
 BB=$OUT/initramfs/busybox
@@ -47,8 +47,8 @@ file /init $2 0755 0 0
 $3
 LIST
   mkdir -p "$OBJ"
-  cp sw/linux/kernel/sigil_defconfig "$SRC/arch/riscv/configs/sigil_defconfig"
-  make -s -C "$SRC" O="$OBJ" sigil_defconfig
+  cp sw/linux/kernel/slop_defconfig "$SRC/arch/riscv/configs/slop_defconfig"
+  make -s -C "$SRC" O="$OBJ" slop_defconfig
   "$SRC/scripts/config" --file "$OBJ/.config" --set-str INITRAMFS_SOURCE "$OUT/initramfs/$1.list"
   make -s -C "$SRC" O="$OBJ" olddefconfig
   make -s -C "$SRC" O="$OBJ" -j"$(( $(nproc) < 16 ? $(nproc) : 16 ))" Image

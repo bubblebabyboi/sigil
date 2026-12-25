@@ -1,8 +1,8 @@
 # FPGA F0 (#51): out-of-context Vivado synthesis + implementation of the
-# whole SoC (sigil_soc_top) for the AWS F2 part, to get real utilization
+# whole SoC (slop_soc_top) for the AWS F2 part, to get real utilization
 # and timing before any CL/Shell work.
 #   vivado -mode batch -source fpga/f0/f0_ooc.tcl -tclargs <out_dir> [period_ns] [DEFINE ...]
-# Extra DEFINEs are passed to synthesis (e.g. SIGIL_VRF_OREG, #53).
+# Extra DEFINEs are passed to synthesis (e.g. SLOP_VRF_OREG, #53).
 # Run from the repo root. SRAMs use the behavioural models (no ASIC macro
 # defines), so Vivado infers BRAM/LUTRAM.
 set out    [lindex $argv 0]
@@ -14,12 +14,12 @@ file mkdir $out
 set_param general.maxThreads 8
 
 # File list shared with the ORFS flows (packages first).
-set fh [open rtl/sigil_soc_files.mk r]; set mk [read $fh]; close $fh
+set fh [open rtl/slop_soc_files.mk r]; set mk [read $fh]; close $fh
 set files {}
 foreach tok [regexp -all -inline {[A-Za-z0-9_/]+\.sv} $mk] { lappend files rtl/$tok }
 read_verilog -sv $files
 
-synth_design -top sigil_soc_top -part $part -mode out_of_context \
+synth_design -top slop_soc_top -part $part -mode out_of_context \
   -include_dirs rtl/core -verilog_define $defines -flatten_hierarchy rebuilt
 create_clock -name core_clock -period $period [get_ports clk_i]
 report_utilization -file $out/synth_util.rpt

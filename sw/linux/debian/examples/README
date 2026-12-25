@@ -1,4 +1,4 @@
-Sigil Linux examples (docs/LINUX.md in the Sigil repository)
+Slopcore Linux examples (docs/LINUX.md in the Slopcore repository)
 
   hello.c        the classic, built with the board's gcc
   malloc_test.c  glibc malloc/realloc/free, small (brk) and large (mmap)

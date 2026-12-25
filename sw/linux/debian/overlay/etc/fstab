@@ -1,4 +1,4 @@
-# Sigil: the root file system is the pmem disk (DT pmem-region,
+# Slopcore: the root file system is the pmem disk (DT pmem-region,
 # DDR4 window at PA 0xC_8000_0000), loaded by the host before boot.
 # No boot-time fsck (pass 0): at 62.5 MHz it puts the udev coldplug of
 # /dev/pmem0 on the critical path; ext4 replays its journal at mount.

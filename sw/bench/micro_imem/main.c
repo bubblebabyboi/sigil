@@ -24,7 +24,7 @@ int main(void) {
   const unsigned n = sizeof sizes / sizeof sizes[0];
   uint64_t r;
 
-  SIGIL_CHECK(k_block_end - k_block == 32 * 1024);
+  SLOP_CHECK(k_block_end - k_block == 32 * 1024);
   MICRO_REGION(1, "empty", MICRO_ITERS, k_empty(), r = k_empty());
   micro_check("empty", "result", r, 0);
 

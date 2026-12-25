@@ -1,7 +1,7 @@
 // Vector unit testbench (issue #23, element-serial rework).
 //
-// DUT: tb/sv/sigil_vec_harness.sv = sigil_vec + the banked
-// sigil_vregfile, driven like the core drives them. The whole
+// DUT: tb/sv/slop_vec_harness.sv = slop_vec + the banked
+// slop_vregfile, driven like the core drives them. The whole
 // 32x512-bit VRF is loaded through a backdoor before every
 // operation and dumped and compared after it, so stray writes,
 // tail/prestart/mask-undisturbed behavior and register-group
@@ -26,7 +26,7 @@
 #include <random>
 #include <vector>
 
-#include "Vsigil_vec_harness.h"
+#include "Vslop_vec_harness.h"
 #include "verilated.h"
 #include "verilated_cov.h"
 
@@ -45,7 +45,7 @@ static long failures = 0;
 
 namespace {
 
-// VOP_* codes (rtl/core/sigil_pkg.sv).
+// VOP_* codes (rtl/core/slop_pkg.sv).
 enum Op {
   ADD = 0, SUB, RSUB, AND, OR, XOR, SLL, SRL, SRA, MV, MVSX, MVXS,
   MIN, MINU, MAX, MAXU, MUL, MULH, MULHU, MULHSU, MACC, MADD, NMSAC,
@@ -387,7 +387,7 @@ Out Golden(const Cfg& c, const VRF& in) {
 
 // ---- DUT driver ----
 struct Dut {
-  Vsigil_vec_harness* d;
+  Vslop_vec_harness* d;
   uint64_t cycles = 0;
   void Tick() {
     d->clk_i = 0; d->eval();
@@ -407,7 +407,7 @@ struct Dut {
   }
   // Backdoor reads on port C, pipelined one word per cycle. The
   // read latency is 1 cycle, or 2 with registered SRAM outputs
-  // (VRF_OREG: SRAM_OREG on sky130 or +define+SIGIL_SRAM_OREG, or +define+SIGIL_VRF_OREG alone).
+  // (VRF_OREG: SRAM_OREG on sky130 or +define+SLOP_SRAM_OREG, or +define+SLOP_VRF_OREG alone).
   VRF Dump() {
     VRF f;
     const int lat = d->sram_oreg_o ? 2 : 1;
@@ -611,7 +611,7 @@ bool Configure(Cfg& c, std::mt19937_64& rng) {
 int main(int argc, char** argv) {
   Verilated::commandArgs(argc, argv);
   Dut dut;
-  dut.d = new Vsigil_vec_harness;
+  dut.d = new Vslop_vec_harness;
   auto* d = dut.d;
   // Seed: VEC_TB_SEED env (decimal or 0x hex), default 0x5eed8a.
   const uint64_t seed = getenv("VEC_TB_SEED")

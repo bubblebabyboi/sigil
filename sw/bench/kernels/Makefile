@@ -1,9 +1,9 @@
-# Vector and FP kernels, C vs RVV (README.md). Built with the Sigil SDK;
+# Vector and FP kernels, C vs RVV (README.md). Built with the Slopcore SDK;
 # run by the performance harness: make -C sim perf BENCHES=kernels.
 # `make` here builds build/kernels.{elf,bin,dis}; `make run` runs it on
 # soc_rtl_tb.
 PROG      := kernels
-SIGIL_SDK := ../../sdk
+SLOP_SDK := ../../sdk
 OUT       ?= build
 
 # Calls of each kernel per measured region (the harness passes
@@ -28,7 +28,7 @@ KERNELS_C_EXTRA ?=
 SRCS := main.c kern_rvv.c $(OUT)/kern_c.o $(OUT)/ref.o
 EXTRA_CFLAGS += -DKERNELS_ITERATIONS=$(BENCH_ITERATIONS)
 
-include $(SIGIL_SDK)/sdk.mk
+include $(SLOP_SDK)/sdk.mk
 
 C_OBJ_CFLAGS   = $(filter-out -march=% $(OPT),$(CFLAGS)) -march=$(KERNELS_C_MARCH) $(KERNELS_C_OPT) \
                  $(KERNELS_C_EXTRA)

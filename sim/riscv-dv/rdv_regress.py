@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""riscv-dv random-instruction regression: Sigil core vs Spike (issue #8).
+"""riscv-dv random-instruction regression: Slopcore core vs Spike (issue #8).
 
 For every (test, seed): generate a program with the riscv-dv Python
-generator (pygen, target 'sigil'), assemble it, run it on Spike with
+generator (pygen, target 'slop'), assemble it, run it on Spike with
 --log-commits and on the Verilated core (core_tb with the retire
 trace), then compare the two commit traces (rdv_trace.py). One CSV row
 per (test, seed):
@@ -61,11 +61,11 @@ TESTLIST = os.path.join(HERE, "testlist.yaml")
 # automatic compression also produces Zcb encodings.
 MARCH = "rv64gc_zba_zbb_zbc_zbs_zbkb_zcb"
 MABI = "lp64"
-# Reference model configured as Sigil (docs/VERIFICATION.md "Spike"):
+# Reference model configured as Slopcore (docs/VERIFICATION.md "Spike"):
 # misa reads 0x8000_0000_0034_11AF on both. Misaligned accesses trap
 # (no Zicclsm), 16 PMP entries with G=0 (4-byte grain), no triggers,
-# WFI completes like a NOP. Svadu: Sigil's walker always sets A/D in
-# hardware; Spike does so with menvcfg.ADUE=1 (sigil_priv_test sets it)
+# WFI completes like a NOP. Svadu: Slopcore's walker always sets A/D in
+# hardware; Spike does so with menvcfg.ADUE=1 (slop_priv_test sets it)
 # and otherwise raises page faults, as Svade.
 SPIKE_ISA = ("rv64imafdcbvh_zicsr_zifencei_zicntr_zbc_zbkb_zbkc_zbkx"
              "_zkne_zknd_zknh_zicond_zcb_zvl512b_svnapot_svadu")
@@ -285,7 +285,7 @@ def run_one(entry, seed, a):
             "-D%s" % d for d in entry.get("asm_defs", [])]
     else:
         cmd = [a.venv_py, "pygen/pygen_src/test/riscv_instr_base_test.py",
-               "--target=sigil", "--gen_test=%s" % entry.get("gen_test", "riscv_instr_base_test"),
+               "--target=slop", "--gen_test=%s" % entry.get("gen_test", "riscv_instr_base_test"),
                "--num_of_tests=1", "--start_idx=0", "--seed=%d" % row["gen_seed"],
                "--asm_file_name=%s" % os.path.join(d, test),
                "--log_file_name=%s" % os.path.join(d, "gen.log")] + gen_opts(entry, a.instr_cnt)
@@ -334,7 +334,7 @@ def run_one(entry, seed, a):
 
     # 3. DUT.
     cmd = [a.core_tb, p["elf"], str(a.max_cycles), "--drain", "64",
-           "+sigil_trace=" + p["dut_trace"]] + CORE_TB_BUS + ["--mem-seed", str(seed)]
+           "+slop_trace=" + p["dut_trace"]] + CORE_TB_BUS + ["--mem-seed", str(seed)]
     dut_rc, row["dut_s"] = run_cmd(cmd, os.path.join(d, "dut.out"), timeout=a.sim_timeout)
     dut_msg = tail(os.path.join(d, "dut.out"), 1)
     for tok in dut_msg.replace("(", " ").split():
