@@ -110,6 +110,10 @@ module slop_csr #(
     input  wire [1:0]  pmp_acc_a_i,   // 0 read 1 write 2 exec
     input  wire [1:0]  pmp_priv_a_i,
     output logic       pmp_allow_a_o,
+    // Fetch, whole aligned doubleword (prefetch and one-cycle
+    // assembly of an instruction across two fetch words).
+    input  wire [63:0] pmp_addr_d_i,
+    output logic       pmp_allow_d_o,
     input  wire [63:0] pmp_addr_b_i,
     input  wire [1:0]  pmp_acc_b_i,
     input  wire [1:0]  pmp_priv_b_i,
@@ -980,12 +984,14 @@ module slop_csr #(
   if (FPGA_TIMING) begin : g_pmp_par
     // Fetch: one 4-byte word per check.
     assign pmp_allow_a_o = pmp_check_par(pmp_addr_a_i, pmp_acc_a_i, pmp_priv_a_i, 1'b0);
+    assign pmp_allow_d_o = pmp_check_par(pmp_addr_d_i, pmp_acc_a_i, pmp_priv_a_i, 1'b1);
     assign pmp_allow_b_o = pmp_check_par(pmp_addr_b_i, pmp_acc_b_i, pmp_priv_b_i, pmp_wide_b_i);
     assign pmp_allow_c_o = pmp_check_par(pmp_addr_c_i, pmp_acc_c_i, pmp_priv_c_i, pmp_wide_c_i);
 `ifndef SYNTHESIS
     // Every cycle: the parallel verdict equals main's serial one.
     always_ff @(posedge clk_i) begin
       if ((pmp_allow_a_o != pmp_check(pmp_addr_a_i, pmp_acc_a_i, pmp_priv_a_i, 1'b0)) ||
+          (pmp_allow_d_o != pmp_check(pmp_addr_d_i, pmp_acc_a_i, pmp_priv_a_i, 1'b1)) ||
           (pmp_allow_b_o != pmp_check(pmp_addr_b_i, pmp_acc_b_i, pmp_priv_b_i, pmp_wide_b_i)) ||
           (pmp_allow_c_o != pmp_check(pmp_addr_c_i, pmp_acc_c_i, pmp_priv_c_i, pmp_wide_c_i)))
         $error("slop_csr: parallel PMP verdict differs from pmp_check");
@@ -994,6 +1000,7 @@ module slop_csr #(
   end else begin : g_pmp_par_off
     // Fetch: one 4-byte word per check.
     assign pmp_allow_a_o = pmp_check(pmp_addr_a_i, pmp_acc_a_i, pmp_priv_a_i, 1'b0);
+    assign pmp_allow_d_o = pmp_check(pmp_addr_d_i, pmp_acc_a_i, pmp_priv_a_i, 1'b1);
     assign pmp_allow_b_o = pmp_check(pmp_addr_b_i, pmp_acc_b_i, pmp_priv_b_i, pmp_wide_b_i);
     assign pmp_allow_c_o = pmp_check(pmp_addr_c_i, pmp_acc_c_i, pmp_priv_c_i, pmp_wide_c_i);
   end

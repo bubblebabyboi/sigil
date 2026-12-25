@@ -87,7 +87,8 @@ module slop_cpu import slop_cache_pkg::*; #(
 );
   logic        ireq_valid, ireq_ready, irsp_valid, ic_inval;
   logic [63:0] ireq_addr;
-  logic [31:0] irsp_rdata;
+  logic [63:0] irsp_rdata;
+  logic        irsp_wide;
   logic        dreq_valid, dreq_ready, drsp_valid;
   logic [63:0] dreq_addr, dreq_wdata, drsp_rdata;
   logic [1:0]  dreq_op;
@@ -102,6 +103,7 @@ module slop_cpu import slop_cache_pkg::*; #(
       .ireq_addr_o    (ireq_addr),
       .irsp_valid_i   (irsp_valid),
       .irsp_rdata_i   (irsp_rdata),
+      .irsp_wide_i    (irsp_wide),
       .icache_inval_o (ic_inval),
       .dreq_valid_o   (dreq_valid),
       .dreq_ready_i   (dreq_ready),
@@ -151,6 +153,7 @@ module slop_cpu import slop_cache_pkg::*; #(
       .req_addr_i      (ireq_addr),
       .rsp_valid_o     (irsp_valid),
       .rsp_rdata_o     (irsp_rdata),
+      .rsp_wide_o      (irsp_wide),
       .bus_req_valid_o (ib_valid),
       .bus_req_ready_i (ib_ready),
       .bus_req_addr_o  (ib_addr),
