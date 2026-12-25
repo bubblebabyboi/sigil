@@ -12,8 +12,8 @@
 # 3. Loads the Slopcore AFI if the FPGA does not already have it.
 # 4. Boots OpenSBI + Linux with the disk in the pmem window and your
 #    terminal as the console, with the device tree for the AFI's core
-#    clock (slop_host --info: slop-f2.dtb at 62.5 MHz, slop-f2-100.dtb
-#    at 100 MHz). Log in as slop / slop.
+#    clock (slop_host --info: *-f2.dtb at 62.5 MHz, *-f2-100.dtb at
+#    100 MHz). Log in as sigil / sigil (pre-rename release).
 # 5. After `sudo poweroff` in Debian, copies the pmem window back into
 #    the disk file, so the next run continues where you left off.
 #    Ctrl-] leaves without saving: the disk file stays as it was, and the
@@ -39,9 +39,6 @@ DISK=${SLOP_DISK:-$HOME/slop-disk.ext4}
 CACHE=${SLOP_LINUX_CACHE:-$HOME/.cache/slop-linux}
 PMEM=0xC80000000                 # pmem disk window (docs/LINUX_PLATFORM.md)
 PMEM_BYTES=$((16 << 30))         # 16 GiB
-IMAGE=slop-debian-13-riscv64.ext4.zst
-FILES=(fw_jump.bin Image slop-f2.dtb "$IMAGE")
-DTB_100=slop-f2-100.dtb         # 100 MHz AFIs; releases since #53 have it
 
 say() { printf '[slop-linux] %s\n' "$*" >&2; }
 die() {
@@ -109,6 +106,19 @@ done
 case $DISK in /*) ;; *) DISK=$PWD/$DISK ;; esac
 URL=${SLOP_LINUX_URL:-https://github.com/bubblebabyboi/slopcore/releases/download/$TAG}
 DL=$CACHE/$TAG
+# File names and login of the release: sigil in pre-rename releases.
+case $TAG in
+  sigil-*) NAME=sigil ;;  # pre-rename
+  *) NAME=slop ;;
+esac
+IMAGE=$NAME-debian-13-riscv64.ext4.zst
+DTB_BASE=$NAME-f2.dtb
+DTB_100=$NAME-f2-100.dtb  # 100 MHz AFIs; releases since #53 have it
+FILES=(fw_jump.bin Image "$DTB_BASE" "$IMAGE")
+# Keep using the disk saved by the pre-rename sigil-linux.
+if [ "$DISK" = "$HOME/slop-disk.ext4" ] && [ ! -e "$DISK" ] && [ -e "$HOME/sigil-disk.ext4" ]; then  # pre-rename
+  DISK=$HOME/sigil-disk.ext4  # pre-rename
+fi
 
 # ---- prerequisites -------------------------------------------------------
 HOST=$SLOP/fpga/host/slop_host
@@ -186,14 +196,14 @@ if ! sudo fpga-describe-local-image -S 0 -H 2> /dev/null | grep -q "$AGFI.*loade
 fi
 # mtime ticks at the core clock, so the device tree's timebase-frequency
 # must be the AFI's core clock. slop_host replaces a timebase that does
-# not match (with a warning), so slop-f2.dtb still boots on a 100 MHz AFI
-# from a release without slop-f2-100.dtb.
+# not match (with a warning), so the 62.5 MHz tree still boots on a
+# 100 MHz AFI from a release without a 100 MHz one.
 khz=$(sudo "$HOST" --info 2> /dev/null | sed -n 's/^core_clk_khz=//p' || true)
-DTB=slop-f2.dtb
+DTB=$DTB_BASE
 if [ "$khz" = 100000 ]; then DTB=$DTB_100; fi
 if [ ! -s "$DL/$DTB" ]; then
-  say "note: $TAG has no $DTB: booting slop-f2.dtb, slop_host sets its timebase to the core clock"
-  DTB=slop-f2.dtb
+  say "note: $TAG has no $DTB: booting $DTB_BASE, slop_host sets its timebase to the core clock"
+  DTB=$DTB_BASE
 fi
 say "core clock ${khz:-?} kHz: device tree $DTB"
 
@@ -212,7 +222,7 @@ trap 'rm -rf "$TMP"' EXIT
 SAVED=$TMP/pmem.ext4
 
 say "booting Debian from $DISK"
-say "the login prompt comes about 6 min after the SoC starts (5 min 48 s measured at 62.5 MHz); log in as slop / slop"
+say "the login prompt comes about 6 min after the SoC starts (5 min 48 s measured at 62.5 MHz); log in as $NAME / $NAME"
 say "'sudo poweroff' saves the disk and ends the session; Ctrl-] leaves without saving"
 if [ -z "${TMUX:-}${STY:-}" ]; then
   say "tip: run slop-linux inside tmux: if SSH drops, the session and its unsaved changes are lost"

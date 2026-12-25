@@ -1,8 +1,5 @@
 <p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/slop-logo-dark.svg">
-    <img src="docs/assets/slop-logo.svg" alt="Slopcore — RV64GCV signature and hash SoC" width="760">
-  </picture>
+  <img src="docs/assets/slop-logo.png" alt="Slopcore — RV64GCV signature and hash SoC" width="820">
 </p>
 
 <p align="center">
@@ -48,11 +45,11 @@ backed by a reproducible gate and a dated log in
 ## Architecture
 
 ```text
- +----------------------------------------------------------------------+
- | slop_soc_top                                                         |
+ +-----------------------------------------------------------------------+
+ | slop_soc_top                                                          |
  |                                                                       |
  |  +------------------------------------------+   +------------------+  |
- |  | slop_cpu                                |   | slop_crypto_top |  |
+ |  | slop_cpu                                 |   | slop_crypto_top  |  |
  |  |  5-stage core  IF ID EX MEM WB           |   |  SHA-256         |  |
  |  |  RV64IMAFDC B Zicond Zbk*/Zkn* H         |   |  hash stream:    |  |
  |  |  RVV 1.0 (Zve64d, VLEN 512) on a         |   |   SHA-512, SHA3, |  |
@@ -61,12 +58,12 @@ backed by a reproducible gate and a dated log in
  |  |  L1 I$ + D$ (write-back)                 |   |  (Ed25519 /      |  |
  |  +---------------------+--------------------+   |   secp256k1)     |  |
  |                        | memory bus             +--------+---------+  |
- |  +---------------------v-----------------------+  AXI-Lite|            |
+ |  +---------------------v-----------------------+ AXI-Lite|            |
  |  | fabric: boot ROM 0x1000 | CLINT 0x0200_0000 |<--------+            |
  |  | PLIC 0x0C00_0000 | UART 16550 0x1000_0000   |                      |
  |  | crypto 0x2000_0000 | RAM 0x8000_0000 (ext.) |                      |
  |  +---------------------------------------------+                      |
- +----------------------------------------------------------------------+
+ +-----------------------------------------------------------------------+
         |                         |                          |
    Verilator sims          AWS F2 FPGA (VU47P)        OpenROAD / ORFS
    (soc_rtl_tb, core_tb)   CL wrapper, DDR4 + HBM,     nangate45 GDS,
@@ -165,7 +162,7 @@ log in as `ubuntu`, and:
 curl -fsSL https://raw.githubusercontent.com/bubblebabyboi/slopcore/main/fpga/scripts/f2_playground_setup.sh | bash
 tmux                  # recommended: keeps the session alive if SSH drops
 ~/bin/slop-linux     # downloads the release, loads the AFI, boots to the login prompt
-# log in as slop / slop; gcc, numactl --membind=1 ./prog (HBM), ...
+# log in as sigil / sigil (pre-rename release); gcc, numactl --membind=1 ./prog (HBM), ...
 # sudo poweroff saves your disk (~/slop-disk.ext4) for the next slop-linux
 ```
 
@@ -315,6 +312,5 @@ General Public License v3.0** — see [LICENSE](LICENSE). External cores and
 tools under `third_party/` keep their own licences.
 
 The Slopcore logo is an original project mark, not an official RISC-V logo.
-Its lettering is UnifrakturMaguntia and Cinzel (both SIL Open Font License
-1.1), converted to outlines by `docs/assets/src/gen_slop_logo.py`.
+Its lettering is based on Varela Round (SIL Open Font License 1.1).
 "RISC-V" is used descriptively for the instruction-set target.

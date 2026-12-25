@@ -42,15 +42,14 @@ jobs:
       - name: Install simulators and synthesis tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y verilator yosys libxml2-utils
+          sudo apt-get install -y verilator yosys
           verilator --version
           yosys --version
 
-      - name: Validate shell, Python and SVG sources
+      - name: Validate shell and Python sources
         run: |
           bash -n scripts/*.sh
           python3 -m py_compile sw/golden.py sw/ec_ops.py
-          xmllint --noout docs/assets/slop-logo.svg docs/assets/slop-mark.svg
 
       - name: Run known-answer regression
         shell: bash

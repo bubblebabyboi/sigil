@@ -88,7 +88,9 @@ enum {
   ST_MEM_DONE = 1u << 9, ST_MEM_FAIL = 1u << 10, ST_FIN = 1u << 11,
   HF_DDR_SCRUBBED = 1u << 0, HF_HBM_SCRUBBED = 1u << 1,
 };
-#define SLOP_ID 0x534C4F50u  // "SLOP"
+#define SLOP_ID 0x534C4F50u       // "SLOP"
+#define SLOP_ID_SIGL 0x5349474Cu  // pre-rename AFIs, e.g. agfi-0c8aa56fde1a48495
+static inline bool is_slop_id(uint32_t id) { return id == SLOP_ID || id == SLOP_ID_SIGL; }
 #define RAM_BASE 0x80000000ull
 #define DDR_SIZE 0x1000000000ull  // 64 GiB at AXI 0
 #define HBM_AXI 0x1000000000ull   // HBM at AXI 0x10_0000_0000
@@ -846,7 +848,9 @@ int main(int argc, char **argv) {
   }
   if (nloads == 0 && !memtest_what && !info_only) usage(argv[0]);
   if (nexit == 0) {
-    static const char *dflt[] = {"LINUX_BOOT_OK", "SLOP TEST PASS", "SOC CRYPTO PASS", "SOC HASH PASS",
+    static const char *dflt[] = {"LINUX_BOOT_OK", "SLOP TEST PASS",
+                                 "SIGIL TEST PASS",  // pre-rename program binaries
+                                 "SOC CRYPTO PASS", "SOC HASH PASS",
                                  "FPGA SMOKE PASS", "HELLO FROM S-MODE", "F2 PLATFORM PASS",
                                  "F2 MEMTEST PASS"};
     for (size_t k = 0; k < sizeof dflt / sizeof *dflt; k++) exits[nexit++] = dflt[k];
@@ -882,7 +886,7 @@ int main(int argc, char **argv) {
     uint32_t hbm_recipe = 2;
     if (fpga_pci_attach(slot, FPGA_APP_PF, APP_PF_BAR0, 0, &ocl) == 0) {
       uint32_t v = 0, caps = 0;
-      if (fpga_pci_peek(ocl, R_ID, &v) == 0 && v == SLOP_ID &&
+      if (fpga_pci_peek(ocl, R_ID, &v) == 0 && is_slop_id(v) &&
           fpga_pci_peek(ocl, R_VERSION, &caps) == 0 && (caps >> 16) >= 4 &&
           fpga_pci_peek(ocl, R_CAPS, &caps) == 0 && ((caps >> 4) & 0xF) != 0)
         hbm_recipe = ((caps >> 4) & 0xF) - 1;
@@ -898,7 +902,7 @@ int main(int argc, char **argv) {
     die(3, "attach PCIS BAR4 failed");
 
   const uint32_t id = rd(R_ID);
-  if (id != SLOP_ID) die(3, "OCL ID 0x%08x is not the Slopcore CL (0x%08x)", id, SLOP_ID);
+  if (!is_slop_id(id)) die(3, "OCL ID 0x%08x is not the Slopcore CL (0x%08x)", id, SLOP_ID);
   const uint32_t version = rd(R_VERSION);
   const uint32_t khz = rd(R_CLK_KHZ);
   const bool v4 = (version >> 16) >= 4;

@@ -157,12 +157,12 @@ now sit behind the caches (#32 F2 gap 2, #11, #4).
 
 ```text
  slop_cpu
- +---------------------------------------------------------------+
- | slop_core                                                 |
- |   IF --ireq/irsp--> slop_icache --+                       |
- |   MEM/PTW --dreq/drsp--> slop_dcache --+-> slop_bus_arb --> mbus master
- |   FENCE.I --icache_inval--> I$        |                       |
- +---------------------------------------------------------------+
+ +-------------------------------------------------------------------------+
+ | slop_core                                                               |
+ |   IF --ireq/irsp--> slop_icache -------+                                |
+ |   MEM/PTW --dreq/drsp--> slop_dcache --+-> slop_bus_arb --> mbus master |
+ |   FENCE.I --icache_inval--> I$                                          |
+ +-------------------------------------------------------------------------+
 ```
 
 ### Core ports (core <-> L1)

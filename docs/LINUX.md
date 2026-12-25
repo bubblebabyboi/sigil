@@ -157,6 +157,13 @@ and the boot files and the Debian disk come from the GitHub release
 `sigil-linux-f2-2026-10-22`. An `f2.6xlarge` (us-east-1, the smallest
 F2) costs about $2/h On-Demand: stop it when you are done.
 
+> **Names in this release.** It was published before the project was renamed:
+> its user and passwords are `sigil` instead of `slop` (pre-rename),
+> its files `sigil-f2.dtb` and `sigil-debian-13-riscv64.ext4.zst` (pre-rename),
+> and its host name, prompt and `/etc` files follow the same pattern.
+> `slop-linux` handles this. The rest of this guide shows the names that an
+> image built from the current tree has (§2).
+
 > **Status (2026-10-22): works.** On the public AFI
 > `agfi-0c8aa56fde1a48495`, which has the MMU walker-race fix (#74),
 > Debian boots to the login prompt 5 min 48 s after the SoC is released
@@ -200,9 +207,9 @@ AFI, and puts `slop-run` (bare-metal programs,
 
 [`slop-linux`](../fpga/scripts/slop-linux) then:
 
-1. downloads `fw_jump.bin`, `Image`, `slop-f2.dtb` (and
-   `slop-f2-100.dtb` if the release has it) and
-   `slop-debian-13-riscv64.ext4.zst` (about 240 MB) from the release
+1. downloads `fw_jump.bin`, `Image`, the F2 device tree (and the
+   100 MHz one if the release has it) and the compressed Debian image
+   (about 240 MB) from the release
    into `~/.cache/slop-linux/<tag>/`, once, and checks them against the
    release's `SHA256SUMS`;
 2. unpacks the Debian image once into **`~/slop-disk.ext4`**: your
@@ -221,7 +228,8 @@ The login prompt appears about **6 minutes** after the start: on the F2
 it came 5 min 48 s after the SoC was released, which follows about 21 s
 of DDR4 zeroing and disk loading (§7; the first run also downloads and
 unpacks the release). Log in as
-`slop` / `slop` and go on with §5.
+`sigil` / `sigil` (pre-rename release; `slop` / `slop` on a current build)
+and go on with §5.
 
 | Command | |
 |---|---|
@@ -290,8 +298,9 @@ of [`FPGA_F2.md`](FPGA_F2.md#flash-slopcore-on-your-own-f2)):
 
 ```sh
 R=https://github.com/bubblebabyboi/slopcore/releases/download/sigil-linux-f2-2026-10-22
-for f in SHA256SUMS fw_jump.bin Image slop-f2.dtb slop-debian-13-riscv64.ext4.zst; do curl -fsSLO "$R/$f"; done
+for f in SHA256SUMS fw_jump.bin Image sigil-f2.dtb sigil-debian-13-riscv64.ext4.zst; do curl -fsSLO "$R/$f"; done  # pre-rename
 sha256sum -c --ignore-missing SHA256SUMS
+for f in sigil-*; do mv "$f" "slop-${f#sigil-}"; done  # pre-rename files: use the current names from here on
 zstd -d --sparse slop-debian-13-riscv64.ext4.zst     # 8 GiB ext4 image
 sudo ~/slopcore/fpga/host/slop_host --linux --fw fw_jump.bin --image Image --dtb slop-f2.dtb \
      --load 0xC80000000=slop-debian-13-riscv64.ext4 \
@@ -317,7 +326,9 @@ sudo ~/slopcore/fpga/host/slop_host --linux --fw fw_jump.bin --image Image --dtb
   §4.1; `--on-reboot exit` ends the run instead (exit status 5).
 
 The QEMU acceptance run drives the F2 the same way (timeouts × 40, no
-reboot round; a second run checks the saved disk). Run it from `~/slopcore`
+reboot round; a second run checks the saved disk). It logs in as `slop`, so
+it needs an image built from the current tree (§2), not the pre-rename
+release. Run it from `~/slopcore`
 with `D` set to the directory of the downloads and the unpacked image
 above:
 
@@ -547,7 +558,7 @@ as were the §5.4 program and the §5.5 compiler lines.
 
 ### 5.7 Shutting down safely
 
-`sudo poweroff` (password `slop`), then wait: Debian stops its
+`sudo poweroff` (your login password), then wait: Debian stops its
 services and remounts the disk read-only, and OpenSBI writes the L1 D$
 back before it powers off through the test finisher; then `slop-linux`
 saves the disk and prints `disk saved: ...`. Only this path keeps your work.

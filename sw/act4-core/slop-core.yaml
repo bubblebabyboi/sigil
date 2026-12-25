@@ -229,7 +229,7 @@ params:
   # = 0x00030000 (stage 3), mconfigptr = 0
   # (slop_csr.sv read cases 0xF11-0xF15).
   MARCHID_IMPLEMENTED: true
-  ARCH_ID_VALUE: 1297246277
+  ARCH_ID_VALUE: 1397509968
   MIMPID_IMPLEMENTED: true
   IMP_ID_VALUE: 196608
   VENDOR_ID_BANK: 0
