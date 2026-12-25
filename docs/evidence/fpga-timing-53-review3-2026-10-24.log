@@ -1,0 +1,80 @@
+#53 FPGA timing: review round 3 (trap state, memory, pipeline) on the round-3 head, and the review's directed tests
+2026-10-24 UTC. Branch 53-mem-stage-pipeline; reviewed head 4421934 (RTL = 871b2dd, gates in
+fpga-timing-53-gates-2026-10-22.log). Plan: docs/FPGA_TIMING_53.md step 15, "Review round 3".
+
+Result: no FPGA_TIMING divergence found, no RTL change. Every review program gives the same verdict on main
+and on the branch with FPGA_TIMING off, on and ft. The programs that pass everywhere are kept (17, below); the
+ones that fail are existing main behaviour and are listed, not kept.
+
+Builds: "main" = origin/main 3b7ed1b core_tb; "base" = main 9da0006 (the branch's merge-base) core_tb;
+"off" = default core_tb (FPGA_TIMING=0); "on" = core_tb_fpga (SIGIL_FPGA_TIMING + SIGIL_VRF_OREG); "ft" =
+SIGIL_FPGA_TIMING only; "afi" = 53-100mhz-afi 1892e0e (main 3b7ed1b merged with this branch) off, on, ft.
+Bus settings: --mem-lat 1:6 --mem-gap 2 --mem-ready 70 with --mem-seed 1 and 7 (memory review also 2 and a
+slower 2:9/3/50 seed 3), and --no-cache. Host: sigil-fpga-build2, Verilator 5.048, riscv64-unknown-elf-gcc 16.1.0.
+
+== Kept: appended to sim/run_directed.sh (after vm_irq, so existing seeds are unchanged) and sim/Makefile TESTS
+Trap state:
+  irq_csr_window      an interrupt made pending or enabled by one CSR write and disabled by the next: M
+                      (mip.SSIP, mstatus.MIE, mie) and S (sip, sstatus.SIE); checks xPIE, xEPC, the count
+  irq_ctl_window      the IRQ pin raised by a store right before csrci MIE/SIE, 0-2 I/O reads before, 0-2 nops
+                      after (18 variants)
+  irq_mie_sweep       M timer interrupt across a csrsi/csrci MIE window, offsets 300..380 (81 runs per setting)
+  pa56_trap           access faults at 2^56: ld, sd, amoadd.d, lr.d (then sc.d fails), vle64/vse64 element 2
+                      (vstart, tval), vle64ff trim, MPRV with satp Bare, HLV.D (mtval2 0, GVA 1), a straddling
+                      fetch, a jump
+  vm_bound_trap       Sv39 non-canonical VA faults (ld, sd, amoswap, vle64 element 2, vle64ff trim, jump,
+                      straddling parcel); Sv39x4 GPA >= 2^41 guest-page faults (ld, vle64 element 2, sd;
+                      mtval2, GVA)
+  vls_io_once         each vector element access to the core_tb I/O counter happens once: strided, indexed
+                      (per-element replay), store, page fault with map-and-retry, misaligned element; also run
+                      with --irq-timer-after 26000 (the review swept 237 timer offsets 2000..33000 step 131)
+Memory:
+  mem53r_pmpvec       PMP on vector element accesses on the parallel PMP path: TOR, NA4, NAPOT R-only/X-only,
+                      TOR with a NAPOT-encoded lower pmpaddr, a locked M entry; unit/negative stride, indexed,
+                      segment, vl2re64, ff trim and element 0, masked, byte stores, Sv39 TLB-cold page
+                      crossings; pmpcfg/pmpaddr written right before an MPRV vector load
+  mem53r_pmpwalk      PMP on the walker: PTE reads denied (ld, sd, AMO, LR, SC, vector load/store/ff, fetch),
+                      A/D write-backs denied, leaf PA denied, page fault before access fault, precise faults,
+                      M-mode MPRV
+  mem53r_vmisal       misaligned vector elements with a TLB hit, a cold TLB, an A/D re-walk; ff, indexed,
+                      segment, misaligned whole-register loads
+  mem53r_tlbthrash    48 data pages and 4K code pages against the 32-entry TLB: load, store, AMO, LR/SC, vector
+                      copy per page; passes after SFENCE and after A/D cleared
+  mem53r_vst_ad       vector element A/D updates (indexed, strided, segment across pages); masked-off and
+                      below-vstart elements set no A/D
+  mem53r_race         gen_mem53r_race.py: 160 variants of vector, AMO, LR/SC and D write-back accesses racing
+                      the next code page's fetch walk at every pre/post nop offset; detects the #74 walker-race
+                      mutant with FPGA_TIMING off
+Pipeline:
+  pipe53_page_hazard  gen_page_hazard.py: 213 hazard variants cut by a code-page boundary at every position, M
+                      reference vs S/VS, register for register; also with --irq-timer-after 250000
+  pipe53_page_rand_1, _2, _hlv_1, _vu_1
+                      gen_page_rand.py SEED NBLOCKS [--hlv|--vu]: random blocks across page boundaries in M vs
+                      S/VS (HS/U with HLV/HSV; VS/VU)
+The three generated programs are byte-identical to their generators' output (gen_page_hazard.py;
+gen_mem53r_race.py; gen_page_rand.py 1 250, 2 250, 1 200 --hlv, 1 200 --vu).
+
+== Not kept (fail on main as well; existing main behaviour, not FPGA_TIMING)
+  irq_mie_io_sweep    the MIE window holding an uncached load: fails identically on main 3b7ed1b, base, the
+                      branch off/on/ft and afi off/on/ft, offsets 313 336 356 377 (seed 1): the interrupt is
+                      injected at the ID instruction while the csrci that clears MIE is in EX and is taken with
+                      MIE = 0 (MPIE = 0, mepc after the csrci).
+  mem53r_vmisal_fault a misaligned vector element k > 0 whose translation faults: hangs main (default and
+                      VRF_OREG) and the branch off (TIMEOUT at 4,000,000 cycles, every bus setting); passes with
+                      FPGA_TIMING on (branch and afi). A main bug the FPGA_TIMING path does not have.
+  mem53r_vmisal_dbit  the D bit after a misaligned vector store: FAIL test 10 in every configuration.
+  pipe53_instret_occ  minstret read against pipeline occupancy (EX read, WB count): FAIL test 8 with the random
+                      bus on main and ft, PASS no-cache.
+  pipe53_fs_dirty     mstatus.FS/VS Dirty seen by the next CSR read: FAIL with the random bus on main and ft,
+                      PASS no-cache.
+  vec_vstart_vm, pmp_vm64
+                      need main's #8/#78 fixes (vstart != 0 illegal class; PMP 8-byte partial match): pass on main
+                      3b7ed1b and afi off/on/ft, fail on base and on this branch (exit 468 / 16382) as expected.
+                      For 53-100mhz-afi / main.
+Other review runs on afi (FPGA_TIMING on, core_tb_fpga): the full directed suite with the tests of ade85a9
+(mem53_ctx test 10 moved to an 8-byte NAPOT PMP entry for #78) 84/84 in rand and in nocache; at 1892e0e's own
+tests mem53_ctx test 10 fails in both, which ade85a9 addresses (this branch keeps the pre-#78 test, which passes
+here). riscv-dv vs Spike: 150/150 PASS (30 tests x seeds 1-5, 3944 s; build2 ~/wt/rev53-r1-trap-logs/rdv-afi-on/).
+
+== Integration runs (fab97ae + the kept tests = 9d68742's tree; @RUNS@)
+@RESULTS@

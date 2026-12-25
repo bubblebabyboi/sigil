@@ -138,6 +138,7 @@ module sigil_core import sigil_pkg::*, sigil_cache_pkg::*; (
   // stages but read in EX/ID gating (slang synthesis
   // requires declaration before use; Verilator did not).
   logic        vec_ex_stall, vec_fflags_we, mem_exc;
+  logic        ex_csr_write;  // a CSR write is in EX
   logic [63:0] load_shifted;
 
   // ------------------------------------------------------------
@@ -294,8 +295,11 @@ module sigil_core import sigil_pkg::*, sigil_cache_pkg::*; (
     end
   end
 
+  // Not beside a CSR write in EX: it may disable the interrupt on the
+  // edge the marker would replace the ID instruction, and irq_valid
+  // reads the registered state (#81); injection waits a cycle for it.
   assign irq_inject = irq_valid && ifid_valid_q && !stall && !flush &&
-                      !freeze && !mem_stall && !ex_hold;
+                      !freeze && !mem_stall && !ex_hold && !ex_csr_write;
 
   // Which sources the ID instruction reads (load-use interlock).
   logic [6:0] id_opcode;
@@ -1179,6 +1183,8 @@ module sigil_core import sigil_pkg::*, sigil_cache_pkg::*; (
   assign csr_we = idex_valid_q && idex_ctrl_q.csr && !idex_exc_q &&
                   !trap_fire && !mem_exc && !mem_stall && !vec_ex_stall &&
                   csr_wr_intent;
+  assign ex_csr_write = idex_valid_q && idex_ctrl_q.csr && !idex_exc_q &&
+                        csr_wr_intent;
   assign sfence_fire = idex_valid_q &&
                        (idex_ctrl_q.sfence || idex_ctrl_q.hfence) &&
                        !idex_exc_q && !sys_illegal && !mem_stall;

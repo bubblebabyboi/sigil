@@ -900,6 +900,17 @@ setting (`SIGIL_VRF_OREG` + `SIGIL_FPGA_TIMING`).
   to the walker under `walk_lock`, as `mem_issue` does. The #74
   directed tests (`ptw_*`) run before the #53 review tests in
   `sim/run_directed.sh`, so `main`'s seeds are unchanged.
+- **Review round 3 (on `4421934`; trap state, memory, pipeline).** No
+  FPGA_TIMING divergence and no RTL change. The review's directed
+  tests that pass on `main` and on the branch in every setting (17
+  programs, 3 of them generated) are appended to
+  `sim/run_directed.sh`. Tests that fail on `main` too are not kept:
+  they record existing `main` behaviour (an interrupt taken with MIE
+  clear when the `csrci` window holds an uncached load; a misaligned
+  vector element k > 0 whose translation faults hangs `main` and the
+  off setting; the D bit after a misaligned vector store; `instret`
+  read against pipeline occupancy; mstatus.FS seen Dirty by the next
+  CSR read), see `fpga-timing-53-review3-2026-10-24.log`.
 
 ### Step 16 (optional, after closure): redirect port for translated fetch
 
@@ -937,7 +948,7 @@ the Status column.
 | 12 | K1 + K2 | K | 0 | ≈ −0.5 to −0.8 | L | planned |
 | 13 | SHA-512 window | L | 0 | ≈ −0.3 to 0 | exposed layers | planned |
 | 14 | `closure` strategy + residual fixes | residual | 0 | ≥ +0.1 (`closure`) | none | planned |
-| 15 | full gates, evidence | | | | | round 1 at `116c4a4`: all pass but the cell-count check; review round 2 at `08c607a`: all pass, F0 +0.799 |
+| 15 | full gates, evidence | | | | | round 1 at `116c4a4`: all pass but the cell-count check; review round 2 at `08c607a`: all pass, F0 +0.799; round 3 at `871b2dd`: all pass, F0 +0.690; review round 3: no bugs, 17 tests added |
 | 16 | redirect port (optional) | CPI | removes the cross-page redirect cost | stays ≥ +0.1 | | optional |
 
 ## CPI impact
