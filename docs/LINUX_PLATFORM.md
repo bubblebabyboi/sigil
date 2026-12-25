@@ -1,4 +1,4 @@
-# Sigil Linux platform contract (epic #73)
+# Slopcore Linux platform contract (epic #73)
 
 The single source of truth that the hardware side (CL / SoC / host tool)
 and the OS side (OpenSBI, kernel, device trees, Debian image, Linux SDK)
@@ -9,7 +9,7 @@ HBM** on the F2; a system that **looks like a real Linux machine at login**
 (Debian preferred) with **gcc / glibc (`malloc`, …) and the usual GNU
 tools**; and the ability to **target DDR4 or HBM explicitly** when wanted.
 
-The layout deliberately matches QEMU's `virt` machine wherever Sigil already
+The layout deliberately matches QEMU's `virt` machine wherever Slopcore already
 does (UART, PLIC, CLINT addresses, test finisher, RTC), so the OS can be
 brought up in QEMU and run unchanged on the FPGA.
 
@@ -36,7 +36,7 @@ brought up in QEMU and run unchanged on the FPGA.
   answers locally: reads return zero, writes are dropped; the event is
   recorded in the OCL error capture, `docs/FPGA_F2.md`).
 - The L1 D$ is write-back and the host's PCIS view of memory does not see
-  dirty lines (no Zicbom). On Sigil `FENCE.I` writes back every dirty D$
+  dirty lines (no Zicbom). On Slopcore `FENCE.I` writes back every dirty D$
   line.
 - DDR4 has ECC: memory the host never wrote reads back as an error. The
   host zero-fills all of DDR4 once per AFI load (CL memory engine), so
@@ -66,7 +66,7 @@ brought up in QEMU and run unchanged on the FPGA.
   (value `0x5555`) and `syscon-reboot` (value `0x7777`) nodes, through
   which OpenSBI implements SBI SRST; Linux `poweroff` / `reboot` reach the
   finisher only through SBI SRST (below). On F2 the event is visible to the
-  host over OCL; `sigil_host` ends the run (or re-boots) accordingly.
+  host over OCL; `slop_host` ends the run (or re-boots) accordingly.
 - **RTC** at `0x0010_1000`, goldfish-RTC register layout (time, alarm,
   `IRQ_ENABLED` …); interrupt = **PLIC source 11** (as QEMU `virt`; the
   Linux goldfish driver needs it). The host sets the time to its wall
@@ -74,7 +74,7 @@ brought up in QEMU and run unchanged on the FPGA.
   SoC reset.
 - **Power-off and reboot only through SBI SRST.** The kernel is built
   without syscon power-off/reboot drivers (`CONFIG_POWER_RESET` off), and
-  the Sigil OpenSBI (`sw/linux/opensbi/0001-*.patch`) executes `FENCE.I`
+  the Slopcore OpenSBI (`sw/linux/opensbi/0001-*.patch`) executes `FENCE.I`
   (writes back every dirty D$ line) before it writes the finisher, so
   after a power-off the host's view of memory (e.g. the pmem disk it
   saves) is complete. On a finisher reboot the host reloads
@@ -85,9 +85,9 @@ brought up in QEMU and run unchanged on the FPGA.
 
 `mtime` advances **once per core clock**. The device tree's
 `timebase-frequency` therefore equals the core clock of the build:
-**62 500 000** for AFIs built with F2 recipe B1 (62.5 MHz, `sigil-f2.dtb`)
-and **100 000 000** for recipe B5 (100 MHz, `sigil-f2-100.dtb`, #53). The
-host reads the build's clock from OCL `CLK_KHZ` (`sigil_host --info`:
+**62 500 000** for AFIs built with F2 recipe B1 (62.5 MHz, `slop-f2.dtb`)
+and **100 000 000** for recipe B5 (100 MHz, `slop-f2-100.dtb`, #53). The
+host reads the build's clock from OCL `CLK_KHZ` (`slop_host --info`:
 `core_clk_khz`) and loads a DTB whose timebase differs with the core
 clock instead, with a warning.
 

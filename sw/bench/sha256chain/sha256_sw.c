@@ -17,7 +17,7 @@
 
 #include <riscv_crypto.h>
 
-#include "sigil.h"
+#include "slop.h"
 #include "sha256_bench.h"
 
 #define SCALAR __attribute__((noinline))

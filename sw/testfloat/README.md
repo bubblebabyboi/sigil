@@ -1,10 +1,10 @@
 # Berkeley TestFloat flows
 
 Two flows live here. The in-house FPU flows (below) are the ones that
-back claims about Sigil's own core; the CVA6 checkers are the
+back claims about Slopcore's own core; the CVA6 checkers are the
 historical characterization of the third-party cvfpu.
 
-## In-house FPU (`rtl/core/sigil_fpu.sv`)
+## In-house FPU (`rtl/core/slop_fpu.sv`)
 
 - Level 1, every F/D operation TestFloat covers (36 functions) in all
   five rounding modes: `scripts/testfloat_fpu_vectors.sh` runs

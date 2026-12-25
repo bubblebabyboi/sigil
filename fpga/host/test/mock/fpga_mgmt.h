@@ -1,7 +1,7 @@
 // Mock of the aws-fpga SDK fpga_mgmt.h (v2.3.5 signatures), only what
-// sigil_host.c uses; implemented by ../sigil_host_mock.c.
-#ifndef SIGIL_MOCK_FPGA_MGMT_H_
-#define SIGIL_MOCK_FPGA_MGMT_H_
+// slop_host.c uses; implemented by ../slop_host_mock.c.
+#ifndef SLOP_MOCK_FPGA_MGMT_H_
+#define SLOP_MOCK_FPGA_MGMT_H_
 #include <stdint.h>
 enum { FPGA_STATUS_LOADED = 0 };
 struct fpga_meta_ids { char afi_id[64]; };

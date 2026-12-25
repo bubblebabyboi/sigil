@@ -1,7 +1,7 @@
 // Mock of the aws-fpga SDK fpga_pci.h (v2.3.5 signatures), only what
-// sigil_host.c uses; implemented by ../sigil_host_mock.c.
-#ifndef SIGIL_MOCK_FPGA_PCI_H_
-#define SIGIL_MOCK_FPGA_PCI_H_
+// slop_host.c uses; implemented by ../slop_host_mock.c.
+#ifndef SLOP_MOCK_FPGA_PCI_H_
+#define SLOP_MOCK_FPGA_PCI_H_
 #include <stdint.h>
 typedef int pci_bar_handle_t;
 #define PCI_BAR_HANDLE_INIT (-1)

@@ -1,4 +1,4 @@
-/* FPGA-top smoke test (issue #52): runs on sigil_fpga_top with RAM
+/* FPGA-top smoke test (issue #52): runs on slop_fpga_top with RAM
  * behind the mbus->AXI4 bridge. Built with the soc-tests startup
  * code and link script (image at 0x8000_0000, stack below
  * 0x8010_0000).
@@ -19,7 +19,7 @@
 #define MEM_WORDS (512u * 1024u / 8u)
 
 static const char kExpect[] =
-    "sigil-fpga-uart-rx 0123456789abcdefghijklmnopqrstuvwxyz "
+    "slop-fpga-uart-rx 0123456789abcdefghijklmnopqrstuvwxyz "
     "ABCDEFGHIJKLMNOPQRSTUVWXYZ the quick brown fox jumps over the lazy dog "
     "0123456789 !#$%&()*+,-./:;<=>?@[]^_{|}~ end";
 

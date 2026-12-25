@@ -1,4 +1,4 @@
-/* Ed25519 verify for the Sigil SDK (RFC 8032 section 5.1.7, the
+/* Ed25519 verify for the Slopcore SDK (RFC 8032 section 5.1.7, the
  * cofactorless check used by sw/ec_ops.py and ref10). Field ops mod
  * p = 2^255 - 19 run on the accelerator's field unit (MODSEL = 1);
  * k = SHA-512(R || A || M) runs on the streaming hash engine. Points are
@@ -6,12 +6,12 @@
  * dbl-2008-hwcd); [S]B + [k](-A) is one joint double-and-add ladder.
  * Same math as sw/soc-tests/ed25519_soc_test.c (which hashes in
  * software). Variable-time reference code: public inputs only. */
-#include "sigil.h"
+#include "slop.h"
 
-typedef sigil_fe_t fe;
-#define fe_add sigil_fe_add
-#define fe_sub sigil_fe_sub
-#define fe_mul sigil_fe_mul
+typedef slop_fe_t fe;
+#define fe_add slop_fe_add
+#define fe_sub slop_fe_sub
+#define fe_mul slop_fe_mul
 
 static const fe kD = {{0x75eb4dca135978a3ULL, 0x00700a4d4141d8abULL,
                        0x8cc740797779e898ULL, 0x52036cee2b6ffe73ULL}};
@@ -135,52 +135,52 @@ static int pt_decode(pt *r, const uint8_t enc[32]) {
   fe_mul(&v3, &v3, &v7);
   fe_mul(&v7, &v, &v7);        /* v^7             */
   fe_mul(&u, &v7, &t);
-  sigil_fe_pow(&t, &kPm5d8, &t);
+  slop_fe_pow(&t, &kPm5d8, &t);
   fe_mul(&u, &v3, &x);
   fe_mul(&x, &t, &x);          /* candidate root  */
   fe_mul(&x, &x, &vx2);
   fe_mul(&vx2, &v, &vx2);
   fe_sub(&zero, &u, &negu);
-  if (sigil_fe_eq(&vx2, &negu)) {
+  if (slop_fe_eq(&vx2, &negu)) {
     fe_mul(&x, &kSqrtM1, &x);
-  } else if (!sigil_fe_eq(&vx2, &u)) {
+  } else if (!slop_fe_eq(&vx2, &u)) {
     return 1;                  /* not on the curve */
   }
   if (is_zero(&x) && sign) return 1;
   if ((int)(x.v[0] & 1) != sign) fe_sub(&zero, &x, &x);
   r->x = x;
   r->y = y;
-  sigil_fe_set_u64(&r->z, 1);
+  slop_fe_set_u64(&r->z, 1);
   fe_mul(&x, &y, &r->t);
   return 0;
 }
 
 static void pt_encode(const pt *p, uint8_t out[32]) {
   fe zi, x, y;
-  sigil_fe_pow(&p->z, &kPm2, &zi);
+  slop_fe_pow(&p->z, &kPm2, &zi);
   fe_mul(&p->x, &zi, &x);
   fe_mul(&p->y, &zi, &y);
   y.v[3] |= (x.v[0] & 1) << 63;
   to_le(out, &y);
 }
 
-int sigil_ed25519_verify(const uint8_t pub[32], const void *msg, size_t len,
+int slop_ed25519_verify(const uint8_t pub[32], const void *msg, size_t len,
                          const uint8_t sig[64]) {
   pt a, b, bma, acc;
   fe s, k, zero = {{0, 0, 0, 0}};
   uint8_t digest[64], enc[32];
 
   from_le(&s, sig + 32);
-  if (cmp(&s, &kL) >= 0) return SIGIL_ED25519_BAD_S;
-  sigil_fe_modsel(SIGIL_MOD_CURVE25519);
-  if (pt_decode(&a, pub)) return SIGIL_ED25519_BAD_KEY;
+  if (cmp(&s, &kL) >= 0) return SLOP_ED25519_BAD_S;
+  slop_fe_modsel(SLOP_MOD_CURVE25519);
+  if (pt_decode(&a, pub)) return SLOP_ED25519_BAD_KEY;
 
   /* k = SHA-512(R || A || M) mod L, hashed by the streaming engine. */
-  sigil_hash_init(SIGIL_HASH_SHA512);
-  sigil_hash_update(sig, 32);
-  sigil_hash_update(pub, 32);
-  sigil_hash_update(msg, len);
-  sigil_hash_final(digest, 64);
+  slop_hash_init(SLOP_HASH_SHA512);
+  slop_hash_update(sig, 32);
+  slop_hash_update(pub, 32);
+  slop_hash_update(msg, len);
+  slop_hash_final(digest, 64);
   reduce512(&k, digest);
 
   /* Joint ladder over (S, k) with B, -A and B - A. */
@@ -188,12 +188,12 @@ int sigil_ed25519_verify(const uint8_t pub[32], const void *msg, size_t len,
   fe_sub(&zero, &a.t, &a.t);
   b.x = kBx;
   b.y = kBy;
-  sigil_fe_set_u64(&b.z, 1);
+  slop_fe_set_u64(&b.z, 1);
   b.t = kBt;
   pt_add(&b, &a, &bma);
   acc.x = zero;
-  sigil_fe_set_u64(&acc.y, 1);
-  sigil_fe_set_u64(&acc.z, 1);
+  slop_fe_set_u64(&acc.y, 1);
+  slop_fe_set_u64(&acc.z, 1);
   acc.t = zero;
   for (int i = 255; i >= 0; i--) {
     pt_dbl(&acc, &acc);
@@ -209,5 +209,5 @@ int sigil_ed25519_verify(const uint8_t pub[32], const void *msg, size_t len,
   pt_encode(&acc, enc);
   uint8_t d = 0;
   for (int i = 0; i < 32; i++) d |= enc[i] ^ sig[i];
-  return d ? SIGIL_ED25519_MISMATCH : SIGIL_ED25519_OK;
+  return d ? SLOP_ED25519_MISMATCH : SLOP_ED25519_OK;
 }

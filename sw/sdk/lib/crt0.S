@@ -1,13 +1,13 @@
-// Sigil SDK startup (M-mode, single hart), linked first at 0x8000_0000
+// Slopcore SDK startup (M-mode, single hart), linked first at 0x8000_0000
 // by sw/sdk/link.ld. The boot ROM at 0x1000 jumps here (a0 = 0, a1 =
 // DTB address; both ignored).
 //
 //   1. gp, sp (top of the .stack region in link.ld)
 //   2. mstatus.FS = mstatus.VS = Initial: FP and vector instructions
 //      trap as illegal while these are Off (their reset value)
-//   3. mtvec = sigil_trap_entry (direct mode), interrupts off
+//   3. mtvec = slop_trap_entry (direct mode), interrupts off
 //   4. clear .bss
-//   5. sigil_exit(main())
+//   5. slop_exit(main())
 	.section .text.init, "ax", @progbits
 	.globl _start
 _start:
@@ -20,7 +20,7 @@ _start:
 	li	t0, (1 << 13) | (1 << 9)	// FS = VS = Initial (01)
 	csrs	mstatus, t0
 	csrwi	fcsr, 0
-	la	t0, sigil_trap_entry
+	la	t0, slop_trap_entry
 	csrw	mtvec, t0
 	la	t0, _bss_start
 	la	t1, _bss_end
@@ -29,21 +29,21 @@ _start:
 	addi	t0, t0, 8
 	j	1b
 2:	call	main
-	call	sigil_exit
+	call	slop_exit
 3:	wfi
 	j	3b
 
 // Trap vector. Saves every integer register plus the caller-saved FP
 // registers and fcsr (C handlers may use them), calls
-// sigil_trap_dispatch(frame), which returns the PC to resume at
+// slop_trap_dispatch(frame), which returns the PC to resume at
 // (mepc for an interrupt), then restores and returns with mret.
 // Frame layout (8-byte slots): x1..x31 at 8*i, f-regs from 256, fcsr
 // at 256 + 8*20.
 #define FRAME 432
 	.section .text.trap, "ax", @progbits
-	.globl sigil_trap_entry
+	.globl slop_trap_entry
 	.align 4
-sigil_trap_entry:
+slop_trap_entry:
 	addi	sp, sp, -FRAME
 	sd	x1, 8(sp)
 	sd	x3, 24(sp)
@@ -100,7 +100,7 @@ sigil_trap_entry:
 	frcsr	t0
 	sd	t0, 416(sp)
 	mv	a0, sp
-	call	sigil_trap_dispatch
+	call	slop_trap_dispatch
 	csrw	mepc, a0
 	ld	t0, 416(sp)
 	fscsr	t0

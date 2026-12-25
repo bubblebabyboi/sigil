@@ -6,15 +6,15 @@
  *   SHA-256  ""  "abc"  "abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq"
  *            (448 bits, two blocks): plain C, Zknh, RVV (all 16 lanes,
  *            one- and two-block messages, a partial vl); the
- *            accelerator for the one-block messages (sigil_sha256 and
- *            sigil_sha256_block; its engine has no chaining, so two-block
+ *            accelerator for the one-block messages (slop_sha256 and
+ *            slop_sha256_block; its engine has no chaining, so two-block
  *            messages cannot be hashed on it)
  *   SHA-512  "abc" and the 896-bit two-block message (accelerator)
  *   SHA3-256 "" and "abc" (accelerator)
  * plus the RVV chain at a partial vl against the plain-C chain. The
  * per-region results are checked by each benchmark against Python
  * hashlib values generated at build time (gen_kat.py). */
-#include "sigil.h"
+#include "slop.h"
 #include "sha256_bench.h"
 
 #define KAT256_EMPTY "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
@@ -35,7 +35,7 @@ static const char kM896[] =
     "ijklmnopjklmnopqklmnopqrlmnopqrsmnopqrstnopqrstu";
 
 void bench_require(int ok, const char *what) {
-  if (!ok) sigil_fail(what);
+  if (!ok) slop_fail(what);
 }
 
 void sha256_words_to_bytes(const uint32_t h[8], uint8_t out[32]) {
@@ -157,12 +157,12 @@ void bench_fips_kats(void) {
     sha256x16_lane(kat_st, j, r);
     bench_require(memcmp(h, r, 32) == 0, "KAT: RVV chain at vl=3");
   }
-  sigil_printf("KAT FIPS 180-4 SHA-256 OK: C, Zknh, RVV x16 (\"\", \"abc\", 448-bit)\n");
+  slop_printf("KAT FIPS 180-4 SHA-256 OK: C, Zknh, RVV x16 (\"\", \"abc\", 448-bit)\n");
 
   /* Accelerator SHA-256 engine: one block, no chaining. */
-  bench_require(sigil_sha256("", 0, d) == 0 && eq_hex(d, KAT256_EMPTY, 32),
+  bench_require(slop_sha256("", 0, d) == 0 && eq_hex(d, KAT256_EMPTY, 32),
                 "KAT: accelerator SHA-256(\"\")");
-  bench_require(sigil_sha256("abc", 3, d) == 0 && eq_hex(d, KAT256_ABC, 32),
+  bench_require(slop_sha256("abc", 3, d) == 0 && eq_hex(d, KAT256_ABC, 32),
                 "KAT: accelerator SHA-256(\"abc\")");
   {
     uint32_t blk[16], h[8];
@@ -172,46 +172,46 @@ void bench_fips_kats(void) {
                ((uint32_t)kat_blocks[0][4 * i + 1] << 16) |
                ((uint32_t)kat_blocks[0][4 * i + 2] << 8) | kat_blocks[0][4 * i + 3];
     }
-    sigil_sha256_block(blk, h);
+    slop_sha256_block(blk, h);
     sha256_words_to_bytes(h, d);
-    bench_require(eq_hex(d, KAT256_ABC, 32), "KAT: accelerator sigil_sha256_block(\"abc\")");
+    bench_require(eq_hex(d, KAT256_ABC, 32), "KAT: accelerator slop_sha256_block(\"abc\")");
   }
-  sigil_printf("KAT FIPS 180-4 SHA-256 OK: accelerator (\"\", \"abc\")\n");
+  slop_printf("KAT FIPS 180-4 SHA-256 OK: accelerator (\"\", \"abc\")\n");
 
   /* Streaming engine: SHA-512 (FIPS 180-4), SHA3-256 (FIPS 202). */
-  bench_require(sigil_hash(SIGIL_HASH_SHA512, "abc", 3, d, 64) == 0 &&
+  bench_require(slop_hash(SLOP_HASH_SHA512, "abc", 3, d, 64) == 0 &&
                     eq_hex(d, KAT512_ABC, 64),
                 "KAT: accelerator SHA-512(\"abc\")");
-  bench_require(sigil_hash(SIGIL_HASH_SHA512, kM896, 112, d, 64) == 0 &&
+  bench_require(slop_hash(SLOP_HASH_SHA512, kM896, 112, d, 64) == 0 &&
                     eq_hex(d, KAT512_896, 64),
                 "KAT: accelerator SHA-512(896-bit)");
-  bench_require(sigil_hash(SIGIL_HASH_SHA3_256, "", 0, d, 32) == 0 &&
+  bench_require(slop_hash(SLOP_HASH_SHA3_256, "", 0, d, 32) == 0 &&
                     eq_hex(d, KAT3_EMPTY, 32),
                 "KAT: accelerator SHA3-256(\"\")");
-  bench_require(sigil_hash(SIGIL_HASH_SHA3_256, "abc", 3, d, 32) == 0 &&
+  bench_require(slop_hash(SLOP_HASH_SHA3_256, "abc", 3, d, 32) == 0 &&
                     eq_hex(d, KAT3_ABC, 32),
                 "KAT: accelerator SHA3-256(\"abc\")");
-  sigil_printf("KAT FIPS 180-4 SHA-512 / FIPS 202 SHA3-256 OK: accelerator\n");
+  slop_printf("KAT FIPS 180-4 SHA-512 / FIPS 202 SHA3-256 OK: accelerator\n");
 }
 
 /* q = a / b with two decimals, printed as "<int>.<2 digits>". */
 static void print_ratio(uint64_t a, uint64_t b) {
   uint64_t x = (a * 100 + b / 2) / b;
-  sigil_printf("%llu.%02llu", (unsigned long long)(x / 100), (unsigned long long)(x % 100));
+  slop_printf("%llu.%02llu", (unsigned long long)(x / 100), (unsigned long long)(x % 100));
 }
 
 void bench_print_rate(const char *what, uint64_t cycles, uint64_t instret,
                       uint64_t units, const char *unit, uint64_t bytes) {
-  sigil_printf("RESULT %s: %llu %s, %llu cycles, %llu instret, cycles/%s ", what,
+  slop_printf("RESULT %s: %llu %s, %llu cycles, %llu instret, cycles/%s ", what,
                (unsigned long long)units, unit, (unsigned long long)cycles,
                (unsigned long long)instret, unit);
   print_ratio(cycles, units);
-  sigil_printf(", bytes/cycle ");
+  slop_printf(", bytes/cycle ");
   /* bytes/cycle with 4 decimals */
   uint64_t bpc = (bytes * 10000 + cycles / 2) / cycles;
-  sigil_printf("%llu.%04llu", (unsigned long long)(bpc / 10000),
+  slop_printf("%llu.%04llu", (unsigned long long)(bpc / 10000),
                (unsigned long long)(bpc % 10000));
-  sigil_printf(", %s/s at 62.5 MHz %llu, at 100 MHz %llu\n", unit,
+  slop_printf(", %s/s at 62.5 MHz %llu, at 100 MHz %llu\n", unit,
                (unsigned long long)((units * 62500000ull + cycles / 2) / cycles),
                (unsigned long long)((units * 100000000ull + cycles / 2) / cycles));
 }

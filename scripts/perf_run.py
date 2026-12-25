@@ -10,16 +10,16 @@ bench.json) and every build variant it declares, this script
      variant's make variables and BENCH_ITERATIONS; --variants selects
      variants by name),
   2. runs it on each testbench (JOBS at a time, REPEAT times each) with
-     +sigil_perf=<file>, so the simulation-only counters in sigil_cpu
-     write a SIGIL_PERF record at the program's sigil_perf_end(),
+     +slop_perf=<file>, so the simulation-only counters in slop_cpu
+     write a SLOP_PERF record at the program's slop_perf_end(),
   3. validates the run: testbench exit status 0 on the exit string
-     "SIGIL TEST PASS <name>", every bench.json "expect" line (the
-     bench's and the variant's) in the UART output, one SIGIL_PERF
+     "SLOP TEST PASS <name>", every bench.json "expect" line (the
+     bench's and the variant's) in the UART output, one SLOP_PERF
      record per measured region (the bench's regions, or the variant's
      "regions" subset) with
      cycles == mcycle delta, instret == minstret delta and the per-cycle
      accounting summing to cycles, and the program's own
-     "SIGIL PERF region=<id> cycles=<n> instret=<n>" line (the hardware
+     "SLOP PERF region=<id> cycles=<n> instret=<n>" line (the hardware
      counter view); with REPEAT > 1, identical numbers in every repeat,
   4. writes results.json (everything, with tool versions and the
      commit), then results.csv and report.md via perf_report.py.
@@ -45,8 +45,8 @@ import time
 
 CONFIGS = ("default", "sky130", "oreg", "fpga")
 MEMS = ("soc", "axi")
-PERF_RE = re.compile(r"^SIGIL_PERF v1 (.*)$")
-HW_RE = re.compile(r"SIGIL PERF region=(\d+) cycles=(\d+) instret=(\d+)")
+PERF_RE = re.compile(r"^SLOP_PERF v1 (.*)$")
+HW_RE = re.compile(r"SLOP PERF region=(\d+) cycles=(\d+) instret=(\d+)")
 
 
 def sh(cmd, cwd=None):
@@ -212,10 +212,10 @@ def run_one(job):
     perf_file = os.path.join(rdir, tag + ".perf")
     if os.path.exists(perf_file):
         os.remove(perf_file)
-    exit_s = f"SIGIL TEST PASS {b['name']}"
+    exit_s = f"SLOP TEST PASS {b['name']}"
     cmd = ([tb, str(max_cycles)] + shlex.split(tb_args) +
            ["--load", f"0x80000000={img['bin']}", "--exit-string", exit_s,
-            "--fail-string", "SIGIL TEST FAIL", f"+sigil_perf={perf_file}"])
+            "--fail-string", "SLOP TEST FAIL", f"+slop_perf={perf_file}"])
     t0 = time.time()
     with open(log, "w") as f:
         f.write("$ " + shlex.join(cmd) + "\n")
@@ -245,7 +245,7 @@ def run_one(job):
     regions = variant_regions(b, vcfg)
     extra = sorted({r.get("region") for r in records} - {int(k) for k in regions})
     if extra:
-        errors.append(f"SIGIL_PERF records for undeclared regions {extra} (bench.json \"regions\")")
+        errors.append(f"SLOP_PERF records for undeclared regions {extra} (bench.json \"regions\")")
     win = b.get("window_region")
     results = []
     for rid in sorted(regions, key=int):
@@ -254,7 +254,7 @@ def run_one(job):
         recs = [r for r in records if r.get("region") == rid]
         rerr = list(errors)
         if len(recs) != 1:
-            rerr.append(f"region {rid}: {len(recs)} SIGIL_PERF records (want 1)")
+            rerr.append(f"region {rid}: {len(recs)} SLOP_PERF records (want 1)")
         rec = recs[0] if recs else {}
         if rec:
             if rec["cycles"] != rec["mcycle_delta"]:
@@ -264,7 +264,7 @@ def run_one(job):
             if rec["stk_sum"] != rec["cycles"]:
                 rerr.append("accounting slots do not sum to cycles")
         if rid not in hw:
-            rerr.append(f"region {rid}: no 'SIGIL PERF region={rid}' line")
+            rerr.append(f"region {rid}: no 'SLOP PERF region={rid}' line")
         hwc, hwi = hw.get(rid, (None, None))
         if rec and hwc is not None and not (0 <= rec["cycles"] - hwc < 1000):
             rerr.append(f"hardware-counter cycles {hwc} far from the window {rec['cycles']}")

@@ -1,5 +1,5 @@
 # Debian 13 (trixie). The image was built from snapshot.debian.org
-# (date in /etc/sigil-release); apt needs a network (QEMU: sigil-qemu-net).
+# (date in /etc/slop-release); apt needs a network (QEMU: slop-qemu-net).
 Types: deb
 URIs: http://deb.debian.org/debian
 Suites: trixie trixie-updates

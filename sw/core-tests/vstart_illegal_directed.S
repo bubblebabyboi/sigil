@@ -17,7 +17,7 @@
 //        case 31 with a warm I-cache).
 // Exit value: bit i set = case i failed (0 = pass). Passes on
 // Spike (-DSPIKE_HTIF). Before the vstart check (RTL up to
-// 4958c3f) Sigil executed cases 1-26 from vstart.
+// 4958c3f) Slopcore executed cases 1-26 from vstart.
     .option arch, +v
     .option norvc  // norvc last: gas 13 .option arch resets it
 

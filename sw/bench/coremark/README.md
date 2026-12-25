@@ -1,6 +1,6 @@
 # CoreMark
 
-EEMBC CoreMark 1.0, ported to the Sigil SDK for the performance harness
+EEMBC CoreMark 1.0, ported to the Slopcore SDK for the performance harness
 (`make -C sim perf BENCHES=coremark`,
 [`docs/PERFORMANCE.md`](../../../docs/PERFORMANCE.md)). Metric:
 CoreMark/MHz = iterations / cycles × 10^6 over CoreMark's timed region.
@@ -48,12 +48,12 @@ The port follows EEMBC's `barebones` port. It differs in these ways:
   barebones `ee_u32` would fail `check_data_types()`. `CORE_TICKS` is 64
   bits. The other types are the barebones ones, and `_Static_assert`s
   check EEMBC's size rule (run rule 5) at compile time.
-- **Timer.** `start_time()` is `sigil_perf_begin()` and `stop_time()` is
-  `sigil_perf_end()`. The harness's measured region is therefore
+- **Timer.** `start_time()` is `slop_perf_begin()` and `stop_time()` is
+  `slop_perf_end()`. The harness's measured region is therefore
   CoreMark's own timed region: the single `iterate()` call in
   `core_main.c`, plus the call and return of the two timer functions.
   CoreMark's ticks are the `mcycle` delta of that region; this is the
-  `Total ticks` line and the program's `SIGIL PERF` line. Seconds are
+  `Total ticks` line and the program's `SLOP PERF` line. Seconds are
   ticks / `COREMARK_CLOCK_HZ`, which defaults to the 62.5 MHz clock
   of the F2 B1 build (`docs/FPGA_F2.md`). Only CoreMark's printout uses
   seconds.
@@ -63,11 +63,11 @@ The port follows EEMBC's `barebones` port. It differs in these ways:
   is `ITERATIONS` = `BENCH_ITERATIONS`. Data is on the stack
   (`MEM_STACK`), which is in RAM, behind the L1 D$.
 - **Output.** `ee_printf` passes each conversion to the SDK's
-  `sigil_printf` and prints `%f` with `sigil_print_fixed`. It runs only
+  `slop_printf` and prints `%f` with `slop_print_fixed`. It runs only
   outside the timed region.
 - **Self-check.** `core_main.c` prints its report and calls
   `portable_fini(&results[0].port)`. `portable_fini` then checks the
-  results itself and fails the test (`sigil_fail`) on any mismatch:
+  results itself and fails the test (`slop_fail`) on any mismatch:
   - the seed CRC, which also covers the size;
   - the algorithm mask and the iteration count;
   - `crclist`, `crcmatrix` and `crcstate` against CoreMark's known values
@@ -82,7 +82,7 @@ The port follows EEMBC's `barebones` port. It differs in these ways:
 
   Only if every check passes does it print
   `COREMARK CHECK OK iterations=<n>` (the `bench.json` `expect` line)
-  and `SIGIL TEST PASS coremark`. If `main` ever returned early, without
+  and `SLOP TEST PASS coremark`. If `main` ever returned early, without
   the region and that line, the harness would reject the run.
 
 ## The 10-second rule
@@ -119,7 +119,7 @@ no profile feedback. CoreMark's `Compiler flags` line prints exactly
 these code-generation flags; the Makefile takes them from `CFLAGS`.
 
 Make variables, besides the usual `sdk.mk` ones (`OUT`, `RISCV_PREFIX`,
-`SIGIL_MARCH`, `OPT`, ...):
+`SLOP_MARCH`, `OPT`, ...):
 
 | Variable | Default | Meaning |
 |---|---|---|

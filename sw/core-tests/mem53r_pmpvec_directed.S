@@ -11,7 +11,7 @@
 //   5   TOR [pmpaddr4 (a NAPOT encoding: 0x1847FC), 0x185100) R X
 //   6   (test 15) locked NAPOT 64B 0x186000 R only
 //   15  NAPOT everything RWX
-// Sigil does not delegate access faults (medeleg bits 5/7 are
+// Slopcore does not delegate access faults (medeleg bits 5/7 are
 // read-only 0): they trap to M, which logs them like S does.
 // S-mode, Bare (1-13): unit-stride, strided (negative stride),
 // indexed, segment, whole-register, fault-only-first (trim, element
@@ -702,7 +702,7 @@ fail:
 1:  j 1b
 
 // M: an ECALL from S with resume_addr set continues in M there
-// (else fail 99). Any other trap (S access faults, which Sigil does
+// (else fail 99). Any other trap (S access faults, which Slopcore does
 // not delegate, and M-mode traps) is logged in tr (cause, tval, epc,
 // vstart), counted, and resumes at tr_resume or skips the
 // instruction, in the mode it came from.

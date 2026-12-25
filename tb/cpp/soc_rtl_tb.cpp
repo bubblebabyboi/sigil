@@ -1,5 +1,5 @@
 // RTL SoC harness (issue #4): unlike soc_tb (C++ platform
-// around sigil_core), this drives sigil_soc_top --
+// around slop_core), this drives slop_soc_top --
 // core, fabric, boot ROM, CLINT, PLIC, UART and crypto are
 // all RTL. The harness only provides external RAM behind
 // the SoC's mem_* memory-bus port (128 MiB at 0x8000_0000,
@@ -25,7 +25,7 @@
 // 0x3333 -> 1, reboot 0x7777 -> 3 (not supported by this harness).
 // The parallel UART stream is never stalled (uart_tx_stall_i = 0) and
 // the RTC time base (rtc_ns_i) stays 0.
-#include "Vsigil_soc_top.h"
+#include "Vslop_soc_top.h"
 #include "verilated.h"
 #include "mbus_model.h"
 
@@ -153,8 +153,8 @@ int main(int argc, char** argv) {
 
   VerilatedContext context;
   context.commandArgs(argc, argv);
-  const std::unique_ptr<Vsigil_soc_top> dut{
-      new Vsigil_soc_top{&context}};
+  const std::unique_ptr<Vslop_soc_top> dut{
+      new Vslop_soc_top{&context}};
   dut->clk_i = 0;
   dut->rst_ni = 0;
   dut->boot_pc_i = boot_pc;

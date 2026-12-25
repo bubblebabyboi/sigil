@@ -26,12 +26,12 @@ VFLAGS    := --cc --exe --build -j $(VJOBS) -Wall -Wno-DECLFILENAME \
 # (expensive) coverage instrumentation for long OS boots.
 VFLAGS_FAST := --cc --exe --build -j $(VJOBS) -Wall -Wno-DECLFILENAME --assert -O3 -I$(RTL) \
                -CFLAGS "-std=c++17 -O2" --Mdir
-PKG       := $(RTL)/sigil_pkg.sv
-# `included by sigil_fpu_pkg.sv and sigil_fpu.sv (dependency only)
-FPU_INC   := $(RTL)/sigil_fpu_ops.svh
-# Everything that elaborates sigil_cpu also `includes the simulation-only
+PKG       := $(RTL)/slop_pkg.sv
+# `included by slop_fpu_pkg.sv and slop_fpu.sv (dependency only)
+FPU_INC   := $(RTL)/slop_fpu_ops.svh
+# Everything that elaborates slop_cpu also `includes the simulation-only
 # performance counters (dependency only).
-CPU_INC   := $(FPU_INC) $(RTL)/sigil_perf.svh
+CPU_INC   := $(FPU_INC) $(RTL)/slop_perf.svh
 # Harness bus timing for the randomized-latency runs (core_tb).
 CORE_RAND_ARGS := --mem-lat 1:6 --mem-gap 2 --mem-ready 70
 
@@ -41,24 +41,24 @@ RISCV_GCC     := $(RISCV_PREFIX)gcc
 RISCV_OBJCOPY := $(RISCV_PREFIX)objcopy
 SWFLAGS       := -march=rv64imafdc_zba_zbb_zbc_zbs_zcb_zicond_zbkb_zbkx_zkne_zknd_zknh_zicsr_zifencei -mabi=lp64 -nostdlib -T $(ROOT)/sw/core-tests/link.ld
 
-CORE_RTL := $(PKG) $(RTL)/sigil_cache_pkg.sv $(RTL)/sigil_regfile.sv \
-            $(RTL)/sigil_fpregfile.sv $(RTL)/sigil_alu.sv \
-            $(RTL)/sigil_muldiv.sv \
-            $(RTL)/sigil_muldiv_mc.sv \
-            $(RTL)/sigil_fpu_pkg.sv $(RTL)/sigil_fpu.sv \
-            $(RTL)/sigil_bext_pkg.sv $(RTL)/sigil_bext.sv \
-            $(RTL)/sigil_vregfile.sv \
-            $(RTL)/sigil_vec_pkg.sv $(RTL)/sigil_vec.sv \
-            $(RTL)/sigil_rvc.sv \
-            $(RTL)/sigil_decoder.sv \
-            $(RTL)/sigil_csr.sv $(RTL)/sigil_mmu.sv \
-            $(RTL)/sigil_core.sv
-# L1 caches + CPU wrapper (sigil_cpu is the harness top).
-CACHE_RTL := $(RTL)/sigil_cache_pkg.sv $(RTL)/sigil_sram_sp.sv \
-             $(RTL)/sigil_icache.sv $(RTL)/sigil_dcache.sv \
-             $(RTL)/sigil_bus_arb.sv
-CPU_RTL  := $(CORE_RTL) $(filter-out $(RTL)/sigil_cache_pkg.sv,$(CACHE_RTL)) \
-            $(RTL)/sigil_cpu.sv
+CORE_RTL := $(PKG) $(RTL)/slop_cache_pkg.sv $(RTL)/slop_regfile.sv \
+            $(RTL)/slop_fpregfile.sv $(RTL)/slop_alu.sv \
+            $(RTL)/slop_muldiv.sv \
+            $(RTL)/slop_muldiv_mc.sv \
+            $(RTL)/slop_fpu_pkg.sv $(RTL)/slop_fpu.sv \
+            $(RTL)/slop_bext_pkg.sv $(RTL)/slop_bext.sv \
+            $(RTL)/slop_vregfile.sv \
+            $(RTL)/slop_vec_pkg.sv $(RTL)/slop_vec.sv \
+            $(RTL)/slop_rvc.sv \
+            $(RTL)/slop_decoder.sv \
+            $(RTL)/slop_csr.sv $(RTL)/slop_mmu.sv \
+            $(RTL)/slop_core.sv
+# L1 caches + CPU wrapper (slop_cpu is the harness top).
+CACHE_RTL := $(RTL)/slop_cache_pkg.sv $(RTL)/slop_sram_sp.sv \
+             $(RTL)/slop_icache.sv $(RTL)/slop_dcache.sv \
+             $(RTL)/slop_bus_arb.sv
+CPU_RTL  := $(CORE_RTL) $(filter-out $(RTL)/slop_cache_pkg.sv,$(CACHE_RTL)) \
+            $(RTL)/slop_cpu.sv
 TESTS    := rv64i_directed rv64m_directed md_directed md_irq_directed md_kill_directed irq_exc_race_directed amo_directed fp_directed fp_stall_directed fp_irq_directed bext_directed rvc_directed pipeline_directed priv_directed counter_time_directed hyp_directed vec_directed fpvec_directed fpvec_nanbox_directed vfcvt_sew16_directed vec_trap_directed viota_directed viota_cases_directed \
             viota_vstart_directed viota_overlap_directed vstart_illegal_directed \
             vm_directed \
@@ -115,9 +115,9 @@ $(BUILD) $(OBJ):
 	mkdir -p $@
 
 ## ---- ALU unit test ----------------------------------------------------
-$(BUILD)/alu_tb: $(ROOT)/tb/cpp/alu_tb.cpp $(PKG) $(RTL)/sigil_alu.sv | $(BUILD) $(OBJ)
-	$(VERILATOR) $(VFLAGS) $(OBJ)/alu --top-module sigil_alu \
-	  -o $(abspath $(BUILD)/alu_tb) $(PKG) $(RTL)/sigil_alu.sv \
+$(BUILD)/alu_tb: $(ROOT)/tb/cpp/alu_tb.cpp $(PKG) $(RTL)/slop_alu.sv | $(BUILD) $(OBJ)
+	$(VERILATOR) $(VFLAGS) $(OBJ)/alu --top-module slop_alu \
+	  -o $(abspath $(BUILD)/alu_tb) $(PKG) $(RTL)/slop_alu.sv \
 	  $(abspath $(ROOT)/tb/cpp/alu_tb.cpp)
 
 alu: $(BUILD)/alu_tb
@@ -125,24 +125,24 @@ alu: $(BUILD)/alu_tb
 
 ## ---- Muldiv unit test ---------------------------------------------------
 $(BUILD)/muldiv_tb: $(ROOT)/tb/cpp/muldiv_tb.cpp $(ROOT)/tb/cpp/muldiv_golden.h \
-                    $(RTL)/sigil_muldiv.sv | $(BUILD) $(OBJ)
-	$(VERILATOR) $(VFLAGS) $(OBJ)/muldiv --top-module sigil_muldiv \
-	  -o $(abspath $(BUILD)/muldiv_tb) $(RTL)/sigil_muldiv.sv \
+                    $(RTL)/slop_muldiv.sv | $(BUILD) $(OBJ)
+	$(VERILATOR) $(VFLAGS) $(OBJ)/muldiv --top-module slop_muldiv \
+	  -o $(abspath $(BUILD)/muldiv_tb) $(RTL)/slop_muldiv.sv \
 	  $(abspath $(ROOT)/tb/cpp/muldiv_tb.cpp)
 
 muldiv: $(BUILD)/muldiv_tb
 	cd $(BUILD) && COV_FILE=cov_muldiv.dat ./muldiv_tb
 
 ## ---- Multi-cycle muldiv unit test (COMB=0 and the COMB=1 legacy mode) ----
-MULDIV_MC_SRC := $(RTL)/sigil_muldiv.sv $(RTL)/sigil_muldiv_mc.sv
+MULDIV_MC_SRC := $(RTL)/slop_muldiv.sv $(RTL)/slop_muldiv_mc.sv
 MULDIV_MC_DEP := $(ROOT)/tb/cpp/muldiv_mc_tb.cpp $(ROOT)/tb/cpp/muldiv_golden.h $(MULDIV_MC_SRC)
 $(BUILD)/muldiv_mc_tb: $(MULDIV_MC_DEP) | $(BUILD) $(OBJ)
-	$(VERILATOR) $(VFLAGS) $(OBJ)/muldiv_mc --top-module sigil_muldiv_mc \
+	$(VERILATOR) $(VFLAGS) $(OBJ)/muldiv_mc --top-module slop_muldiv_mc \
 	  -o $(abspath $(BUILD)/muldiv_mc_tb) $(MULDIV_MC_SRC) \
 	  $(abspath $(ROOT)/tb/cpp/muldiv_mc_tb.cpp)
 
 $(BUILD)/muldiv_mc_comb_tb: $(MULDIV_MC_DEP) | $(BUILD) $(OBJ)
-	$(VERILATOR) $(VFLAGS) $(OBJ)/muldiv_mc_comb --top-module sigil_muldiv_mc \
+	$(VERILATOR) $(VFLAGS) $(OBJ)/muldiv_mc_comb --top-module slop_muldiv_mc \
 	  -GCOMB=1 -CFLAGS -DMDU_COMB \
 	  -o $(abspath $(BUILD)/muldiv_mc_comb_tb) $(MULDIV_MC_SRC) \
 	  $(abspath $(ROOT)/tb/cpp/muldiv_mc_tb.cpp)
@@ -152,34 +152,34 @@ muldiv_mc: $(BUILD)/muldiv_mc_tb $(BUILD)/muldiv_mc_comb_tb
 	cd $(BUILD) && COV_FILE=cov_muldiv_mc_comb.dat ./muldiv_mc_comb_tb 100000
 
 ## ---- Decoder unit test -------------------------------------------------
-$(BUILD)/decoder_tb: $(ROOT)/tb/cpp/decoder_tb.cpp $(PKG) $(RTL)/sigil_decoder.sv | $(BUILD) $(OBJ)
-	$(VERILATOR) $(VFLAGS) $(OBJ)/decoder --top-module sigil_decoder \
-	  -o $(abspath $(BUILD)/decoder_tb) $(PKG) $(RTL)/sigil_decoder.sv \
+$(BUILD)/decoder_tb: $(ROOT)/tb/cpp/decoder_tb.cpp $(PKG) $(RTL)/slop_decoder.sv | $(BUILD) $(OBJ)
+	$(VERILATOR) $(VFLAGS) $(OBJ)/decoder --top-module slop_decoder \
+	  -o $(abspath $(BUILD)/decoder_tb) $(PKG) $(RTL)/slop_decoder.sv \
 	  $(abspath $(ROOT)/tb/cpp/decoder_tb.cpp)
 
 decoder: $(BUILD)/decoder_tb
 	cd $(BUILD) && COV_FILE=cov_decoder.dat ./decoder_tb
 
 ## ---- Register file unit test --------------------------------------------
-$(BUILD)/regfile_tb: $(ROOT)/tb/cpp/regfile_tb.cpp $(RTL)/sigil_regfile.sv | $(BUILD) $(OBJ)
-	$(VERILATOR) $(VFLAGS) $(OBJ)/regfile --top-module sigil_regfile \
-	  -o $(abspath $(BUILD)/regfile_tb) $(RTL)/sigil_regfile.sv \
+$(BUILD)/regfile_tb: $(ROOT)/tb/cpp/regfile_tb.cpp $(RTL)/slop_regfile.sv | $(BUILD) $(OBJ)
+	$(VERILATOR) $(VFLAGS) $(OBJ)/regfile --top-module slop_regfile \
+	  -o $(abspath $(BUILD)/regfile_tb) $(RTL)/slop_regfile.sv \
 	  $(abspath $(ROOT)/tb/cpp/regfile_tb.cpp)
 
 regfile: $(BUILD)/regfile_tb
 	cd $(BUILD) && COV_FILE=cov_regfile.dat ./regfile_tb
 
 ## ---- CSR / privileged unit test ------------------------------------------
-$(BUILD)/csr_tb: $(ROOT)/tb/cpp/csr_tb.cpp $(RTL)/sigil_csr.sv | $(BUILD) $(OBJ)
-	$(VERILATOR) $(VFLAGS) $(OBJ)/csr --top-module sigil_csr \
-	  -o $(abspath $(BUILD)/csr_tb) $(RTL)/sigil_csr.sv \
+$(BUILD)/csr_tb: $(ROOT)/tb/cpp/csr_tb.cpp $(RTL)/slop_csr.sv | $(BUILD) $(OBJ)
+	$(VERILATOR) $(VFLAGS) $(OBJ)/csr --top-module slop_csr \
+	  -o $(abspath $(BUILD)/csr_tb) $(RTL)/slop_csr.sv \
 	  $(abspath $(ROOT)/tb/cpp/csr_tb.cpp)
 
 # FPGA_TIMING form (#53): write-intent read-only check, parallel PMP.
 # (1'b1: CI's Verilator 5.020 -Wall rejects a 32-bit 1 for the bit parameter.)
-$(BUILD)/csr_tb_fpga: $(ROOT)/tb/cpp/csr_tb.cpp $(RTL)/sigil_csr.sv | $(BUILD) $(OBJ)
-	$(VERILATOR) $(VFLAGS) $(OBJ)/csr_fpga --top-module sigil_csr "-GFPGA_TIMING=1'b1" \
-	  -o $(abspath $(BUILD)/csr_tb_fpga) $(RTL)/sigil_csr.sv \
+$(BUILD)/csr_tb_fpga: $(ROOT)/tb/cpp/csr_tb.cpp $(RTL)/slop_csr.sv | $(BUILD) $(OBJ)
+	$(VERILATOR) $(VFLAGS) $(OBJ)/csr_fpga --top-module slop_csr "-GFPGA_TIMING=1'b1" \
+	  -o $(abspath $(BUILD)/csr_tb_fpga) $(RTL)/slop_csr.sv \
 	  $(abspath $(ROOT)/tb/cpp/csr_tb.cpp)
 
 csr: $(BUILD)/csr_tb $(BUILD)/csr_tb_fpga
@@ -188,25 +188,25 @@ csr: $(BUILD)/csr_tb $(BUILD)/csr_tb_fpga
 	  tail -1 csr_fpga.log | sed 's/$$/ [FPGA_TIMING]/'
 
 ## ---- RTL PLIC unit test (claim arbitration vs a reference model) ----
-$(BUILD)/plic_tb: $(ROOT)/tb/cpp/plic_tb.cpp $(ROOT)/rtl/soc/sigil_plic.sv | $(BUILD) $(OBJ)
-	$(VERILATOR) $(VFLAGS) $(OBJ)/plic --top-module sigil_plic \
-	  -o $(abspath $(BUILD)/plic_tb) $(ROOT)/rtl/soc/sigil_plic.sv \
+$(BUILD)/plic_tb: $(ROOT)/tb/cpp/plic_tb.cpp $(ROOT)/rtl/soc/slop_plic.sv | $(BUILD) $(OBJ)
+	$(VERILATOR) $(VFLAGS) $(OBJ)/plic --top-module slop_plic \
+	  -o $(abspath $(BUILD)/plic_tb) $(ROOT)/rtl/soc/slop_plic.sv \
 	  $(abspath $(ROOT)/tb/cpp/plic_tb.cpp)
 
 plic: $(BUILD)/plic_tb
 	cd $(BUILD) && COV_FILE=cov_plic.dat ./plic_tb
 
 ## ---- MMU unit test -------------------------------------------------------
-$(BUILD)/mmu_tb: $(ROOT)/tb/cpp/mmu_tb.cpp $(RTL)/sigil_mmu.sv | $(BUILD) $(OBJ)
-	$(VERILATOR) $(VFLAGS) $(OBJ)/mmu --top-module sigil_mmu \
-	  -o $(abspath $(BUILD)/mmu_tb) $(RTL)/sigil_mmu.sv \
+$(BUILD)/mmu_tb: $(ROOT)/tb/cpp/mmu_tb.cpp $(RTL)/slop_mmu.sv | $(BUILD) $(OBJ)
+	$(VERILATOR) $(VFLAGS) $(OBJ)/mmu --top-module slop_mmu \
+	  -o $(abspath $(BUILD)/mmu_tb) $(RTL)/slop_mmu.sv \
 	  $(abspath $(ROOT)/tb/cpp/mmu_tb.cpp)
 
 # FPGA_TIMING form (#53): one-hot port lookups, registered data port.
-$(BUILD)/mmu_tb_fpga: $(ROOT)/tb/cpp/mmu_tb.cpp $(RTL)/sigil_mmu.sv | $(BUILD) $(OBJ)
-	$(VERILATOR) $(VFLAGS) $(OBJ)/mmu_fpga --top-module sigil_mmu "-GFPGA_TIMING=1'b1" \
+$(BUILD)/mmu_tb_fpga: $(ROOT)/tb/cpp/mmu_tb.cpp $(RTL)/slop_mmu.sv | $(BUILD) $(OBJ)
+	$(VERILATOR) $(VFLAGS) $(OBJ)/mmu_fpga --top-module slop_mmu "-GFPGA_TIMING=1'b1" \
 	  -CFLAGS -DMMU_TB_DREG \
-	  -o $(abspath $(BUILD)/mmu_tb_fpga) $(RTL)/sigil_mmu.sv \
+	  -o $(abspath $(BUILD)/mmu_tb_fpga) $(RTL)/slop_mmu.sv \
 	  $(abspath $(ROOT)/tb/cpp/mmu_tb.cpp)
 
 mmu: $(BUILD)/mmu_tb $(BUILD)/mmu_tb_fpga
@@ -222,13 +222,13 @@ $(SF_HOST)/softfloat.a: softfloat-host/Makefile softfloat-host/platform.h
 	cp softfloat-host/Makefile softfloat-host/platform.h $(SF_HOST)/
 	cd $(SF_HOST) && sed -i.bak 's|../../source|../../third_party/berkeley-softfloat-3/source|' Makefile && $(MAKE) -j8
 $(BUILD)/fpu_tb: $(ROOT)/tb/cpp/fpu_tb.cpp $(FPU_INC) \
-                 $(RTL)/sigil_fpu_pkg.sv $(RTL)/sigil_fpu.sv \
+                 $(RTL)/slop_fpu_pkg.sv $(RTL)/slop_fpu.sv \
                  $(SF_HOST)/softfloat.a | $(BUILD) $(OBJ)
-	$(VERILATOR) $(VFLAGS) $(OBJ)/fpu --top-module sigil_fpu \
+	$(VERILATOR) $(VFLAGS) $(OBJ)/fpu --top-module slop_fpu \
 	  -CFLAGS "-I$(abspath $(SOFTFLOAT))/source/include -I$(abspath $(SF_HOST))" \
 	  -LDFLAGS "$(abspath $(SF_HOST))/softfloat.a" \
-	  -o $(abspath $(BUILD)/fpu_tb) $(RTL)/sigil_fpu_pkg.sv \
-	  $(RTL)/sigil_fpu.sv \
+	  -o $(abspath $(BUILD)/fpu_tb) $(RTL)/slop_fpu_pkg.sv \
+	  $(RTL)/slop_fpu.sv \
 	  $(abspath $(ROOT)/tb/cpp/fpu_tb.cpp)
 
 fpu: $(BUILD)/fpu_tb
@@ -237,26 +237,26 @@ fpu: $(BUILD)/fpu_tb
 # Same TB without coverage instrumentation (about 2x faster): for
 # long TestFloat vector runs (scripts/testfloat_fpu_l2.sh).
 $(BUILD)/fpu_tb_fast: $(ROOT)/tb/cpp/fpu_tb.cpp $(FPU_INC) \
-                 $(RTL)/sigil_fpu_pkg.sv $(RTL)/sigil_fpu.sv \
+                 $(RTL)/slop_fpu_pkg.sv $(RTL)/slop_fpu.sv \
                  $(SF_HOST)/softfloat.a | $(BUILD) $(OBJ)
-	$(VERILATOR) $(VFLAGS_FAST) $(OBJ)/fpu_fast --top-module sigil_fpu \
+	$(VERILATOR) $(VFLAGS_FAST) $(OBJ)/fpu_fast --top-module slop_fpu \
 	  -CFLAGS "-I$(abspath $(SOFTFLOAT))/source/include -I$(abspath $(SF_HOST))" \
 	  -LDFLAGS "$(abspath $(SF_HOST))/softfloat.a" \
-	  -o $(abspath $(BUILD)/fpu_tb_fast) $(RTL)/sigil_fpu_pkg.sv \
-	  $(RTL)/sigil_fpu.sv \
+	  -o $(abspath $(BUILD)/fpu_tb_fast) $(RTL)/slop_fpu_pkg.sv \
+	  $(RTL)/slop_fpu.sv \
 	  $(abspath $(ROOT)/tb/cpp/fpu_tb.cpp)
 
 # Same TB on the FPU_DS_BITS=1 configuration (one div/sqrt step
 # per cycle: the shorter-critical-path alternative).
 $(BUILD)/fpu_tb_ds1: $(ROOT)/tb/cpp/fpu_tb.cpp $(FPU_INC) \
-                 $(RTL)/sigil_fpu_pkg.sv $(RTL)/sigil_fpu.sv \
+                 $(RTL)/slop_fpu_pkg.sv $(RTL)/slop_fpu.sv \
                  $(SF_HOST)/softfloat.a | $(BUILD) $(OBJ)
-	$(VERILATOR) $(VFLAGS) $(OBJ)/fpu_ds1 --top-module sigil_fpu \
-	  +define+SIGIL_FPU_DS_BITS=1 -CFLAGS -DFPU_DS_BITS=1 \
+	$(VERILATOR) $(VFLAGS) $(OBJ)/fpu_ds1 --top-module slop_fpu \
+	  +define+SLOP_FPU_DS_BITS=1 -CFLAGS -DFPU_DS_BITS=1 \
 	  -CFLAGS "-I$(abspath $(SOFTFLOAT))/source/include -I$(abspath $(SF_HOST))" \
 	  -LDFLAGS "$(abspath $(SF_HOST))/softfloat.a" \
-	  -o $(abspath $(BUILD)/fpu_tb_ds1) $(RTL)/sigil_fpu_pkg.sv \
-	  $(RTL)/sigil_fpu.sv \
+	  -o $(abspath $(BUILD)/fpu_tb_ds1) $(RTL)/slop_fpu_pkg.sv \
+	  $(RTL)/slop_fpu.sv \
 	  $(abspath $(ROOT)/tb/cpp/fpu_tb.cpp)
 
 fpu-ds1: $(BUILD)/fpu_tb_ds1
@@ -264,38 +264,38 @@ fpu-ds1: $(BUILD)/fpu_tb_ds1
 
 ## ---- B/crypto unit test ---------------------------------------------------
 $(BUILD)/bext_tb: $(ROOT)/tb/cpp/bext_tb.cpp \
-                  $(RTL)/sigil_bext_pkg.sv $(RTL)/sigil_bext.sv | $(BUILD) $(OBJ)
-	$(VERILATOR) $(VFLAGS) $(OBJ)/bext --top-module sigil_bext \
-	  -o $(abspath $(BUILD)/bext_tb) $(RTL)/sigil_bext_pkg.sv \
-	  $(RTL)/sigil_bext.sv \
-            $(RTL)/sigil_rvc.sv \
+                  $(RTL)/slop_bext_pkg.sv $(RTL)/slop_bext.sv | $(BUILD) $(OBJ)
+	$(VERILATOR) $(VFLAGS) $(OBJ)/bext --top-module slop_bext \
+	  -o $(abspath $(BUILD)/bext_tb) $(RTL)/slop_bext_pkg.sv \
+	  $(RTL)/slop_bext.sv \
+            $(RTL)/slop_rvc.sv \
 	  $(abspath $(ROOT)/tb/cpp/bext_tb.cpp)
 
 bext: $(BUILD)/bext_tb
 	cd $(BUILD) && COV_FILE=cov_bext.dat ./bext_tb
 
 ## ---- RVC decompressor unit test --------------------------------------------
-$(BUILD)/rvc_tb: $(ROOT)/tb/cpp/rvc_tb.cpp $(RTL)/sigil_rvc.sv | $(BUILD) $(OBJ)
-	$(VERILATOR) $(VFLAGS) $(OBJ)/rvc --top-module sigil_rvc \
-	  -o $(abspath $(BUILD)/rvc_tb) $(RTL)/sigil_rvc.sv \
+$(BUILD)/rvc_tb: $(ROOT)/tb/cpp/rvc_tb.cpp $(RTL)/slop_rvc.sv | $(BUILD) $(OBJ)
+	$(VERILATOR) $(VFLAGS) $(OBJ)/rvc --top-module slop_rvc \
+	  -o $(abspath $(BUILD)/rvc_tb) $(RTL)/slop_rvc.sv \
 	  $(abspath $(ROOT)/tb/cpp/rvc_tb.cpp)
 
 rvc: $(BUILD)/rvc_tb
 	cd $(BUILD) && COV_FILE=cov_rvc.dat ./rvc_tb
 
 ## ---- Vector unit test ------------------------------------------------------
-# Harness = sigil_vec + banked sigil_vregfile + TB backdoor.
-$(BUILD)/vec_tb: $(ROOT)/tb/cpp/vec_tb.cpp $(PKG) $(RTL)/sigil_cache_pkg.sv $(FPU_INC) \
-                 $(RTL)/sigil_vec_pkg.sv $(RTL)/sigil_fpu_pkg.sv \
-                 $(RTL)/sigil_fpu.sv \
-                 $(RTL)/sigil_vregfile.sv $(RTL)/sigil_vec.sv \
-                 $(ROOT)/tb/sv/sigil_vec_harness.sv | $(BUILD) $(OBJ)
-	$(VERILATOR) $(VFLAGS) $(OBJ)/vec --top-module sigil_vec_harness \
-	  -o $(abspath $(BUILD)/vec_tb) $(PKG) $(RTL)/sigil_cache_pkg.sv \
-	  $(RTL)/sigil_vec_pkg.sv $(RTL)/sigil_fpu_pkg.sv \
-	  $(RTL)/sigil_fpu.sv \
-	  $(RTL)/sigil_vregfile.sv $(RTL)/sigil_vec.sv \
-	  $(ROOT)/tb/sv/sigil_vec_harness.sv \
+# Harness = slop_vec + banked slop_vregfile + TB backdoor.
+$(BUILD)/vec_tb: $(ROOT)/tb/cpp/vec_tb.cpp $(PKG) $(RTL)/slop_cache_pkg.sv $(FPU_INC) \
+                 $(RTL)/slop_vec_pkg.sv $(RTL)/slop_fpu_pkg.sv \
+                 $(RTL)/slop_fpu.sv \
+                 $(RTL)/slop_vregfile.sv $(RTL)/slop_vec.sv \
+                 $(ROOT)/tb/sv/slop_vec_harness.sv | $(BUILD) $(OBJ)
+	$(VERILATOR) $(VFLAGS) $(OBJ)/vec --top-module slop_vec_harness \
+	  -o $(abspath $(BUILD)/vec_tb) $(PKG) $(RTL)/slop_cache_pkg.sv \
+	  $(RTL)/slop_vec_pkg.sv $(RTL)/slop_fpu_pkg.sv \
+	  $(RTL)/slop_fpu.sv \
+	  $(RTL)/slop_vregfile.sv $(RTL)/slop_vec.sv \
+	  $(ROOT)/tb/sv/slop_vec_harness.sv \
 	  $(abspath $(ROOT)/tb/cpp/vec_tb.cpp)
 
 vec: $(BUILD)/vec_tb
@@ -305,19 +305,19 @@ vec: $(BUILD)/vec_tb
 # +verilator+rand+reset+2): the simulation cross-checks must stay
 # quiet until reset. Short runs; seeds 1, 2 and 4 each fired a
 # cross-check at time 0 before the reset gating. No coverage.
-$(BUILD)/vec_tb_xinit: $(ROOT)/tb/cpp/vec_tb.cpp $(PKG) $(RTL)/sigil_cache_pkg.sv $(FPU_INC) \
-                 $(RTL)/sigil_vec_pkg.sv $(RTL)/sigil_fpu_pkg.sv \
-                 $(RTL)/sigil_fpu.sv \
-                 $(RTL)/sigil_vregfile.sv $(RTL)/sigil_vec.sv \
-                 $(ROOT)/tb/sv/sigil_vec_harness.sv | $(BUILD) $(OBJ)
+$(BUILD)/vec_tb_xinit: $(ROOT)/tb/cpp/vec_tb.cpp $(PKG) $(RTL)/slop_cache_pkg.sv $(FPU_INC) \
+                 $(RTL)/slop_vec_pkg.sv $(RTL)/slop_fpu_pkg.sv \
+                 $(RTL)/slop_fpu.sv \
+                 $(RTL)/slop_vregfile.sv $(RTL)/slop_vec.sv \
+                 $(ROOT)/tb/sv/slop_vec_harness.sv | $(BUILD) $(OBJ)
 	$(VERILATOR) --cc --exe --build -j $(VJOBS) -Wall -Wno-DECLFILENAME --assert --coverage-line \
 	  --x-initial unique -I$(RTL) -CFLAGS "-std=c++17 -O2" \
-	  --Mdir $(OBJ)/vec_xinit --top-module sigil_vec_harness \
-	  -o $(abspath $(BUILD)/vec_tb_xinit) $(PKG) $(RTL)/sigil_cache_pkg.sv \
-	  $(RTL)/sigil_vec_pkg.sv $(RTL)/sigil_fpu_pkg.sv \
-	  $(RTL)/sigil_fpu.sv \
-	  $(RTL)/sigil_vregfile.sv $(RTL)/sigil_vec.sv \
-	  $(ROOT)/tb/sv/sigil_vec_harness.sv \
+	  --Mdir $(OBJ)/vec_xinit --top-module slop_vec_harness \
+	  -o $(abspath $(BUILD)/vec_tb_xinit) $(PKG) $(RTL)/slop_cache_pkg.sv \
+	  $(RTL)/slop_vec_pkg.sv $(RTL)/slop_fpu_pkg.sv \
+	  $(RTL)/slop_fpu.sv \
+	  $(RTL)/slop_vregfile.sv $(RTL)/slop_vec.sv \
+	  $(ROOT)/tb/sv/slop_vec_harness.sv \
 	  $(abspath $(ROOT)/tb/cpp/vec_tb.cpp)
 
 vec-xinit: $(BUILD)/vec_tb_xinit
@@ -335,7 +335,7 @@ CACHE_TB_G := -GSETS=4 -GWAYS=2 -GLINE_BYTES=32 \
               "-GC0_BASE=64'h1000" "-GC0_SIZE=64'h2000" \
               "-GC1_BASE=64'h0080000000000000" "-GC1_SIZE=64'h0080000000000000"
 $(BUILD)/dcache_tb: $(ROOT)/tb/cpp/dcache_tb.cpp $(ROOT)/tb/cpp/mbus_model.h $(CACHE_RTL) | $(BUILD) $(OBJ)
-	$(VERILATOR) $(VFLAGS) $(OBJ)/dcache --top-module sigil_dcache $(CACHE_TB_G) \
+	$(VERILATOR) $(VFLAGS) $(OBJ)/dcache --top-module slop_dcache $(CACHE_TB_G) \
 	  -CFLAGS -I$(abspath $(ROOT)/tb/cpp) \
 	  -o $(abspath $(BUILD)/dcache_tb) $(CACHE_RTL) \
 	  $(abspath $(ROOT)/tb/cpp/dcache_tb.cpp)
@@ -344,7 +344,7 @@ dcache: $(BUILD)/dcache_tb
 	cd $(BUILD) && COV_FILE=cov_dcache.dat ./dcache_tb
 
 $(BUILD)/icache_tb: $(ROOT)/tb/cpp/icache_tb.cpp $(ROOT)/tb/cpp/mbus_model.h $(CACHE_RTL) | $(BUILD) $(OBJ)
-	$(VERILATOR) $(VFLAGS) $(OBJ)/icache --top-module sigil_icache $(CACHE_TB_G) \
+	$(VERILATOR) $(VFLAGS) $(OBJ)/icache --top-module slop_icache $(CACHE_TB_G) \
 	  -CFLAGS -I$(abspath $(ROOT)/tb/cpp) \
 	  -o $(abspath $(BUILD)/icache_tb) $(CACHE_RTL) \
 	  $(abspath $(ROOT)/tb/cpp/icache_tb.cpp)
@@ -386,11 +386,11 @@ ecfield: $(BUILD)/ec_field_tb
 	cd $(BUILD) && COV_FILE=cov_ecfield.dat ./ec_field_tb
 
 CRYPTO_TOP_RTL := $(CRYPTO)/sha256_block.sv $(CRYPTO)/sha512_block.sv \
-                  $(CRYPTO)/keccak_f1600.sv $(CRYPTO)/sigil_hash_stream.sv \
-                  $(CRYPTO)/ec_field.sv $(CRYPTO)/sigil_crypto_top.sv
+                  $(CRYPTO)/keccak_f1600.sv $(CRYPTO)/slop_hash_stream.sv \
+                  $(CRYPTO)/ec_field.sv $(CRYPTO)/slop_crypto_top.sv
 $(BUILD)/crypto_top_tb: $(ROOT)/tb/cpp/crypto_top_tb.cpp \
                      $(CRYPTO_TOP_RTL) | $(BUILD) $(OBJ)
-	$(VERILATOR) $(VFLAGS) $(OBJ)/cryptotop --top-module sigil_crypto_top \
+	$(VERILATOR) $(VFLAGS) $(OBJ)/cryptotop --top-module slop_crypto_top \
 	  -o $(abspath $(BUILD)/crypto_top_tb) $(CRYPTO_TOP_RTL) \
 	  $(abspath $(ROOT)/tb/cpp/crypto_top_tb.cpp)
 
@@ -406,7 +406,7 @@ $(BUILD)/hash_stream_kats.h: $(ROOT)/sw/hash_kat.py $(ROOT)/sw/golden.py | $(BUI
 $(BUILD)/hash_stream_tb: $(ROOT)/tb/cpp/hash_stream_tb.cpp \
                      $(BUILD)/hash_stream_kats.h \
                      $(CRYPTO_TOP_RTL) | $(BUILD) $(OBJ)
-	$(VERILATOR) $(VFLAGS) $(OBJ)/hashstream --top-module sigil_crypto_top \
+	$(VERILATOR) $(VFLAGS) $(OBJ)/hashstream --top-module slop_crypto_top \
 	  -CFLAGS -I$(abspath $(BUILD)) \
 	  -o $(abspath $(BUILD)/hash_stream_tb) $(CRYPTO_TOP_RTL) \
 	  $(abspath $(ROOT)/tb/cpp/hash_stream_tb.cpp)
@@ -419,10 +419,10 @@ crypto: sha256 sha512 keccak ecfield cryptotop hashstream
 ## ---- Core harness + directed software ---------------------------------
 # core_tb cacheability: [0, 0x1000_0000) (directed tests at PA 0)
 # plus the default DRAM window at 0x8000_0000 (ELF tests).
-# SIGIL_COMMIT_TRACE: the core's sim-only retire trace reads
-# +sigil_trace=FILE (riscv-dv regression, docs/VERIFICATION.md).
+# SLOP_COMMIT_TRACE: the core's sim-only retire trace reads
+# +slop_trace=FILE (riscv-dv regression, docs/VERIFICATION.md).
 $(BUILD)/core_tb: $(ROOT)/tb/cpp/core_tb.cpp $(ROOT)/tb/cpp/mbus_model.h $(CPU_RTL) $(CPU_INC) | $(BUILD) $(OBJ)
-	$(VERILATOR) $(VFLAGS) $(OBJ)/core --top-module sigil_cpu +define+SIGIL_COMMIT_TRACE \
+	$(VERILATOR) $(VFLAGS) $(OBJ)/core --top-module slop_cpu +define+SLOP_COMMIT_TRACE \
 	  "-GC1_BASE=64'h0" "-GC1_SIZE=64'h10000000" \
 	  -CFLAGS -I$(abspath $(ROOT)/tb/cpp) \
 	  -o $(abspath $(BUILD)/core_tb) $(CPU_RTL) \
@@ -431,7 +431,7 @@ $(BUILD)/core_tb: $(ROOT)/tb/cpp/core_tb.cpp $(ROOT)/tb/cpp/mbus_model.h $(CPU_R
 ## ---- SoC platform harness (Linux/OpenSBI boot, issue #21) --------------
 # Default cacheability: DRAM 0x8000_0000.. only; ROM/CLINT/PLIC/UART are I/O.
 $(BUILD)/soc_tb: $(ROOT)/tb/cpp/soc_tb.cpp $(ROOT)/tb/cpp/mbus_model.h $(CPU_RTL) $(CPU_INC) | $(BUILD) $(OBJ)
-	$(VERILATOR) $(VFLAGS_FAST) $(OBJ)/soc --top-module sigil_cpu \
+	$(VERILATOR) $(VFLAGS_FAST) $(OBJ)/soc --top-module slop_cpu \
 	  -CFLAGS -I$(abspath $(ROOT)/tb/cpp) \
 	  -o $(abspath $(BUILD)/soc_tb) $(CPU_RTL) \
 	  $(abspath $(ROOT)/tb/cpp/soc_tb.cpp)
@@ -451,29 +451,29 @@ soc: $(BUILD)/soc_tb $(ROOT)/build/linux/boot_stub.bin $(ROOT)/build/linux/s_hel
 ## ---- RTL SoC harness (synthesizable SoC, issue #4) ---------------------
 SOCDIR    := $(ROOT)/rtl/soc
 HASH_RTL  := $(CRYPTO)/sha512_block.sv $(CRYPTO)/keccak_f1600.sv \
-             $(CRYPTO)/sigil_hash_stream.sv
+             $(CRYPTO)/slop_hash_stream.sv
 SOC_RTL   := $(CPU_RTL) $(CRYPTO)/sha256_block.sv $(HASH_RTL) \
-             $(CRYPTO)/ec_field.sv $(CRYPTO)/sigil_crypto_top.sv \
-             $(SOCDIR)/sigil_clint.sv $(SOCDIR)/sigil_plic.sv \
-             $(SOCDIR)/sigil_uart16550.sv \
-             $(SOCDIR)/sigil_bootrom.sv \
-             $(SOCDIR)/sigil_test_finisher.sv \
-             $(SOCDIR)/sigil_rtc_goldfish.sv \
-             $(SOCDIR)/sigil_crypto_bridge.sv \
-             $(SOCDIR)/sigil_soc_fabric.sv \
-             $(SOCDIR)/sigil_soc_top.sv
+             $(CRYPTO)/ec_field.sv $(CRYPTO)/slop_crypto_top.sv \
+             $(SOCDIR)/slop_clint.sv $(SOCDIR)/slop_plic.sv \
+             $(SOCDIR)/slop_uart16550.sv \
+             $(SOCDIR)/slop_bootrom.sv \
+             $(SOCDIR)/slop_test_finisher.sv \
+             $(SOCDIR)/slop_rtc_goldfish.sv \
+             $(SOCDIR)/slop_crypto_bridge.sv \
+             $(SOCDIR)/slop_soc_fabric.sv \
+             $(SOCDIR)/slop_soc_top.sv
 # Absolute: recipes below cd into $(BUILD), where ROOT-relative paths break.
 SOCFW     := $(abspath $(ROOT)/build/soc-tests)
 
 # Long firmware runs: no coverage instrumentation (as soc_tb).
 $(BUILD)/soc_rtl_tb: $(ROOT)/tb/cpp/soc_rtl_tb.cpp $(ROOT)/tb/cpp/mbus_model.h $(SOC_RTL) $(CPU_INC) | $(BUILD) $(OBJ)
-	$(VERILATOR) $(VFLAGS_FAST) $(OBJ)/socrtl --top-module sigil_soc_top \
+	$(VERILATOR) $(VFLAGS_FAST) $(OBJ)/socrtl --top-module slop_soc_top \
 	  -CFLAGS -I$(abspath $(ROOT)/tb/cpp) \
 	  -o $(abspath $(BUILD)/soc_rtl_tb) $(SOC_RTL) \
 	  $(abspath $(ROOT)/tb/cpp/soc_rtl_tb.cpp)
 
 SOCFW_DEPS := $(ROOT)/sw/soc-tests/crt.S $(ROOT)/sw/soc-tests/link.ld \
-  $(ROOT)/sw/soc-tests/soc_crypto_drv.h $(ROOT)/sw/sigil_crypto.h
+  $(ROOT)/sw/soc-tests/soc_crypto_drv.h $(ROOT)/sw/slop_crypto.h
 
 # crypto_soc_test: SHA-256 + secp256k1 ECDSA verify (+ tamper).
 # ed25519_soc_test: Ed25519 verify of the RFC 8032 vectors (+ tamper),
@@ -501,7 +501,7 @@ socrtl: $(BUILD)/soc_rtl_tb $(addprefix $(SOCFW)/,$(addsuffix .bin,$(SOC_CRYPTO_
 # soc-tests startup code and link script.
 $(SOCFW)/hash_soc_test.bin: $(ROOT)/sw/hash-tests/hash_soc_test.c \
 		$(ROOT)/sw/soc-tests/crt.S $(ROOT)/sw/soc-tests/link.ld \
-		$(ROOT)/sw/sigil_crypto.h
+		$(ROOT)/sw/slop_crypto.h
 	mkdir -p $(SOCFW)
 	$(RISCV_GCC) -march=rv64imafdc -mabi=lp64 -mcmodel=medany \
 	  -nostdlib -ffreestanding -fno-builtin -O1 \
@@ -515,8 +515,8 @@ sochash: $(BUILD)/soc_rtl_tb $(SOCFW)/hash_soc_test.bin
 	  --exit-string "SOC HASH PASS"
 
 ## ---- SDK example programs (sw/examples, sw/sdk) -----------------------
-# Each example is self-checking and ends with "SIGIL TEST PASS <name>"
-# or "SIGIL TEST FAIL <name>: ..." (docs/PROGRAMMING.md). `examples`
+# Each example is self-checking and ends with "SLOP TEST PASS <name>"
+# or "SLOP TEST FAIL <name>: ..." (docs/PROGRAMMING.md). `examples`
 # builds every one through its own Makefile (sw/sdk/sdk.mk, output in
 # build/examples/<name>/) and runs it on soc_rtl_tb (default SoC
 # build, caches on, randomized memory latency) to its PASS line; a FAIL
@@ -548,7 +548,7 @@ $(addprefix example-,$(EXAMPLES)): example-%: example-bin-% $(BUILD)/soc_rtl_tb
 	@start=$$(date +%s); \
 	if $(BUILD)/soc_rtl_tb $(EXAMPLE_MAX_CYCLES) $(EXAMPLES_ARGS) \
 	    --load 0x80000000=$(EXDIR)/$*/$*.bin \
-	    --exit-string "SIGIL TEST PASS $*" --fail-string "SIGIL TEST FAIL" \
+	    --exit-string "SLOP TEST PASS $*" --fail-string "SLOP TEST FAIL" \
 	    > $(EXDIR)/$*.log 2>&1; then \
 	  echo "EXAMPLE PASS $* ($$(grep -o 'at [0-9]* cycles' $(EXDIR)/$*.log), $$(( $$(date +%s) - start )) s)"; \
 	else \
@@ -560,15 +560,15 @@ examples: $(addprefix example-,$(EXAMPLES))
 
 ## ---- FPGA SoC top + mbus->AXI4 bridge (issue #52) ---------------------
 FPGADIR    := $(ROOT)/rtl/fpga
-BRIDGE_RTL := $(FPGADIR)/sigil_mbus_axi4.sv
-FPGA_RTL   := $(SOC_RTL) $(FPGADIR)/sigil_fifo.sv $(BRIDGE_RTL) \
-              $(FPGADIR)/sigil_axi_memeng.sv $(FPGADIR)/sigil_fpga_top.sv
+BRIDGE_RTL := $(FPGADIR)/slop_mbus_axi4.sv
+FPGA_RTL   := $(SOC_RTL) $(FPGADIR)/slop_fifo.sv $(BRIDGE_RTL) \
+              $(FPGADIR)/slop_axi_memeng.sv $(FPGADIR)/slop_fpga_top.sv
 AXI_TB_H   := $(ROOT)/tb/cpp/axi4_slave_model.h
 AXIB_WIDTHS := 64 128 512
 # Bridge unit TB at each AXI data width (window 64 KiB, AXI base
 # 0x4_0000: must match the constants in axi_bridge_tb.cpp).
 $(BUILD)/axi_bridge_tb_%: $(ROOT)/tb/cpp/axi_bridge_tb.cpp $(AXI_TB_H) $(BRIDGE_RTL) | $(BUILD) $(OBJ)
-	$(VERILATOR) $(VFLAGS_FAST) $(OBJ)/axib_$* --top-module sigil_mbus_axi4 \
+	$(VERILATOR) $(VFLAGS_FAST) $(OBJ)/axib_$* --top-module slop_mbus_axi4 \
 	  -GAXI_DATA_W=$* "-GMEM_SIZE=64'h10000" "-GAXI_BASE=64'h40000" \
 	  -CFLAGS -I$(abspath $(ROOT)/tb/cpp) -CFLAGS -DAXI_DW_BYTES=$$(($*/8)) \
 	  -o $(abspath $@) $(BRIDGE_RTL) $(abspath $(ROOT)/tb/cpp/axi_bridge_tb.cpp)
@@ -585,19 +585,19 @@ axibridge: $(addprefix $(BUILD)/axi_bridge_tb_,$(AXIB_WIDTHS))
 # FPGA top harness: 64-bit AXI (default) and 512-bit (F2 Shell DDR4
 # width). Long firmware runs: no coverage instrumentation.
 $(BUILD)/fpga_top_tb: $(ROOT)/tb/cpp/fpga_top_tb.cpp $(AXI_TB_H) $(FPGA_RTL) $(CPU_INC) | $(BUILD) $(OBJ)
-	$(VERILATOR) $(VFLAGS_FAST) $(OBJ)/fpgatop --top-module sigil_fpga_top \
+	$(VERILATOR) $(VFLAGS_FAST) $(OBJ)/fpgatop --top-module slop_fpga_top \
 	  -CFLAGS -I$(abspath $(ROOT)/tb/cpp) \
 	  -o $(abspath $@) $(FPGA_RTL) $(abspath $(ROOT)/tb/cpp/fpga_top_tb.cpp)
 $(BUILD)/fpga_top_tb_w512: $(ROOT)/tb/cpp/fpga_top_tb.cpp $(AXI_TB_H) $(FPGA_RTL) $(CPU_INC) | $(BUILD) $(OBJ)
-	$(VERILATOR) $(VFLAGS_FAST) $(OBJ)/fpgatop_w512 --top-module sigil_fpga_top \
+	$(VERILATOR) $(VFLAGS_FAST) $(OBJ)/fpgatop_w512 --top-module slop_fpga_top \
 	  -GAXI_DATA_W=512 -CFLAGS -I$(abspath $(ROOT)/tb/cpp) -CFLAGS -DAXI_DW_BYTES=64 \
 	  -o $(abspath $@) $(FPGA_RTL) $(abspath $(ROOT)/tb/cpp/fpga_top_tb.cpp)
 # The F2 map (issues #65, #66): 512-bit AXI, 80 GiB RAM window (DDR4 64 GiB
 # at AXI 0 + HBM 16 GiB at AXI 0x10_0000_0000) over a sparse memory model.
 $(BUILD)/fpga_top_tb_f2: $(ROOT)/tb/cpp/fpga_top_tb.cpp $(AXI_TB_H) $(FPGA_RTL) $(FPU_INC) | $(BUILD) $(OBJ)
-	$(VERILATOR) $(VFLAGS_FAST) $(OBJ)/fpgatop_f2 --top-module sigil_fpga_top \
+	$(VERILATOR) $(VFLAGS_FAST) $(OBJ)/fpgatop_f2 --top-module slop_fpga_top \
 	  -GAXI_DATA_W=512 "-GRAM_SIZE=64'h1400000000" \
-	  -CFLAGS -I$(abspath $(ROOT)/tb/cpp) -CFLAGS -DAXI_DW_BYTES=64 -CFLAGS -DSIGIL_F2_MAP \
+	  -CFLAGS -I$(abspath $(ROOT)/tb/cpp) -CFLAGS -DAXI_DW_BYTES=64 -CFLAGS -DSLOP_F2_MAP \
 	  -o $(abspath $@) $(FPGA_RTL) $(abspath $(ROOT)/tb/cpp/fpga_top_tb.cpp)
 
 # FPGA smoke firmware: D$-thrashing memory test with partial
@@ -682,7 +682,7 @@ $(addprefix fpgatop-example-,$(EXAMPLES)): fpgatop-example-%: example-bin-% $(BU
 	@start=$$(date +%s); \
 	if $(BUILD)/fpga_top_tb $(EXAMPLE_MAX_CYCLES) $(FPGA_AXI_ARGS) \
 	    --load 0x80000000=$(EXDIR)/$*/$*.bin \
-	    --exit-string "SIGIL TEST PASS $*" --fail-string "SIGIL TEST FAIL" \
+	    --exit-string "SLOP TEST PASS $*" --fail-string "SLOP TEST FAIL" \
 	    > $(EXDIR)/$*.fpgatop.log 2>&1; then \
 	  echo "FPGATOP EXAMPLE PASS $* ($$(grep -o 'at [0-9]* cycles' $(EXDIR)/$*.fpgatop.log), $$(( $$(date +%s) - start )) s)"; \
 	else \
@@ -695,7 +695,7 @@ $(addprefix fpgatop-f2-example-,$(F2_EXAMPLES)): fpgatop-f2-example-%: example-b
 	@start=$$(date +%s); \
 	if $(BUILD)/fpga_top_tb_f2 $(EXAMPLE_MAX_CYCLES) $(FPGA_AXI_ARGS) \
 	    --load 0x80000000=$(EXDIR)/$*/$*.bin \
-	    --exit-string "SIGIL TEST PASS $*" --fail-string "SIGIL TEST FAIL" \
+	    --exit-string "SLOP TEST PASS $*" --fail-string "SLOP TEST FAIL" \
 	    > $(EXDIR)/$*.fpgatop-f2.log 2>&1; then \
 	  echo "FPGATOP-F2 EXAMPLE PASS $* ($$(grep -o 'at [0-9]* cycles' $(EXDIR)/$*.fpgatop-f2.log), $$(( $$(date +%s) - start )) s)"; \
 	else \
@@ -724,7 +724,7 @@ fpgatop-rvtests: $(BUILD)/fpga_top_tb
 # (images from scripts/build_opensbi.sh / `make soc`; FW_DIR and
 # DTB override where they are found).
 FW_DIR ?= $(abspath $(ROOT)/build/linux)
-DTB    ?= $(FW_DIR)/sigil.dtb
+DTB    ?= $(FW_DIR)/slop.dtb
 fpgatop-hello: $(BUILD)/fpga_top_tb $(ROOT)/build/linux/s_hello.bin
 	cd $(BUILD) && ./fpga_top_tb 100000000 $(FPGA_AXI_ARGS) \
 	  --load 0x80000000=$(FW_DIR)/fw_jump.bin \
@@ -733,9 +733,9 @@ fpgatop-hello: $(BUILD)/fpga_top_tb $(ROOT)/build/linux/s_hello.bin
 	  --exit-string "HELLO FROM S-MODE"
 
 ## ---- AWS F2 CL core-clock half via its OCL registers (issue #54) ------
-FPGA_OCL_RTL := $(FPGA_RTL) $(FPGADIR)/sigil_ocl_regs.sv $(FPGADIR)/sigil_fpga_ocl.sv
+FPGA_OCL_RTL := $(FPGA_RTL) $(FPGADIR)/slop_ocl_regs.sv $(FPGADIR)/slop_fpga_ocl.sv
 $(BUILD)/fpga_ocl_tb: $(ROOT)/tb/cpp/fpga_ocl_tb.cpp $(AXI_TB_H) $(FPGA_OCL_RTL) $(CPU_INC) | $(BUILD) $(OBJ)
-	$(VERILATOR) $(VFLAGS_FAST) $(OBJ)/fpgaocl --top-module sigil_fpga_ocl \
+	$(VERILATOR) $(VFLAGS_FAST) $(OBJ)/fpgaocl --top-module slop_fpga_ocl \
 	  -CFLAGS -I$(abspath $(ROOT)/tb/cpp) \
 	  -o $(abspath $@) $(FPGA_OCL_RTL) $(abspath $(ROOT)/tb/cpp/fpga_ocl_tb.cpp)
 # fpgaocl-quick (in `all`): register map, cycle counter, sochash run to
@@ -765,7 +765,7 @@ core: $(BUILD)/core_tb $(addprefix $(BUILD)/,$(addsuffix .bin,$(TESTS)))
 
 ## ---- M unit in COMB=1 (legacy single-cycle) mode: whole directed suite --
 # Proves the core still elaborates and runs with the combinational M
-# unit behind the handshake (+define+SIGIL_MULDIV_COMB). No coverage
+# unit behind the handshake (+define+SLOP_MULDIV_COMB). No coverage
 # is written (the main `core` run owns the cov_*.dat files).
 MDCOMB_RUNS := rv64i_directed.bin rv64m_directed.bin md_directed.bin md_kill_directed.bin \
   amo_directed.bin fp_directed.bin fp_stall_directed.bin bext_directed.bin \
@@ -779,8 +779,8 @@ MDCOMB_RUNS := rv64i_directed.bin rv64m_directed.bin md_directed.bin md_kill_dir
   fpvec_directed.bin "vec_trap_directed.bin --irq-timer-after 2000" \
   "trap_pa_fetch.bin 100000 --expect-trap 1" "trap_pa_load.bin 100000 --expect-trap 5"
 $(BUILD)/core_tb_mdcomb: $(ROOT)/tb/cpp/core_tb.cpp $(ROOT)/tb/cpp/mbus_model.h $(CPU_RTL) $(CPU_INC) | $(BUILD) $(OBJ)
-	$(VERILATOR) $(VFLAGS) $(OBJ)/core_mdcomb --top-module sigil_cpu \
-	  +define+SIGIL_MULDIV_COMB \
+	$(VERILATOR) $(VFLAGS) $(OBJ)/core_mdcomb --top-module slop_cpu \
+	  +define+SLOP_MULDIV_COMB \
 	  "-GC1_BASE=64'h0" "-GC1_SIZE=64'h10000000" \
 	  -CFLAGS -I$(abspath $(ROOT)/tb/cpp) \
 	  -o $(abspath $(BUILD)/core_tb_mdcomb) $(CPU_RTL) \
@@ -803,7 +803,7 @@ core-mdcomb: $(BUILD)/core_tb_mdcomb $(addprefix $(BUILD)/,$(addsuffix .bin,$(TE
 # core and the test programs must not depend on initial register
 # contents (e.g. a test using sp without setting it).
 $(BUILD)/core_tb_xinit: $(ROOT)/tb/cpp/core_tb.cpp $(ROOT)/tb/cpp/mbus_model.h $(CPU_RTL) $(CPU_INC) | $(BUILD) $(OBJ)
-	$(VERILATOR) $(VFLAGS) $(OBJ)/core_xinit --top-module sigil_cpu \
+	$(VERILATOR) $(VFLAGS) $(OBJ)/core_xinit --top-module slop_cpu \
 	  --x-initial unique \
 	  "-GC1_BASE=64'h0" "-GC1_SIZE=64'h10000000" \
 	  -CFLAGS -I$(abspath $(ROOT)/tb/cpp) \
@@ -817,9 +817,9 @@ core-xinit: $(BUILD)/core_tb_xinit $(addprefix $(BUILD)/,$(addsuffix .bin,$(TEST
 	done
 
 ## ---- SRAM-macro builds (ORFS flows) ---------------------------------
-# Under SIGIL_SRAM_FAKERAM45 (nangate45) / SIGIL_SRAM_SKY130
+# Under SLOP_SRAM_FAKERAM45 (nangate45) / SLOP_SRAM_SKY130
 # (sky130hd) the VRF banks and the L1 data/tag ways instantiate SRAM
-# macros. Rebuild the vector unit TB, the core TB (sigil_cpu with
+# macros. Rebuild the vector unit TB, the core TB (slop_cpu with
 # the real cache geometry) and the RTL SoC on each macro family's
 # behavioural models (which, like the real macros, do not hold read
 # data) and rerun the vector TB, every directed core test (random bus
@@ -827,45 +827,45 @@ core-xinit: $(BUILD)/core_tb_xinit $(addprefix $(BUILD)/,$(addsuffix .bin,$(TEST
 # selects, half select, read capture) are checked bit-exactly.
 # The sky130 builds use the sky130 SoC configuration (registered SRAM
 # outputs, SRAM_OREG, and the cache geometry in
-# SIGIL_SOC_PARAMS_SKY130). The "oreg" family is the default
-# behavioural arrays and cache geometry with SIGIL_SRAM_OREG: the
+# SLOP_SOC_PARAMS_SKY130). The "oreg" family is the default
+# behavioural arrays and cache geometry with SLOP_SRAM_OREG: the
 # two-cycle read pipelines with multi-way caches; srammacro also
 # reruns the small-geometry I$/D$ unit tests with that latency. The
-# "vrforeg" family registers only the VRF read outputs (SIGIL_VRF_OREG),
+# "vrforeg" family registers only the VRF read outputs (SLOP_VRF_OREG),
 # caches unchanged. The "fpga" family is the FPGA configuration (#53):
-# SIGIL_VRF_OREG plus the SIGIL_FPGA_TIMING structures.
-include $(ROOT)/rtl/sigil_soc_files.mk
-SRAM_DEF_fakeram45 := +define+SIGIL_SRAM_FAKERAM45
-SRAM_DEF_sky130    := +define+SIGIL_SRAM_SKY130
-SRAM_DEF_oreg      := +define+SIGIL_SRAM_OREG
-SRAM_DEF_vrforeg   := +define+SIGIL_VRF_OREG
-SRAM_DEF_fpga      := +define+SIGIL_VRF_OREG +define+SIGIL_FPGA_TIMING
-# Cache geometry overrides (sigil_cpu / sigil_soc_top parameters).
-SRAM_GEO_sky130    := $(addprefix -G,$(SIGIL_SOC_PARAMS_SKY130))
-SRAM_MOD_fakeram45 := $(addprefix $(ROOT)/flow/designs/nangate45/sigil_soc/sram/,\
+# SLOP_VRF_OREG plus the SLOP_FPGA_TIMING structures.
+include $(ROOT)/rtl/slop_soc_files.mk
+SRAM_DEF_fakeram45 := +define+SLOP_SRAM_FAKERAM45
+SRAM_DEF_sky130    := +define+SLOP_SRAM_SKY130
+SRAM_DEF_oreg      := +define+SLOP_SRAM_OREG
+SRAM_DEF_vrforeg   := +define+SLOP_VRF_OREG
+SRAM_DEF_fpga      := +define+SLOP_VRF_OREG +define+SLOP_FPGA_TIMING
+# Cache geometry overrides (slop_cpu / slop_soc_top parameters).
+SRAM_GEO_sky130    := $(addprefix -G,$(SLOP_SOC_PARAMS_SKY130))
+SRAM_MOD_fakeram45 := $(addprefix $(ROOT)/flow/designs/nangate45/slop_soc/sram/,\
   fakeram45_256x64_1r1w.v fakeram45_512x64.v fakeram45_64x44.v)
-SRAM_MOD_sky130 := $(addprefix $(ROOT)/flow/designs/sky130hd/sigil_soc/sram/,\
+SRAM_MOD_sky130 := $(addprefix $(ROOT)/flow/designs/sky130hd/slop_soc/sram/,\
   sky130_sram_1rw1r_64x256_8.v sky130_sram_1rw1r_128x256_8.v sky130_sram_1rw1r_44x64_8.v)
 SRAM_MOD_oreg :=
 SRAM_MOD_vrforeg :=
 SRAM_MOD_fpga :=
 SRAM_MACROS := fakeram45 sky130 oreg vrforeg fpga
 .SECONDEXPANSION:
-$(BUILD)/vec_tb_%: $(ROOT)/tb/cpp/vec_tb.cpp $(PKG) $(RTL)/sigil_cache_pkg.sv $(FPU_INC) $(RTL)/sigil_vec_pkg.sv \
-                 $(RTL)/sigil_fpu_pkg.sv $(RTL)/sigil_fpu.sv \
-                 $(RTL)/sigil_vregfile.sv $(RTL)/sigil_vec.sv \
-                 $(ROOT)/tb/sv/sigil_vec_harness.sv $$(SRAM_MOD_$$*) | $(BUILD) $(OBJ)
-	$(VERILATOR) $(VFLAGS) $(OBJ)/vec_$* --top-module sigil_vec_harness \
-	  $(SRAM_DEF_$*) $(SRAM_MOD_$*) -o $(abspath $@) $(PKG) $(RTL)/sigil_cache_pkg.sv \
-	  $(RTL)/sigil_vec_pkg.sv $(RTL)/sigil_fpu_pkg.sv \
-	  $(RTL)/sigil_fpu.sv \
-	  $(RTL)/sigil_vregfile.sv $(RTL)/sigil_vec.sv \
-	  $(ROOT)/tb/sv/sigil_vec_harness.sv \
+$(BUILD)/vec_tb_%: $(ROOT)/tb/cpp/vec_tb.cpp $(PKG) $(RTL)/slop_cache_pkg.sv $(FPU_INC) $(RTL)/slop_vec_pkg.sv \
+                 $(RTL)/slop_fpu_pkg.sv $(RTL)/slop_fpu.sv \
+                 $(RTL)/slop_vregfile.sv $(RTL)/slop_vec.sv \
+                 $(ROOT)/tb/sv/slop_vec_harness.sv $$(SRAM_MOD_$$*) | $(BUILD) $(OBJ)
+	$(VERILATOR) $(VFLAGS) $(OBJ)/vec_$* --top-module slop_vec_harness \
+	  $(SRAM_DEF_$*) $(SRAM_MOD_$*) -o $(abspath $@) $(PKG) $(RTL)/slop_cache_pkg.sv \
+	  $(RTL)/slop_vec_pkg.sv $(RTL)/slop_fpu_pkg.sv \
+	  $(RTL)/slop_fpu.sv \
+	  $(RTL)/slop_vregfile.sv $(RTL)/slop_vec.sv \
+	  $(ROOT)/tb/sv/slop_vec_harness.sv \
 	  $(abspath $(ROOT)/tb/cpp/vec_tb.cpp)
 
 $(BUILD)/core_tb_%: $(ROOT)/tb/cpp/core_tb.cpp $(ROOT)/tb/cpp/mbus_model.h $(CPU_RTL) $(CPU_INC) \
                   $$(SRAM_MOD_$$*) | $(BUILD) $(OBJ)
-	$(VERILATOR) $(VFLAGS) $(OBJ)/core_$* --top-module sigil_cpu \
+	$(VERILATOR) $(VFLAGS) $(OBJ)/core_$* --top-module slop_cpu \
 	  $(SRAM_DEF_$*) $(SRAM_GEO_$*) $(SRAM_MOD_$*) \
 	  "-GC1_BASE=64'h0" "-GC1_SIZE=64'h10000000" \
 	  -CFLAGS -I$(abspath $(ROOT)/tb/cpp) \
@@ -874,7 +874,7 @@ $(BUILD)/core_tb_%: $(ROOT)/tb/cpp/core_tb.cpp $(ROOT)/tb/cpp/mbus_model.h $(CPU
 
 $(BUILD)/soc_rtl_tb_%: $(ROOT)/tb/cpp/soc_rtl_tb.cpp $(ROOT)/tb/cpp/mbus_model.h $(SOC_RTL) $(CPU_INC) \
                      $$(SRAM_MOD_$$*) | $(BUILD) $(OBJ)
-	$(VERILATOR) $(VFLAGS_FAST) $(OBJ)/socrtl_$* --top-module sigil_soc_top \
+	$(VERILATOR) $(VFLAGS_FAST) $(OBJ)/socrtl_$* --top-module slop_soc_top \
 	  $(SRAM_DEF_$*) $(SRAM_GEO_$*) $(SRAM_MOD_$*) \
 	  -CFLAGS -I$(abspath $(ROOT)/tb/cpp) \
 	  -o $(abspath $@) $(SOC_RTL) \
@@ -885,14 +885,14 @@ directed-bins: $(addprefix $(BUILD)/,$(addsuffix .bin,$(TESTS)))
 
 # I$/D$ unit tests (small geometry) with two-cycle array reads.
 $(BUILD)/%cache_tb_oreg: $(ROOT)/tb/cpp/%cache_tb.cpp $(ROOT)/tb/cpp/mbus_model.h $(CACHE_RTL) | $(BUILD) $(OBJ)
-	$(VERILATOR) $(VFLAGS) $(OBJ)/$*cache_oreg --top-module sigil_$*cache $(CACHE_TB_G) \
+	$(VERILATOR) $(VFLAGS) $(OBJ)/$*cache_oreg --top-module slop_$*cache $(CACHE_TB_G) \
 	  $(SRAM_DEF_oreg) -CFLAGS -I$(abspath $(ROOT)/tb/cpp) \
 	  -o $(abspath $@) $(CACHE_RTL) \
 	  $(abspath $(ROOT)/tb/cpp/$*cache_tb.cpp)
 
 # The same with the FPGA_TIMING structures (#53: idle-cycle array reads).
 $(BUILD)/%cache_tb_fpga: $(ROOT)/tb/cpp/%cache_tb.cpp $(ROOT)/tb/cpp/mbus_model.h $(CACHE_RTL) | $(BUILD) $(OBJ)
-	$(VERILATOR) $(VFLAGS) $(OBJ)/$*cache_fpga --top-module sigil_$*cache $(CACHE_TB_G) \
+	$(VERILATOR) $(VFLAGS) $(OBJ)/$*cache_fpga --top-module slop_$*cache $(CACHE_TB_G) \
 	  $(SRAM_DEF_fpga) -CFLAGS -I$(abspath $(ROOT)/tb/cpp) \
 	  -o $(abspath $@) $(CACHE_RTL) \
 	  $(abspath $(ROOT)/tb/cpp/$*cache_tb.cpp)
@@ -922,8 +922,8 @@ srammacro: $(addprefix $(BUILD)/vec_tb_,$(SRAM_MACROS)) $(addprefix $(BUILD)/cor
 
 ## ---- FPU_DS_BITS=1 core build: FP directed suites ---------------------
 $(BUILD)/core_tb_ds1: $(ROOT)/tb/cpp/core_tb.cpp $(ROOT)/tb/cpp/mbus_model.h $(CPU_RTL) $(CPU_INC) | $(BUILD) $(OBJ)
-	$(VERILATOR) $(VFLAGS) $(OBJ)/core_ds1 --top-module sigil_cpu \
-	  +define+SIGIL_FPU_DS_BITS=1 \
+	$(VERILATOR) $(VFLAGS) $(OBJ)/core_ds1 --top-module slop_cpu \
+	  +define+SLOP_FPU_DS_BITS=1 \
 	  "-GC1_BASE=64'h0" "-GC1_SIZE=64'h10000000" \
 	  -CFLAGS -I$(abspath $(ROOT)/tb/cpp) \
 	  -o $(abspath $(BUILD)/core_tb_ds1) $(CPU_RTL) \

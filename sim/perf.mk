@@ -9,7 +9,7 @@
 # sw/sdk/sdk.mk plus bench.json; BENCHES= selects, default all) once,
 # runs it on the testbench of every MEM x CONFIG pair (JOBS runs in
 # parallel, each REPEAT times), validates every run (the exit string,
-# the bench.json "expect" lines, the SIGIL_PERF record and its
+# the bench.json "expect" lines, the SLOP_PERF record and its
 # cross-checks; with REPEAT>1 also identical counts across repeats) and
 # writes results.json, results.csv and report.md to PERF_OUT
 # (scripts/perf_run.py, scripts/perf_report.py).
@@ -18,13 +18,13 @@
 #   default  the default SoC build (8 KiB 2-way I$, 16 KiB 4-way D$)
 #   sky130   the sky130hd chip configuration: SRAM macro models with
 #            registered reads (SRAM_OREG) and 4 KiB direct-mapped L1s
-#            (srammacro family "sky130", SIGIL_SOC_PARAMS_SKY130)
+#            (srammacro family "sky130", SLOP_SOC_PARAMS_SKY130)
 #   oreg     SRAM_OREG on the default arrays and cache geometry
-#   fpga     the F2 build: SIGIL_VRF_OREG (srammacro family "vrforeg")
+#   fpga     the F2 build: SLOP_VRF_OREG (srammacro family "vrforeg")
 # MEM (testbench + external memory model; deterministic):
 #   soc      soc_rtl_tb: memory-bus RAM model, PERF_SOC_ARGS (default a
 #            fixed 1-cycle first-beat latency, 1 beat/cycle, always ready)
-#   axi      fpga_top_tb: sigil_fpga_top through the mbus->AXI4 bridge
+#   axi      fpga_top_tb: slop_fpga_top through the mbus->AXI4 bridge
 #            (64-bit AXI) to the AXI DDR model, PERF_AXI_ARGS (default a
 #            fixed 24-cycle AR->R / W->B latency, no R gaps, always
 #            ready; the host drains the virtual UART every cycle)
@@ -62,7 +62,7 @@ PERF_TB_FILES := $(sort $(foreach m,$(MEM),$(foreach c,$(CONFIG),$(call perf_tb,
 # fpga_top_tb_w512 have their own rules above).
 $(BUILD)/fpga_top_tb_%: $(ROOT)/tb/cpp/fpga_top_tb.cpp $(AXI_TB_H) $(FPGA_RTL) $(CPU_INC) \
                         $$(SRAM_MOD_$$*) | $(BUILD) $(OBJ)
-	$(VERILATOR) $(VFLAGS_FAST) $(OBJ)/fpgatop_$* --top-module sigil_fpga_top \
+	$(VERILATOR) $(VFLAGS_FAST) $(OBJ)/fpgatop_$* --top-module slop_fpga_top \
 	  $(SRAM_DEF_$*) $(SRAM_GEO_$*) $(SRAM_MOD_$*) \
 	  -CFLAGS -I$(abspath $(ROOT)/tb/cpp) \
 	  -o $(abspath $@) $(FPGA_RTL) $(abspath $(ROOT)/tb/cpp/fpga_top_tb.cpp)

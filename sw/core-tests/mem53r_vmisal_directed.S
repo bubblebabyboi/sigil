@@ -3,7 +3,7 @@
 // translation is a TLB hit, a TLB miss or an A/D re-walk. With
 // FPGA_TIMING a misaligned element in VLS_ACC holds the sequencer
 // until its registered translation resolves (g_vls_end), where main
-// restarts the sequence at element 0. Sigil raises the misaligned
+// restarts the sequence at element 0. Slopcore raises the misaligned
 // exception for any misaligned element (cause 4/6, above the
 // element's page/access faults); whole-register transfers move bytes
 // and never fault as misaligned. S-mode, faults delegated to S.

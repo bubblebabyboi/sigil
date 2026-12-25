@@ -1,5 +1,5 @@
 # Opt-in, simulation-only memory-consistency checker from the
-# issue #73 oops hunt (tb/sv/sigil_oops_chk.sv bound into sigil_cpu,
+# issue #73 oops hunt (tb/sv/slop_oops_chk.sv bound into slop_cpu,
 # DPI side tb/cpp/oops_chk_dpi.cpp). Not part of `all`, core-test or
 # any RTL build; reports go to stdout prefixed "OOPSCHK":
 #   stale-walk-rsp     walker handed a response to another request
@@ -16,16 +16,16 @@
 #   make -C sim -f Makefile.oops oops-ptw-preempt   # 3 tests x 3 bus timings
 #   make -C sim -f Makefile.oops oops-ptw-walker    # all walker tests x 3 timings
 # OOPS_CFG=fpga builds and runs the same in the FPGA configuration
-# (#53: SIGIL_VRF_OREG + SIGIL_FPGA_TIMING, sim/Makefile SRAM_DEF_fpga);
+# (#53: SLOP_VRF_OREG + SLOP_FPGA_TIMING, sim/Makefile SRAM_DEF_fpga);
 # binaries and logs then carry an _fpga suffix (oops_core_tb_fpga,
 # oops_fpga_<test>_<n>.log).
-# tb/sv/sigil_ptw_inv.sv (also bound into sigil_cpu) checks that a
+# tb/sv/slop_ptw_inv.sv (also bound into slop_cpu) checks that a
 # live walker request belongs to the walk the walker is doing now
 # ("PTWINV live-walk-req-abandoned") and prints preemption corner
 # counts ("PTWCOV") at the end of each run.
 include Makefile
 
-OOPS_CHK := $(ROOT)/tb/sv/sigil_oops_chk.sv $(ROOT)/tb/sv/sigil_ptw_inv.sv
+OOPS_CHK := $(ROOT)/tb/sv/slop_oops_chk.sv $(ROOT)/tb/sv/slop_ptw_inv.sv
 OOPS_DPI := $(ROOT)/tb/cpp/oops_chk_dpi.cpp
 OOPS_VFLAGS := -Wno-UNUSEDSIGNAL -Wno-SYNCASYNCNET
 OOPS_CFG ?=
@@ -40,7 +40,7 @@ oops-soc-rtl-tb: $(BUILD)/oops_soc_rtl_tb$(OOPS_SFX)
 
 $(BUILD)/$(OOPS_CORE_TB): $(ROOT)/tb/cpp/core_tb.cpp $(ROOT)/tb/cpp/mbus_model.h $(CPU_RTL) $(FPU_INC) \
                        $(OOPS_CHK) $(OOPS_DPI) | $(BUILD) $(OBJ)
-	$(VERILATOR) $(VFLAGS) $(OBJ)/oops_core$(OOPS_SFX) $(OOPS_VFLAGS) $(OOPS_DEFS) --top-module sigil_cpu \
+	$(VERILATOR) $(VFLAGS) $(OBJ)/oops_core$(OOPS_SFX) $(OOPS_VFLAGS) $(OOPS_DEFS) --top-module slop_cpu \
 	  "-GC1_BASE=64'h0" "-GC1_SIZE=64'h10000000" \
 	  -CFLAGS -I$(abspath $(ROOT)/tb/cpp) \
 	  -o $(abspath $@) $(CPU_RTL) $(OOPS_CHK) \
@@ -48,7 +48,7 @@ $(BUILD)/$(OOPS_CORE_TB): $(ROOT)/tb/cpp/core_tb.cpp $(ROOT)/tb/cpp/mbus_model.h
 
 $(BUILD)/oops_soc_rtl_tb$(OOPS_SFX): $(ROOT)/tb/cpp/soc_rtl_tb.cpp $(ROOT)/tb/cpp/mbus_model.h $(SOC_RTL) $(FPU_INC) \
                           $(OOPS_CHK) $(OOPS_DPI) | $(BUILD) $(OBJ)
-	$(VERILATOR) $(VFLAGS_FAST) $(OBJ)/oops_socrtl$(OOPS_SFX) $(OOPS_VFLAGS) $(OOPS_DEFS) --top-module sigil_soc_top \
+	$(VERILATOR) $(VFLAGS_FAST) $(OBJ)/oops_socrtl$(OOPS_SFX) $(OOPS_VFLAGS) $(OOPS_DEFS) --top-module slop_soc_top \
 	  -CFLAGS -I$(abspath $(ROOT)/tb/cpp) \
 	  -o $(abspath $@) $(SOC_RTL) $(OOPS_CHK) \
 	  $(abspath $(ROOT)/tb/cpp/soc_rtl_tb.cpp) $(abspath $(OOPS_DPI))

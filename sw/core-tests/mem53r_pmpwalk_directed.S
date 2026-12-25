@@ -25,7 +25,7 @@
 //  12:  M with MPRV=1, MPP=S: data walk through L0X faults 5 in M;
 //       pmpcfg0 then lets L0X be read (SFENCE.VMA) and the same load
 //       passes right after; denied again and it faults again.
-// Sigil does not delegate access faults (medeleg 5/7/1 read-only 0):
+// Slopcore does not delegate access faults (medeleg 5/7/1 read-only 0):
 // they trap to M, which logs them; page faults go to S.
 // t0 = test number; exit store 0 = pass.
     .option arch, +v

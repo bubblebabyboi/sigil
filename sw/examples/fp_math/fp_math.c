@@ -14,7 +14,7 @@
  *      round-to-nearest result by one ulp; the inexact flag is raised
  *   7. conversions: (int64_t)-2.75 = -2 (truncation), 2^53 + 1 to double
  *      rounds to even */
-#include "sigil.h"
+#include "slop.h"
 
 static uint64_t bits(double d) {
   uint64_t u;
@@ -49,12 +49,12 @@ int main(void) {
   /* 1. Square roots (hardware fsqrt.d / fsqrt.s). */
   double r2 = __builtin_sqrt(two);
   float r2f = __builtin_sqrtf(twof);
-  sigil_printf("sqrt(2) = ");
-  sigil_print_fixed(r2, 15);
-  sigil_printf(" (0x%016lx), sqrtf(2) = 0x%08x\n", (unsigned long)bits(r2),
+  slop_printf("sqrt(2) = ");
+  slop_print_fixed(r2, 15);
+  slop_printf(" (0x%016lx), sqrtf(2) = 0x%08x\n", (unsigned long)bits(r2),
                (unsigned)bitsf(r2f));
-  SIGIL_CHECK(bits(r2) == 0x3FF6A09E667F3BCDULL);
-  SIGIL_CHECK(bitsf(r2f) == 0x3FB504F3u);
+  SLOP_CHECK(bits(r2) == 0x3FF6A09E667F3BCDULL);
+  SLOP_CHECK(bitsf(r2f) == 0x3FB504F3u);
 
   /* 2. Newton's method for sqrt(2). */
   double x = one;
@@ -63,8 +63,8 @@ int main(void) {
     x = (x + two / x) * 0.5;
     steps++;
   }
-  sigil_printf("Newton: %d steps to within 1 ulp of sqrt(2)\n", steps);
-  SIGIL_CHECK(steps <= 6);
+  slop_printf("Newton: %d steps to within 1 ulp of sqrt(2)\n", steps);
+  SLOP_CHECK(steps <= 6);
 
   /* 3. e from its series. */
   double e = 0.0, term = one;
@@ -72,10 +72,10 @@ int main(void) {
     e += term;
     term /= (double)k;
   }
-  sigil_printf("e ~= ");
-  sigil_print_fixed(e, 15);
-  sigil_putc('\n');
-  SIGIL_CHECK(ulps(e, 2.718281828459045) <= 2);
+  slop_printf("e ~= ");
+  slop_print_fixed(e, 15);
+  slop_putc('\n');
+  SLOP_CHECK(ulps(e, 2.718281828459045) <= 2);
 
   /* 4. Dot product: sum over i of i * 0.5, i = 1..100 = 2525 exactly. */
   static double va[100], vb[100];
@@ -83,41 +83,41 @@ int main(void) {
     va[i] = (double)(i + 1);
     vb[i] = 0.5;
   }
-  sigil_perf_t p = sigil_perf_now();
+  slop_perf_t p = slop_perf_now();
   double dot = 0.0;
   for (int i = 0; i < 100; i++) dot += va[i] * vb[i];
-  sigil_perf_t t = sigil_perf_since(p);
-  sigil_printf("dot = ");
-  sigil_print_fixed(dot, 1);
-  sigil_printf(" in %lu cycles\n", (unsigned long)t.cycles);
-  SIGIL_CHECK(dot == 2525.0);
+  slop_perf_t t = slop_perf_since(p);
+  slop_printf("dot = ");
+  slop_print_fixed(dot, 1);
+  slop_printf(" in %lu cycles\n", (unsigned long)t.cycles);
+  SLOP_CHECK(dot == 2525.0);
 
   /* 5. Fused multiply-add (fmadd.d) vs multiply then add. */
   volatile double fa = 1.0 + 0x1p-30, fb = 1.0 - 0x1p-30, fc = -1.0;
   double fused = __builtin_fma(fa, fb, fc);
   volatile double prod = fa * fb; /* rounds to 1.0 */
   double split = prod + fc;
-  SIGIL_CHECK(fused == -0x1p-60);
-  SIGIL_CHECK(split == 0.0);
+  SLOP_CHECK(fused == -0x1p-60);
+  SLOP_CHECK(split == 0.0);
 
   /* 6. Rounding mode and exception flags. */
-  sigil_csr_write(fflags, 0);
+  slop_csr_write(fflags, 0);
   double third_rn = fdiv_ordered(one, three);
-  uint64_t flags = sigil_csr_read(fflags);
-  sigil_csr_write(frm, 3); /* RUP: round towards +infinity */
+  uint64_t flags = slop_csr_read(fflags);
+  slop_csr_write(frm, 3); /* RUP: round towards +infinity */
   double third_up = fdiv_ordered(one, three);
-  sigil_csr_write(frm, 0); /* back to RNE */
-  SIGIL_CHECK(bits(third_rn) == 0x3FD5555555555555ULL);
-  SIGIL_CHECK(bits(third_up) == 0x3FD5555555555556ULL);
-  SIGIL_CHECK(flags & 1); /* NX: inexact */
-  sigil_csr_write(fflags, 0);
+  slop_csr_write(frm, 0); /* back to RNE */
+  SLOP_CHECK(bits(third_rn) == 0x3FD5555555555555ULL);
+  SLOP_CHECK(bits(third_up) == 0x3FD5555555555556ULL);
+  SLOP_CHECK(flags & 1); /* NX: inexact */
+  slop_csr_write(fflags, 0);
   double four = fdiv_ordered(two * two, one);
-  SIGIL_CHECK(four == 4.0 && sigil_csr_read(fflags) == 0);
+  SLOP_CHECK(four == 4.0 && slop_csr_read(fflags) == 0);
 
   /* 7. Conversions. */
   volatile double neg = -2.75;
   volatile int64_t big = (1LL << 53) + 1;
-  SIGIL_CHECK((int64_t)neg == -2);
-  SIGIL_CHECK((double)big == 0x1p53);
+  SLOP_CHECK((int64_t)neg == -2);
+  SLOP_CHECK((double)big == 0x1p53);
   return 0;
 }

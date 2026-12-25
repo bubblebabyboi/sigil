@@ -1,7 +1,7 @@
 /* F2 platform test (issues #62, #63, #65, #66, #67): runs on
- * sigil_fpga_top with the F2 RAM window (DDR4 64 GiB at PA 0x8000_0000,
+ * slop_fpga_top with the F2 RAM window (DDR4 64 GiB at PA 0x8000_0000,
  * HBM 16 GiB at PA 0x10_8000_0000; docs/LINUX_PLATFORM.md) -- in the
- * Verilator harness (fpga_top_tb_f2), XSIM (test_sigil_platform) and on
+ * Verilator harness (fpga_top_tb_f2), XSIM (test_slop_platform) and on
  * the F2 itself. Built with the soc-tests startup code and link script.
  *
  *  1. RTC (goldfish, 0x0010_1000): time is set by the platform (>= 2024)

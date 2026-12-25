@@ -1,27 +1,27 @@
-/* CoreMark porting layer for the Sigil SDK (README.md).
+/* CoreMark porting layer for the Slopcore SDK (README.md).
  *
  * - Timer: start_time()/stop_time() open and close the harness region
- *   (sigil_perf_begin/sigil_perf_end), so the timed region of
+ *   (slop_perf_begin/slop_perf_end), so the timed region of
  *   core_main.c (exactly iterate()) is the measured region, and
  *   CoreMark's ticks are the mcycle delta of that region.
- * - Seconds: ticks / SIGIL_COREMARK_CLOCK_HZ (the F2 B1 clock, 62.5 MHz,
+ * - Seconds: ticks / SLOP_COREMARK_CLOCK_HZ (the F2 B1 clock, 62.5 MHz,
  *   by default). Only CoreMark's printout uses it.
  * - Self-check: portable_fini() runs after core_main.c's report and
  *   re-checks the results it has (seed CRC, list/matrix/state CRCs,
  *   CoreMark's error count, and crcfinal against a host reference when
  *   the iteration count is in the table below), then passes or fails
  *   the test.
- * - ee_printf: forwards each conversion to the SDK's sigil_printf; %f
- *   goes to sigil_print_fixed (6 decimals, as printf). */
+ * - ee_printf: forwards each conversion to the SDK's slop_printf; %f
+ *   goes to slop_print_fixed (6 decimals, as printf). */
 #include <stdarg.h>
 
 #include "coremark.h"
-#include "sigil.h"
+#include "slop.h"
 
-#ifndef SIGIL_COREMARK_CLOCK_HZ
-#define SIGIL_COREMARK_CLOCK_HZ 62500000u
+#ifndef SLOP_COREMARK_CLOCK_HZ
+#define SLOP_COREMARK_CLOCK_HZ 62500000u
 #endif
-#define EE_TICKS_PER_SEC ((double)SIGIL_COREMARK_CLOCK_HZ)
+#define EE_TICKS_PER_SEC ((double)SLOP_COREMARK_CLOCK_HZ)
 
 /* EEMBC run rule 5 (check_data_types() repeats these at run time). */
 _Static_assert(sizeof(ee_u8) == 1 && sizeof(ee_s16) == 2 && sizeof(ee_u16) == 2,
@@ -50,11 +50,11 @@ volatile ee_s32 seed5_volatile = 0;
 /* ---------------------------------------------------------------- */
 /* Timing                                                            */
 /* ---------------------------------------------------------------- */
-static sigil_perf_t cm_perf;
+static slop_perf_t cm_perf;
 
-void start_time(void) { sigil_perf_begin(); }
+void start_time(void) { slop_perf_begin(); }
 
-void stop_time(void) { cm_perf = sigil_perf_end(); }
+void stop_time(void) { cm_perf = slop_perf_end(); }
 
 CORE_TICKS get_time(void) { return (CORE_TICKS)cm_perf.cycles; }
 
@@ -125,7 +125,7 @@ static int cm_failures;
 
 static void cm_check(const char *what, unsigned got, unsigned want) {
   if (got != want) {
-    sigil_printf("COREMARK MISMATCH %s: 0x%04x, expected 0x%04x\n", what, got, want);
+    slop_printf("COREMARK MISMATCH %s: 0x%04x, expected 0x%04x\n", what, got, want);
     cm_failures++;
   }
 }
@@ -161,47 +161,47 @@ void portable_fini(core_portable *p) {
       have_ref = 1;
     }
   }
-  if (cm_failures != 0) sigil_fail("CoreMark results differ from the known values");
+  if (cm_failures != 0) slop_fail("CoreMark results differ from the known values");
 
   /* Hardware-counter view of the timed region (the harness reports the
    * simulation counters; on F2 this is all there is).
    * CoreMark/MHz = iterations / cycles * 1e6. */
   uint64_t c = cm_perf.cycles, n = r->iterations;
   uint64_t milli = c ? n * 1000000000ull / c : 0;
-  sigil_printf("COREMARK %s run: iterations=%llu cycles=%llu instret=%llu "
+  slop_printf("COREMARK %s run: iterations=%llu cycles=%llu instret=%llu "
                "cycles/iteration=%llu CoreMark/MHz=%llu.%03llu\n",
                CM_RUN, (unsigned long long)n, (unsigned long long)c,
                (unsigned long long)cm_perf.instret,
                (unsigned long long)(n ? c / n : 0),
                (unsigned long long)(milli / 1000), (unsigned long long)(milli % 1000));
-  uint64_t ms = c * 1000ull / SIGIL_COREMARK_CLOCK_HZ;
-  if (c < 10ull * SIGIL_COREMARK_CLOCK_HZ)
-    sigil_printf("COREMARK NOTE timed region %llu.%03llu s at %u Hz < 10 s: "
+  uint64_t ms = c * 1000ull / SLOP_COREMARK_CLOCK_HZ;
+  if (c < 10ull * SLOP_COREMARK_CLOCK_HZ)
+    slop_printf("COREMARK NOTE timed region %llu.%03llu s at %u Hz < 10 s: "
                  "core_main's 10 s ERROR and 'Errors detected' lines refer to "
                  "that run rule only (not reportable as a CoreMark score)\n",
                  (unsigned long long)(ms / 1000), (unsigned long long)(ms % 1000),
-                 (unsigned)SIGIL_COREMARK_CLOCK_HZ);
-  sigil_printf("COREMARK CRC seedcrc=0x%04x crclist=0x%04x crcmatrix=0x%04x "
+                 (unsigned)SLOP_COREMARK_CLOCK_HZ);
+  slop_printf("COREMARK CRC seedcrc=0x%04x crclist=0x%04x crcmatrix=0x%04x "
                "crcstate=0x%04x crcfinal=0x%04x (%s)\n",
                seedcrc, r->crclist, r->crcmatrix, r->crcstate, r->crc,
                have_ref ? "crcfinal matches the host reference"
                         : "no crcfinal reference for this iteration count");
-  sigil_printf("COREMARK CHECK OK iterations=%llu\n", (unsigned long long)n);
-  sigil_pass();
+  slop_printf("COREMARK CHECK OK iterations=%llu\n", (unsigned long long)n);
+  slop_pass();
 }
 
 /* ---------------------------------------------------------------- */
 /* ee_printf                                                         */
 /* ---------------------------------------------------------------- */
 /* core_main.c uses %s %d %u %lu %04x %f. Each conversion is passed to
- * sigil_printf on its own with the argument of the right type. */
+ * slop_printf on its own with the argument of the right type. */
 int ee_printf(const char *fmt, ...) {
   va_list ap;
   va_start(ap, fmt);
   int n = 0;
   while (*fmt) {
     if (*fmt != '%') {
-      sigil_putc(*fmt++);
+      slop_putc(*fmt++);
       n++;
       continue;
     }
@@ -221,29 +221,29 @@ int ee_printf(const char *fmt, ...) {
     switch (*fmt++) {
       case 'd':
       case 'i':
-        n += longs ? sigil_printf(spec, va_arg(ap, long)) : sigil_printf(spec, va_arg(ap, int));
+        n += longs ? slop_printf(spec, va_arg(ap, long)) : slop_printf(spec, va_arg(ap, int));
         break;
       case 'u':
       case 'x':
       case 'X':
-        n += longs ? sigil_printf(spec, va_arg(ap, unsigned long))
-                   : sigil_printf(spec, va_arg(ap, unsigned));
+        n += longs ? slop_printf(spec, va_arg(ap, unsigned long))
+                   : slop_printf(spec, va_arg(ap, unsigned));
         break;
       case 'c':
-        n += sigil_printf(spec, va_arg(ap, int));
+        n += slop_printf(spec, va_arg(ap, int));
         break;
       case 's':
-        n += sigil_printf(spec, va_arg(ap, const char *));
+        n += slop_printf(spec, va_arg(ap, const char *));
         break;
       case 'f':
-        sigil_print_fixed(va_arg(ap, double), 6);
+        slop_print_fixed(va_arg(ap, double), 6);
         break;
       case '%':
-        sigil_putc('%');
+        slop_putc('%');
         n++;
         break;
       default:
-        sigil_puts(spec);
+        slop_puts(spec);
         break;
     }
   }

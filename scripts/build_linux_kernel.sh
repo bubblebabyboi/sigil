@@ -1,24 +1,24 @@
 #!/usr/bin/env bash
-# Build the Sigil Linux kernel (issues #68, #64): Linux 6.12 LTS with
-# sw/linux/kernel/sigil_defconfig. One kernel for every platform; the
+# Build the Slopcore Linux kernel (issues #68, #64): Linux 6.12 LTS with
+# sw/linux/kernel/slop_defconfig. One kernel for every platform; the
 # device tree (scripts/build_dtbs.sh) picks memory, timebase and root.
 #
 # Outputs in build/linux/:
-#   Image              Sigil kernel, no initramfs: mounts root from the
+#   Image              Slopcore kernel, no initramfs: mounts root from the
 #                      DT bootargs (/dev/pmem0 on F2 and QEMU)
 #   Image-initramfs    same kernel + embedded initramfs whose /init
-#                      (sw/linux/init.c) prints SIGIL_LINUX_BOOT_OK: the
+#                      (sw/linux/init.c) prints SLOP_LINUX_BOOT_OK: the
 #                      Verilator boot gate and the F2 smoke test
 #   modules-<rel>.tar.gz  /lib/modules/<rel> for the root filesystem
 #   kernel-<rel>.config, System.map-<rel>, kernel.sha256
 #
 #   bash scripts/build_linux_kernel.sh                   # build
 #   bash scripts/build_linux_kernel.sh --regen-defconfig # riscv defconfig
-#        + sw/linux/kernel/sigil.config -> sw/linux/kernel/sigil_defconfig
+#        + sw/linux/kernel/slop.config -> sw/linux/kernel/slop_defconfig
 #
-# Env: SIGIL_INIT_SRC / SIGIL_IMAGE_OUT choose another /init and output
+# Env: SLOP_INIT_SRC / SLOP_IMAGE_OUT choose another /init and output
 # name for the initramfs image (the KVM smoke uses sw/linux/kvm_smoke.c);
-# SIGIL_JOBS (default: min(nproc, 16)); SIGIL_KBUILD_TIMESTAMP.
+# SLOP_JOBS (default: min(nproc, 16)); SLOP_KBUILD_TIMESTAMP.
 #
 # Toolchain: Ubuntu 24.04 packages gcc-riscv64-linux-gnu
 # libc6-dev-riscv64-cross bc bison flex libssl-dev libelf-dev cpio make
@@ -32,13 +32,13 @@ KSHA256=7a8589912bd7a8adb07fed074283652cf482a35facef8954554654f0154b4af3
 KURL=https://cdn.kernel.org/pub/linux/kernel/v6.x/linux-$KVER.tar.xz
 MODE=${1:-build}
 
-if ! command -v riscv64-linux-gnu-gcc >/dev/null 2>&1 && [ -z "${SIGIL_IN_DOCKER:-}" ]; then
+if ! command -v riscv64-linux-gnu-gcc >/dev/null 2>&1 && [ -z "${SLOP_IN_DOCKER:-}" ]; then
   command -v docker >/dev/null || {
     echo "error: need riscv64-linux-gnu-gcc (apt install gcc-riscv64-linux-gnu) or Docker" >&2
     exit 1
   }
-  exec docker run --rm -e SIGIL_IN_DOCKER=1 -e SIGIL_INIT_SRC -e SIGIL_IMAGE_OUT \
-    -e SIGIL_JOBS -e SIGIL_KBUILD_TIMESTAMP -v "$PWD:/work" -w /work ubuntu:24.04 \
+  exec docker run --rm -e SLOP_IN_DOCKER=1 -e SLOP_INIT_SRC -e SLOP_IMAGE_OUT \
+    -e SLOP_JOBS -e SLOP_KBUILD_TIMESTAMP -v "$PWD:/work" -w /work ubuntu:24.04 \
     bash -euo pipefail -c '
       apt-get update -qq
       DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends \
@@ -50,9 +50,9 @@ fi
 OUT=build/linux
 SRC=$OUT/linux-$KVER
 OBJ=$OUT/obj-$KVER
-INIT_SRC=${SIGIL_INIT_SRC:-sw/linux/init.c}
-INITRAMFS_OUT=${SIGIL_IMAGE_OUT:-$OUT/Image-initramfs}
-JOBS=${SIGIL_JOBS:-$(( $(nproc) < 16 ? $(nproc) : 16 ))}
+INIT_SRC=${SLOP_INIT_SRC:-sw/linux/init.c}
+INITRAMFS_OUT=${SLOP_IMAGE_OUT:-$OUT/Image-initramfs}
+JOBS=${SLOP_JOBS:-$(( $(nproc) < 16 ? $(nproc) : 16 ))}
 mkdir -p "$OUT"
 
 if [ ! -d "$SRC/kernel" ]; then
@@ -62,15 +62,15 @@ if [ ! -d "$SRC/kernel" ]; then
 fi
 
 export ARCH=riscv CROSS_COMPILE=riscv64-linux-gnu-
-export KBUILD_BUILD_USER=sigil KBUILD_BUILD_HOST=sigil-build
-export KBUILD_BUILD_TIMESTAMP="${SIGIL_KBUILD_TIMESTAMP:-$(date -u '+%a %b %e %H:%M:%S UTC %Y')}"
+export KBUILD_BUILD_USER=slop KBUILD_BUILD_HOST=slop-build
+export KBUILD_BUILD_TIMESTAMP="${SLOP_KBUILD_TIMESTAMP:-$(date -u '+%a %b %e %H:%M:%S UTC %Y')}"
 K() { make -s -C "$SRC" O="$PWD/$OBJ" "$@"; }
 
 if [ "$MODE" = --regen-defconfig ]; then
   rm -rf "$OBJ"; mkdir -p "$OBJ"
   K defconfig
   "$SRC/scripts/kconfig/merge_config.sh" -m -O "$OBJ" "$OBJ/.config" \
-    sw/linux/kernel/sigil.config >/dev/null
+    sw/linux/kernel/slop.config >/dev/null
   K olddefconfig
   # Every option the fragment sets must survive olddefconfig.
   bad=0
@@ -81,18 +81,18 @@ if [ "$MODE" = --regen-defconfig ]; then
         sym=${line#\# }; sym=${sym%% *}
         grep -q "^$sym=" "$OBJ/.config" && { echo "still set: $sym"; bad=1; } ;;
     esac
-  done < sw/linux/kernel/sigil.config
+  done < sw/linux/kernel/slop.config
   [ "$bad" = 0 ] || { echo "error: fragment options not applied (see above)" >&2; exit 1; }
   K savedefconfig
-  cp "$OBJ/defconfig" sw/linux/kernel/sigil_defconfig
-  echo "wrote sw/linux/kernel/sigil_defconfig"
+  cp "$OBJ/defconfig" sw/linux/kernel/slop_defconfig
+  echo "wrote sw/linux/kernel/slop_defconfig"
   exit 0
 fi
 
-# 1) Sigil kernel without initramfs.
+# 1) Slopcore kernel without initramfs.
 mkdir -p "$OBJ"
-cp sw/linux/kernel/sigil_defconfig "$SRC/arch/riscv/configs/sigil_defconfig"
-K sigil_defconfig
+cp sw/linux/kernel/slop_defconfig "$SRC/arch/riscv/configs/slop_defconfig"
+K slop_defconfig
 K -j"$JOBS" Image modules
 KREL=$(K -s kernelrelease)
 cp "$OBJ/arch/riscv/boot/Image" "$OUT/Image"
@@ -121,7 +121,7 @@ EOF
 K olddefconfig
 K -j"$JOBS" Image
 cp "$OBJ/arch/riscv/boot/Image" "$INITRAMFS_OUT"
-# Leave the object tree configured like sigil_defconfig again.
+# Leave the object tree configured like slop_defconfig again.
 "$SRC/scripts/config" --file "$OBJ/.config" --set-str INITRAMFS_SOURCE ""
 K olddefconfig
 

@@ -2,7 +2,7 @@
 # ACT Zalrsc-sc case-level probe on the in-house core (issue #20).
 #
 # The CVA6-era sweep waived ACT Zalrsc-sc.w/sc.d because they hung
-# that testharness's memory path. This probe runs them on sigil-core
+# that testharness's memory path. This probe runs them on slop-core
 # case by case instead of as a single pass/fail:
 #
 #  1. "noretry" variants: the upstream sources with every constrained
@@ -34,7 +34,7 @@ ROOT=$PWD
 OUT=$(mkdir -p "${1:-build/act-zalrsc-probe}" && cd "${1:-build/act-zalrsc-probe}" && pwd)
 ACT=third_party/riscv-arch-test
 SRC=$ACT/tests/rv64i/Zalrsc
-WORK=$ACT/work/sigil-core
+WORK=$ACT/work/slop-core
 TB=$ROOT/build/sim/core_tb
 SEEDS=${SEEDS:-16}
 JOBS=${JOBS:-4}

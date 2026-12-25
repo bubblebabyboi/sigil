@@ -25,7 +25,7 @@ OUT=build/testfloat-fpu
 TF_DIR="${TF_DIR:-$ROOT/build/testfloat-fpu/berkeley-testfloat-3}"
 SF_DIR=$ROOT/third_party/berkeley-softfloat-3
 SF_LIB=$ROOT/build/softfloat-host/softfloat.a
-GEN="$TF_DIR/build/HostSigil/testfloat_gen"
+GEN="$TF_DIR/build/HostSlop/testfloat_gen"
 TB=$ROOT/build/sim/fpu_tb_fast
 SEED="${SEED:-42}"
 L2="$OUT/l2"
@@ -35,7 +35,7 @@ build() {
   for f in 32 64; do
     gcc -O2 -std=gnu11 -Wall -Wno-unused-function -DTF_FMT=$f \
       -DFLOAT64 -DFLOAT_ROUND_ODD \
-      -I"$TF_DIR/source" -I"$TF_DIR/build/HostSigil" \
+      -I"$TF_DIR/source" -I"$TF_DIR/build/HostSlop" \
       -I"$SF_DIR/source/include" sw/testfloat/tf_l2_mulAdd.c "$SF_LIB" \
       -o "$OUT/tf_l2_f$f"
   done

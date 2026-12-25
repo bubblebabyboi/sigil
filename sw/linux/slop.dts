@@ -1,0 +1,12 @@
+// SPDX-License-Identifier: Apache-2.0
+/*
+ * Historic name of the Verilator boot-gate device tree. The Slopcore
+ * device trees now come from one source, sw/linux/dts/slop.dtsi:
+ *   dts/slop-sim.dts   Verilator (this file: 128 MiB, initramfs)
+ *   dts/slop-f2.dts    AWS F2 (48 GiB DDR4 node 0, 16 GiB pmem disk,
+ *                       16 GiB HBM node 1, 62.5 MHz timebase)
+ *   dts/slop-f2-100.dts  the same with the 100 MHz timebase (#53)
+ *   dts/slop-qemu.dts  QEMU virt reference of the F2 map
+ * Build all of them with scripts/build_dtbs.sh.
+ */
+/include/ "dts/slop-sim.dts"

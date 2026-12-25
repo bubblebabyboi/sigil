@@ -28,7 +28,7 @@ import sys
 VAX_DHRYSTONES_PER_S = 1757  # VAX 11/780 = 1 DMIPS
 WIDE_RUNS = 8  # more runs than this: one row per run in the wide tables
 
-# Per-cycle accounting categories (sigil_perf.svh), in report order.
+# Per-cycle accounting categories (slop_perf.svh), in report order.
 STACK = [
     ("stk_retire", "retire (base)"),
     ("stk_fetch_lat", "fetch: I$ hit latency / issue gap"),
@@ -210,7 +210,7 @@ def grid(out, rows, runs, corner="Category"):
 def markdown(data, clocks=()):
     meta, runs = data["meta"], first_reps(data)
     index = by_region(first_reps(data))
-    out = ["# Sigil performance report", ""]
+    out = ["# Slopcore performance report", ""]
     out.append(f"- Date (UTC): {meta['date_utc']}")
     out.append(f"- Commit: `{meta['git_head']}` ({meta['git_branch']}"
                f"{', uncommitted changes' if meta['git_dirty'] else ''}); "
@@ -370,7 +370,7 @@ def diff(a, b):
     ra = {key(r): r for r in first_reps(a)}
     rb = {key(r): r for r in first_reps(b)}
     common = [k for k in ra if k in rb]
-    out = ["# Sigil performance diff", "",
+    out = ["# Slopcore performance diff", "",
            f"- A: `{a['meta']['git_head'][:12]}` {a['meta']['date_utc']}",
            f"- B: `{b['meta']['git_head'][:12]}` {b['meta']['date_utc']}", ""]
     only = sorted(set(ra) ^ set(rb))

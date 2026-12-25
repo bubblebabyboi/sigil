@@ -42,8 +42,8 @@ if [ -d "$dest" ]; then
   if sha256_check "$dest" >/dev/null 2>&1; then
     # Write the stamp only if it is missing or stale: the tree may be
     # the main checkout's, symlinked into a worktree (AGENTS.md).
-    if [ "$(cat "$dest/.sigil-fetched" 2>/dev/null)" != "$COMMIT" ]; then
-      echo "$COMMIT" > "$dest/.sigil-fetched"
+    if [ "$(cat "$dest/.slop-fetched" 2>/dev/null)" != "$COMMIT" ]; then
+      echo "$COMMIT" > "$dest/.slop-fetched"
     fi
     echo "coremark: $dest verified (eembc/coremark $COMMIT)"
     exit 0
@@ -69,7 +69,7 @@ sha256_check "$tmp"
 if command -v md5sum >/dev/null 2>&1; then
   (cd "$tmp" && md5sum -c --quiet coremark.md5)
 fi
-echo "$COMMIT" > "$tmp/.sigil-fetched"
+echo "$COMMIT" > "$tmp/.slop-fetched"
 mv "$tmp" "$dest"
 trap - EXIT
 echo "coremark: fetched eembc/coremark $COMMIT into $dest (sha256 verified)"

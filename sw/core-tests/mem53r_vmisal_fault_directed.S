@@ -1,5 +1,5 @@
 // Misaligned vector element k > 0 whose translation faults (#53
-// review round 2, memory lens; issue #79). Sigil reports the
+// review round 2, memory lens; issue #79). Slopcore reports the
 // misaligned exception (4/6) for it. Before the #79 fix, FPGA_TIMING=0
 // restarted the element sequence at element 0 when the misaligned
 // element was seen before its translation resolved (vls_clear on

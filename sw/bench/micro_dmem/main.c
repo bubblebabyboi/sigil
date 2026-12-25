@@ -60,7 +60,7 @@ static void chase_region(unsigned id, const char *label, uint32_t kib, int rando
   } while (i != 0 && len <= n);
   micro_check(label, "cycle length", len, n);
   const uint32_t want_warm = walk(0, warm * 64), want = walk(want_warm, ops);
-  sigil_fence_i(); /* clean the D$: no dirty victim in the region */
+  slop_fence_i(); /* clean the D$: no dirty victim in the region */
   uint64_t p = 0, q = 0;
   MICRO_REGION(id, label, ops, p = k_chase(warm, node(0)),
                q = k_chase(trips, (uint64_t *)(uintptr_t)p));
@@ -88,11 +88,11 @@ int main(void) {
   const uint64_t pass = STREAM_WORDS / STREAM_TRIP_WORDS; /* trips per buffer pass */
   uint64_t r;
 
-  chase_buf = sigil_alloc(CHASE_MAX, 4096);
-  nxt = sigil_alloc(CHASE_MAX / LINE * sizeof(uint32_t), 64);
-  uint64_t *sld = sigil_alloc(STREAM_BYTES, 4096);
-  uint64_t *sst = sigil_alloc(STREAM_BYTES, 4096);
-  SIGIL_CHECK(chase_buf && nxt && sld && sst);
+  chase_buf = slop_alloc(CHASE_MAX, 4096);
+  nxt = slop_alloc(CHASE_MAX / LINE * sizeof(uint32_t), 64);
+  uint64_t *sld = slop_alloc(STREAM_BYTES, 4096);
+  uint64_t *sst = slop_alloc(STREAM_BYTES, 4096);
+  SLOP_CHECK(chase_buf && nxt && sld && sst);
 
   MICRO_REGION(1, "empty", ops, k_empty(), r = k_empty());
   micro_check("empty", "result", r, 0);
@@ -108,7 +108,7 @@ int main(void) {
     const uint64_t last = (ops / 8 - 1) % (STREAM_WORDS / 8);
     uint64_t want = 0;
     for (int w = 0; w < 8; w++) want ^= pattern(last * 8 + (uint64_t)w);
-    sigil_fence_i();
+    slop_fence_i();
     MICRO_REGION(id, "stream_ld", ops, k_stream_ld(pass, sld, sld, sld + STREAM_WORDS),
                  r = k_stream_ld(trips, sld, sld, sld + STREAM_WORDS));
     micro_check("stream_ld", "xor of the last line", r, want);

@@ -40,5 +40,5 @@ for p in 4 5 6; do
 done
 wait
 echo "PMEMSTRESS DONE $(cut -d" " -f1 /proc/uptime)"
-echo "SIGIL_LINUX_BOOT_OK pmemstress"
+echo "SLOP_LINUX_BOOT_OK pmemstress"
 while :; do sleep 3600; done

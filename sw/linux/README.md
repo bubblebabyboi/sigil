@@ -1,4 +1,4 @@
-# Linux on Sigil (#21, #68, #69, #70)
+# Linux on Slopcore (#21, #68, #69, #70)
 
 Everything that runs on the SoC: OpenSBI, the Linux 6.12 kernel
 configuration, the device trees, the Debian root file system and the
@@ -7,26 +7,26 @@ the hardware contract is [`docs/LINUX_PLATFORM.md`](../../docs/LINUX_PLATFORM.md
 
 | Path | What |
 |---|---|
-| `kernel/sigil.config` | readable kernel config fragment (on top of riscv `defconfig`) |
-| `kernel/sigil_defconfig` | the full defconfig the build uses (`--regen-defconfig` recreates it) |
-| `dts/sigil.dtsi` | the one device-tree source: hart + ISA, CLINT, PLIC, UART, finisher, RTC, crypto |
-| `dts/sigil-f2.dts` | AWS F2: 48 GiB DDR4 node 0 + 16 GiB pmem disk + 16 GiB HBM node 1, 62.5 MHz |
-| `dts/sigil-f2-100.dts` | the same F2 board with the 100 MHz timebase, for AFIs whose core clock is 100 MHz (#53) |
-| `dts/sigil-qemu.dts` | QEMU virt reference of the F2 map (10 MHz timebase, virtio slots) |
-| `dts/sigil-sim.dts` | Verilator: 128 MiB, embedded initramfs; `sigil.dts` is its historic name |
+| `kernel/slop.config` | readable kernel config fragment (on top of riscv `defconfig`) |
+| `kernel/slop_defconfig` | the full defconfig the build uses (`--regen-defconfig` recreates it) |
+| `dts/slop.dtsi` | the one device-tree source: hart + ISA, CLINT, PLIC, UART, finisher, RTC, crypto |
+| `dts/slop-f2.dts` | AWS F2: 48 GiB DDR4 node 0 + 16 GiB pmem disk + 16 GiB HBM node 1, 62.5 MHz |
+| `dts/slop-f2-100.dts` | the same F2 board with the 100 MHz timebase, for AFIs whose core clock is 100 MHz (#53) |
+| `dts/slop-qemu.dts` | QEMU virt reference of the F2 map (10 MHz timebase, virtio slots) |
+| `dts/slop-sim.dts` | Verilator: 128 MiB, embedded initramfs; `slop.dts` is its historic name |
 | `debian/overlay/` | files the Debian image adds (fstab, issue/motd, systemd tuning, boot marker) |
 | `debian/examples/` | `~/examples` in the image (gcc, malloc, NUMA/HBM, RVV) |
-| `init.c` | initramfs `/init`: prints `SIGIL_LINUX_BOOT_OK` (boot gate, F2 smoke) |
-| `kvm_smoke.c` | alternate `/init`: one KVM guest entry/exit (`SIGIL_KVM_OK`) |
+| `init.c` | initramfs `/init`: prints `SLOP_LINUX_BOOT_OK` (boot gate, F2 smoke) |
+| `kvm_smoke.c` | alternate `/init`: one KVM guest entry/exit (`SLOP_KVM_OK`) |
 | `boot_stub.S`, `s_hello.S` | simulator boot ROM stub; OpenSBI-only smoke payload |
 
 Build (Ubuntu 24.04; package list in `docs/LINUX.md` §2):
 
 ```bash
-bash scripts/build_opensbi.sh            # build/linux/fw_jump.bin + sigil-{f2,f2-100,qemu,sim}.dtb, sigil.dtb
+bash scripts/build_opensbi.sh            # build/linux/fw_jump.bin + slop-{f2,f2-100,qemu,sim}.dtb, slop.dtb
 bash scripts/build_linux_kernel.sh       # build/linux/Image, Image-initramfs, modules
-sudo bash scripts/build_debian_rootfs.sh # build/debian/sigil-debian-13-riscv64.ext4(.zst)
-bash scripts/qemu_sigil_boot.sh          # boot it in QEMU (Ctrl-A X quits)
+sudo bash scripts/build_debian_rootfs.sh # build/debian/slop-debian-13-riscv64.ext4(.zst)
+bash scripts/qemu_slop_boot.sh          # boot it in QEMU (Ctrl-A X quits)
 ```
 
 Boot layout (all platforms): boot ROM at `0x1000` sets `a0` = 0, `a1` =
@@ -39,7 +39,7 @@ system is `/dev/pmem0`, the 16 GiB DDR4 window at `0xC_8000_0000`.
 ## Verilator boot gate
 
 `soc_tb` models a boot ROM, CLINT, PLIC, 16550 UART and 128 MiB RAM
-(the addresses of `dts/sigil-sim.dts`). The gate boots the kernel with
+(the addresses of `dts/slop-sim.dts`). The gate boots the kernel with
 the embedded initramfs:
 
 ```bash
@@ -49,18 +49,18 @@ bash scripts/build_linux_kernel.sh
 build/sim/soc_tb 4000000000 \
   --load 0x1000=build/linux/boot_stub.bin \
   --load 0x80000000=build/linux/fw_jump.bin \
-  --load 0x83000000=build/linux/sigil.dtb \
+  --load 0x83000000=build/linux/slop.dtb \
   --load 0x80200000=build/linux/Image-initramfs \
   --uart-log build/linux/linux-boot-uart.log \
-  --exit-string SIGIL_LINUX_BOOT_OK
+  --exit-string SLOP_LINUX_BOOT_OK
 ```
 
 The first recorded gate (#21, `docs/evidence/core-stage6-linux-boot-2026-10-14.log`)
 used Linux 6.6 with riscv `defconfig` (508,905,040 cycles in `soc_tb`).
-The 6.12 `sigil_defconfig` kernel drops the debug instrumentation and
-the drivers for hardware Sigil does not have: on the all-RTL SoC model
+The 6.12 `slop_defconfig` kernel drops the debug instrumentation and
+the drivers for hardware Slopcore does not have: on the all-RTL SoC model
 `soc_rtl_tb` (boot ROM in RTL, so no `boot_stub.bin`) it reaches
-`SIGIL_LINUX_BOOT_OK` at **261,247,447 cycles** with the #74 fix
+`SLOP_LINUX_BOOT_OK` at **261,247,447 cycles** with the #74 fix
 (`docs/evidence/linux-oops-fix-73-2026-10-22/linux_boot.log`; 261,246,160
 before it, `docs/evidence/linux-debian-73-2026-10-22/soc-rtl-linux-6.12-boot.log`):
 
@@ -68,12 +68,12 @@ before it, `docs/evidence/linux-debian-73-2026-10-22/soc-rtl-linux-6.12-boot.log
 build/sim/soc_rtl_tb 6000000000 \
   --load 0x80000000=build/linux/fw_jump.bin \
   --load 0x80200000=build/linux/Image-initramfs \
-  --load 0x83000000=build/linux/sigil.dtb \
+  --load 0x83000000=build/linux/slop.dtb \
   --uart-log build/linux/linux-boot-uart.log \
-  --exit-string SIGIL_LINUX_BOOT_OK
+  --exit-string SLOP_LINUX_BOOT_OK
 ```
 
-Since the L1-cache stage `soc_tb` simulates `sigil_cpu` (core + L1
+Since the L1-cache stage `soc_tb` simulates `slop_cpu` (core + L1
 I$/D$) behind a memory-bus model: only DRAM is cacheable, the boot
 ROM/CLINT/PLIC/UART are uncached I/O. Bus timing options `--mem-lat A:B`,
 `--mem-gap N`, `--mem-ready PCT`, `--mem-seed S` randomize
@@ -100,16 +100,16 @@ alternate image whose `/init` creates a one-vCPU VM and runs a
 four-instruction guest to an MMIO exit:
 
 ```bash
-SIGIL_INIT_SRC=sw/linux/kvm_smoke.c \
-SIGIL_IMAGE_OUT=build/linux/Image-kvm \
+SLOP_INIT_SRC=sw/linux/kvm_smoke.c \
+SLOP_IMAGE_OUT=build/linux/Image-kvm \
   bash scripts/build_linux_kernel.sh
 build/sim/soc_tb 1500000000 \
   --load 0x1000=build/linux/boot_stub.bin \
   --load 0x80000000=build/linux/fw_jump.bin \
-  --load 0x83000000=build/linux/sigil.dtb \
+  --load 0x83000000=build/linux/slop.dtb \
   --load 0x80200000=build/linux/Image-kvm \
   --uart-log build/linux/kvm-boot-uart.log \
-  --exit-string SIGIL_KVM_OK
+  --exit-string SLOP_KVM_OK
 ```
 
 The recorded run (Linux 6.6) reaches `SOC TB PASS` at 502,972,620

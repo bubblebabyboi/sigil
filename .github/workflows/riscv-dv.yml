@@ -52,7 +52,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 240
     steps:
-      - name: Check out Sigil
+      - name: Check out Slopcore
         uses: actions/checkout@v4
 
       - name: Install host tools

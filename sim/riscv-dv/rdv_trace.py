@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
-"""Commit traces for the Sigil riscv-dv regression (issue #8).
+"""Commit traces for the Slopcore riscv-dv regression (issue #8).
 
 Reads the two sides of a riscv-dv run into one record format, writes
 them as riscv-dv trace CSV, and compares them:
 
 - reference: Spike run with ``-l --log-commits`` (commit lines, plus the
   ``exception ...`` / ``tval ...`` lines that -l prints on traps);
-- DUT: the Sigil core's retire trace, written by the simulation-only
-  probe at the end of rtl/core/sigil_core.sv when core_tb runs with
-  ``+sigil_trace=<file>`` (format in docs/VERIFICATION.md).
+- DUT: the Slopcore core's retire trace, written by the simulation-only
+  probe at the end of rtl/core/slop_core.sv when core_tb runs with
+  ``+slop_trace=<file>`` (format in docs/VERIFICATION.md).
 
 Record = one retired instruction ('I') or one trap taken ('E'). For an
 'I' record: privilege, pc, instruction bits, and the architectural
@@ -100,7 +100,7 @@ CSR_NAMES.update({0x3B0 + i: "pmpaddr%d" % i for i in range(16)})
 # CSR bits whose value is implementation-defined and differs between the
 # two, left out of CSR-write comparisons (docs/VERIFICATION.md):
 # mideleg bit 12 (SGEIP) reads one on Spike with H even with no guest
-# external interrupts (GEILEN = 0); on Sigil (GEILEN = 0) it reads zero.
+# external interrupts (GEILEN = 0); on Slopcore (GEILEN = 0) it reads zero.
 CSR_IMPL_DEFINED = {0x303: 1 << 12}
 # RV64 sstatus view of mstatus: SIE SPIE UBE SPP VS FS XS SUM MXR UXL SD.
 SSTATUS_MASK = ((1 << 1) | (1 << 5) | (1 << 6) | (1 << 8) | (3 << 9) | (3 << 13) |
@@ -241,7 +241,7 @@ def parse_spike(path, entry, tohost):
 
 
 # ---------------------------------------------------------------------
-# DUT (sigil_core +sigil_trace)
+# DUT (slop_core +slop_trace)
 # ---------------------------------------------------------------------
 _DUT_CSR = re.compile(r"^c([0-9a-f]{3})=([0-9a-f]+)$")
 _DUT_REG = re.compile(r"^([xfv])(\d+)=([0-9a-f]+)$")
@@ -519,7 +519,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--elf", required=True)
     ap.add_argument("--spike", required=True, help="spike -l --log-commits log")
-    ap.add_argument("--dut", required=True, help="core_tb +sigil_trace file")
+    ap.add_argument("--dut", required=True, help="core_tb +slop_trace file")
     ap.add_argument("--ref-csv")
     ap.add_argument("--dut-csv")
     ap.add_argument("--report")

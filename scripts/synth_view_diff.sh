@@ -29,8 +29,8 @@ verilator --version
 rc=0
 # ORFS nangate45 / sky130hd, Yosys/sv2v unit flows, the FPGA build (#53)
 # and the SRAM_OREG simulation family; then no defines (simulation).
-for defs in "SYNTHESIS" "SYNTHESIS SIGIL_SRAM_FAKERAM45" "SYNTHESIS SIGIL_SRAM_SKY130" \
-            "SYNTHESIS SIGIL_SRAM_OREG" "SYNTHESIS SIGIL_VRF_OREG" ""; do
+for defs in "SYNTHESIS" "SYNTHESIS SLOP_SRAM_FAKERAM45" "SYNTHESIS SLOP_SRAM_SKY130" \
+            "SYNTHESIS SLOP_SRAM_OREG" "SYNTHESIS SLOP_VRF_OREG" ""; do
   D=(); for d in $defs; do D+=("+define+$d"); done
   for side in A B; do
     (cd "$tmp/$side/rtl" && ls core/*.sv crypto/*.sv soc/*.sv fpga/*.sv > files.txt &&

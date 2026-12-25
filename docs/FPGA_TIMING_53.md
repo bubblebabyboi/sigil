@@ -17,7 +17,7 @@
   cannot serve as the identity test (see the log); F0 still +0.614 ns
   ([`evidence/fpga-timing-53-gates-2026-10-22.log`](evidence/fpga-timing-53-gates-2026-10-22.log)).
 - Baseline: [`evidence/fpga-timing-53-baseline-2026-10-22.md`](evidence/fpga-timing-53-baseline-2026-10-22.md).
-  `main` with `SIGIL_VRF_OREG` at 10 ns has WNS −4.226 ns and 18,180
+  `main` with `SLOP_VRF_OREG` at 10 ns has WNS −4.226 ns and 18,180
   failing endpoints in 13 path families. Family letters (A–L, G1, G2)
   below refer to that table.
 - Acceptance (#53): Vivado 2025.2 post-route WNS ≥ 0 at 10 ns in the
@@ -26,10 +26,10 @@
 
 ## The FPGA_TIMING rule
 
-- **One define, one parameter.** `SIGIL_FPGA_TIMING` sets
-  `localparam bit FPGA_TIMING` in `rtl/core/sigil_cache_pkg.sv`, next
+- **One define, one parameter.** `SLOP_FPGA_TIMING` sets
+  `localparam bit FPGA_TIMING` in `rtl/core/slop_cache_pkg.sv`, next
   to `VRF_OREG`. The FPGA build defines
-  `SIGIL_FPGA_TIMING SIGIL_VRF_OREG`.
+  `SLOP_FPGA_TIMING SLOP_VRF_OREG`.
 - **Every #53 RTL change sits behind it, cycle-neutral or not.** Each
   change is
   `if (FPGA_TIMING) begin : g_x ... end else begin : g_x_off <origin/main code> end`,
@@ -41,14 +41,14 @@
   equivalence check proves this from the first RTL commit on (step 0),
   not only at the end.
 - **Crypto blocks take a parameter.** `sha512_block`,
-  `sigil_hash_stream` and `sigil_crypto_top` get
-  `parameter bit FPGA_TIMING = 0`, and `sigil_crypto_bridge` passes in
-  `sigil_cache_pkg::FPGA_TIMING`. The standalone crypto lint lines and
+  `slop_hash_stream` and `slop_crypto_top` get
+  `parameter bit FPGA_TIMING = 0`, and `slop_crypto_bridge` passes in
+  `slop_cache_pkg::FPGA_TIMING`. The standalone crypto lint lines and
   TBs, which do not compile the core packages, still build.
 - **Simulation cross-checks.** Each new structure is checked against
   the `origin/main` expression, computed in an `ifndef SYNTHESIS`
   block next to it (the style of the existing checks in
-  `sigil_core.sv`). Every simulation run with the define compares new
+  `slop_core.sv`). Every simulation run with the define compares new
   against old every cycle.
 - **ASIC-useful refactors wait.** Changes that would also help ASIC
   timing are listed under "ASIC promotion candidates". None is
@@ -176,8 +176,8 @@ P1's.
   records the SHA, Vivado 2025.2, Verilator 5.048 (plus the 5.020
   lint), the UTC date and the family table.
 - Up to three F0 runs can go at once on sigil-fpga-build2.
-- Steps 8–13 touch separate modules (`sigil_mmu` fill, `sigil_vec`,
-  `sigil_csr` read, `sha512_block`) and can be developed alongside
+- Steps 8–13 touch separate modules (`slop_mmu` fill, `slop_vec`,
+  `slop_csr` read, `sha512_block`) and can be developed alongside
   steps 5–7. They land in this order so that each WNS delta can be
   attributed to one step.
 
@@ -205,17 +205,17 @@ setting:
 
 **0a. Plumbing**
 
-- **Parameter:** add `FPGA_TIMING` to `sigil_cache_pkg.sv`, unused for
+- **Parameter:** add `FPGA_TIMING` to `slop_cache_pkg.sv`, unused for
   now. Add the crypto parameter pass-through.
 - **`Makefile` lint lines:**
-  - `sigil_soc_top`, `sigil_core` and `sigil_cpu` with
-    `+define+SIGIL_FPGA_TIMING +define+SIGIL_VRF_OREG`;
-  - `sigil_soc_top` with `SIGIL_FPGA_TIMING` alone;
+  - `slop_soc_top`, `slop_core` and `slop_cpu` with
+    `+define+SLOP_FPGA_TIMING +define+SLOP_VRF_OREG`;
+  - `slop_soc_top` with `SLOP_FPGA_TIMING` alone;
   - `sha512_block` with `-GFPGA_TIMING=1`.
   - Lint with Verilator 5.048 locally and with CI's 5.020 in Docker.
 - **`sim/Makefile`:**
   - An `fpga` family in `SRAM_MACROS`:
-    `SRAM_DEF_fpga := +define+SIGIL_VRF_OREG +define+SIGIL_FPGA_TIMING`.
+    `SRAM_DEF_fpga := +define+SLOP_VRF_OREG +define+SLOP_FPGA_TIMING`.
     `srammacro` then runs `vec_tb`, `core_tb` (every directed test,
     random bus latency) and `soc_rtl_tb` (crypto firmware) in the FPGA
     configuration.
@@ -224,8 +224,8 @@ setting:
   - A `soc_tb` build with both defines for the Linux boot and the KVM
     smoke test.
 - **`scripts/fpga_timing_equiv.sh`:**
-  - Yosys synthesis of `sigil_soc_top` for three configs: default,
-    `SIGIL_SRAM_FAKERAM45`, and `SIGIL_SRAM_SKY130` with the SKY130
+  - Yosys synthesis of `slop_soc_top` for three configs: default,
+    `SLOP_SRAM_FAKERAM45`, and `SLOP_SRAM_SKY130` with the SKY130
     SoC parameters. It uses the sv2v front end, as
     `scripts/synth_caches.sh` does.
   - Each config is built from the branch and from `origin/main`, then
@@ -278,7 +278,7 @@ setting:
   (the start and end cell groups the family classifier uses) for D,
   E, F, H, J, K, L and G2. These families have no net names that
   survive synthesis.
-- **Re-baseline and inventory.** Re-run `eeaa332` + `SIGIL_VRF_OREG`
+- **Re-baseline and inventory.** Re-run `eeaa332` + `SLOP_VRF_OREG`
   with `iter` and with `closure`. Then run `f0_timing_reports.tcl`
   with the group cuts on both checkpoints. The output is an inventory
   of what hides under each family.
@@ -293,12 +293,12 @@ setting:
 
 ### Step 1: CSR legality from write intent; FPU and M-unit requests without `ex_illegal`
 
-- **Change** (`sigil_core`, `sigil_csr`):
-  - `sigil_csr` takes the static write intent,
+- **Change** (`slop_core`, `slop_csr`):
+  - `slop_csr` takes the static write intent,
     `csr && (funct3[1:0] == 01 || rs1 != 0)`, for its read-only-write
     check instead of `wr_en_i`. Today `wr_en_i` is `csr_we`, which
     carries `!mem_exc && !mem_stall && !trap_fire`
-    (sigil_core.sv:1087).
+    (slop_core.sv:1087).
   - `fpu_req` is qualified by `fp_illegal` only. `muldiv_req` gets no
     legality term, because the decode classes are disjoint.
   - Audit every consumer of `ex_illegal` that acts in a cycle where
@@ -321,7 +321,7 @@ setting:
 
 ### Step 2: parallel PMP priority
 
-- **Change** (`sigil_csr`): `pmp_check` is a serial 16-entry priority
+- **Change** (`slop_csr`): `pmp_check` is a serial 16-entry priority
   loop today. Under `FPGA_TIMING`:
   - per-entry match bits are computed in parallel;
   - the lowest index wins by prefix-OR;
@@ -348,7 +348,7 @@ setting:
 
 ### Step 3: one-hot TLB lookup
 
-- **Change** (`sigil_mmu`): the I-port, D-port and fill-exist lookups
+- **Change** (`slop_mmu`): the I-port, D-port and fill-exist lookups
   are restructured as follows:
   - per-entry match bits;
   - a priority mask that keeps today's highest-index-wins rule;
@@ -376,7 +376,7 @@ setting:
 
 ### Step 4: EX operand and result network
 
-- **Change** (`sigil_core`, all cycle-neutral):
+- **Change** (`slop_core`, all cycle-neutral):
   - Registered one-hot forwarding selects for rs1, rs2, frs1, frs2
     and frs3.
     - They are computed at the ID→EX edge from the next-state
@@ -393,7 +393,7 @@ setting:
   - The EX result becomes an AND-OR over one-hot class selects
     decoded in ID.
     - The decode keeps today's priority, because `vset` also sets
-      `vec` (sigil_decoder.sv:628–629) [J-ISA].
+      `vec` (slop_decoder.sv:628–629) [J-ISA].
     - `fp_op` enters last [P3].
   - A dedicated 3-bit rs1+imm misalignment adder replaces the use of
     the ALU result. P3 measured misalign → `exmem_tval_q` at −0.709
@@ -467,7 +467,7 @@ checks on from the first.
   - After a walk fault, the recorded `wf` still matches, because the
     port still presents the faulting VA.
   - Cost: +1 cycle per data walk compared with today.
-- **Registered walk-request port** in `sigil_mmu`: {`va`, `acc`,
+- **Registered walk-request port** in `slop_mmu`: {`va`, `acc`,
   `priv`, `virt`, `d_satp`/ASID, VMID, root PTE}, loaded from MEM
   flops.
   - Data walks, and data-miss preemption of a fetch walk, start from
@@ -533,7 +533,7 @@ checks on from the first.
   - Suites: riscv-tests `rv64*-v-*`; ACT priv/Sv39/PMP/misaligned/A;
     vector ACT; Linux boot; KVM smoke.
 - **Measured (iteration 2, `ab643d3` + `7ab4af3`):**
-  - As built, `mt_q` lives in `sigil_mmu` (`g_dreg`): the core drives a
+  - As built, `mt_q` lives in `slop_mmu` (`g_dreg`): the core drives a
     new `dl_*` lookup port (EX or MEM, select from flops) and loads it
     with `dl_ld`; the MMU's `d_*` outputs become the register, so every
     MEM consumer keeps its code. The `d_*` inputs stay MEM's access and
@@ -563,7 +563,7 @@ checks on from the first.
 
 ### Step 6: speculative cache array reads
 
-- **Change** (`sigil_icache`, `sigil_dcache`): in `S_IDLE`:
+- **Change** (`slop_icache`, `slop_dcache`): in `S_IDLE`:
   - the tag/data read enables no longer depend on `req_valid` or
     `req_cacheable`;
   - `r_addr_q` loads every `S_IDLE` cycle, and in the D$ so do
@@ -599,7 +599,7 @@ checks on from the first.
 
 ### Step 7: fetch page register (`it_q`)
 
-- **Change** (`sigil_core`, `sigil_mmu`):
+- **Change** (`slop_core`, `slop_mmu`):
   - **What `it_q` holds.** `it_q` {`valid`, `va[63:12]`, `pa[55:12]`,
     `guest`} holds the last OK fetch translation. It reloads from the
     I-port lookup of `fetch_va` when that lookup is OK, and it never
@@ -655,7 +655,7 @@ checks on from the first.
   - Suites: ACT C, riscv-tests `-v-`, Linux boot, KVM smoke.
 - **Measured (iteration 2, `4e2b8d8`):** `it_q`, the one-shot fault
   record (`ir_q`, which also carries misses for the walk start) and
-  the invalidation live in `sigil_mmu` (`g_ireg`); no core change.
+  the invalidation live in `slop_mmu` (`g_ireg`); no core change.
   Instead of explicit invalidation on satp/vsatp/hgatp writes and
   xRET, `it_q` and `ir_q` are tagged with the TLB's own match key
   (privilege, V, satp/vsatp mode and ASID, hgatp mode and VMID) and
@@ -670,7 +670,7 @@ checks on from the first.
 
 ### Step 8: TLB fill select and PTE capture
 
-- **Change** (`sigil_mmu`):
+- **Change** (`slop_mmu`):
   - `fill_idx_q = exist_f hit ? index : fill_ptr_q`, registered every
     cycle from `req_*`. `req_va_q` is stable for the whole walk, only
     this walker writes the TLB, and a flush aborts the walk. So at
@@ -696,7 +696,7 @@ checks on from the first.
   1. `fill_q`: register {`valid`, one-hot select, entry} at the grant
      and write `tlb_q` one cycle later from flops. A flush clears
      `fill_q` and wins over its write, as a flush wins over the fill
-     today (sigil_mmu.sv:518). The walk completes one cycle later,
+     today (slop_mmu.sv:518). The walk completes one cycle later,
      so +1 per walk [P1, J-ISA].
   2. The walker consumes a registered D$ response, at +1 per PTE read
      [P2, P3].
@@ -722,13 +722,13 @@ checks on from the first.
   option 3.
 - **Checks:**
   - Simulation: `fp_*_q == fp_*` whenever `fpu_req_o` [J-ISA], plus
-    the existing `fp_eval` cross-checks in `sigil_vec`/`sigil_fpu`.
+    the existing `fp_eval` cross-checks in `slop_vec`/`slop_fpu`.
   - `vec_tb` in the `fpga` family, `fpvec_directed`, vector ACT FP
     (162), TestFloat, `fp_irq_directed`.
 
 ### Step 10: CSR read-select pre-decode (I)
 
-- **Change** (`sigil_core`, `sigil_csr`) [P3]:
+- **Change** (`slop_core`, `slop_csr`) [P3]:
   - ID decodes `ifid_instr_q[31:20]` into one-hot CSR read selects.
   - They are registered with ID/EX as `idex_csr_sel_q` (about 90 FFs,
     loaded wherever `idex_imm_q` is).
@@ -756,7 +756,7 @@ checks on from the first.
 
 ### Step 11: load data → VRF (J)
 
-- **Change** (`sigil_core`) [P1]: the VLS write data becomes a single
+- **Change** (`slop_core`) [P1]: the VLS write data becomes a single
   byte rotate by a registered amount,
   `el_off(vls_i, eew) − addr[2:0]`, taken from registered VLS and
   `mt_q` state. `wbe` does the masking.
@@ -780,7 +780,7 @@ checks on from the first.
 
 ### Step 12: vector element datapath (K1, K2)
 
-- **Change** (`sigil_vec`):
+- **Change** (`slop_vec`):
   - **K1** [P1, P3]: register sign-extended operands in S1 (`a_s`,
     `b_s`). Saturating add/sub/average/clip work at SEW+1 bits, with
     overflow taken from the carry and sign bits instead of 128-bit
@@ -842,12 +842,12 @@ checks on from the first.
   - Record the `iter` WNS without the pblock next to it. That is the
     margin the CL floorplan has to keep.
 - **G2 FPU fallback** if needed: register the `S_ROUND` result in
-  `sigil_fpu`, at +1 per rounded scalar or vector FP op [P2].
+  `slop_fpu`, at +1 per rounded scalar or vector FP op [P2].
 
 ### Step 15: full gates and evidence, both settings
 
 Run everything below twice: in the default setting, and in the `fpga`
-setting (`SIGIL_VRF_OREG` + `SIGIL_FPGA_TIMING`).
+setting (`SLOP_VRF_OREG` + `SLOP_FPGA_TIMING`).
 
 - **Lint:** `make lint` with Verilator 5.048 and 5.020.
 - **Unit and core tests:** `make test` (including the `_fpga` unit
@@ -857,7 +857,7 @@ setting (`SIGIL_VRF_OREG` + `SIGIL_FPGA_TIMING`).
   the core (`sim/run_act_core_par.sh`); vector ACT integer and FP;
   TestFloat; riscv-dv (#8) where available.
 - **System:** crypto SoC firmware; the OpenSBI + Linux RTL boot to
-  `SIGIL_LINUX_BOOT_OK`; KVM smoke.
+  `SLOP_LINUX_BOOT_OK`; KVM smoke.
 - **ASIC invariance:** `scripts/fpga_timing_equiv.sh` clean for
   default, FAKERAM45 and SKY130, and `scripts/fpga_timing_stat.sh`
   (canonical netlists and cell counts identical to `main`'s). The
@@ -890,7 +890,7 @@ setting (`SIGIL_VRF_OREG` + `SIGIL_FPGA_TIMING`).
   - Tests: the review's directed tests that pass on `main` (21
     programs; `vm_irq_directed` at 152 timer-IRQ offsets) run in
     `sim/run_directed.sh`.
-- **Main merge (`9da0006`: #73, walker-race fix #74).** `sigil_mmu`
+- **Main merge (`9da0006`: #73, walker-race fix #74).** `slop_mmu`
   gains `walk_abandon_o` (the core drops the PTE read of a walk that
   a data miss preempts or a G-stage width fault ends) and
   `walk_lock_o` (the walker keeps the data port from a leaf read to
@@ -1004,13 +1004,13 @@ this model), so it was stopped.
 ## ASIC impact and promotion candidates
 
 **ASIC impact.** None, by construction. The step-0 equivalence check
-runs at every RTL step; since step 15 it covers `sigil_core` too
+runs at every RTL step; since step 15 it covers `slop_core` too
 (hierarchical, both the default and SRAM_OREG configs). Generic Yosys
 cell counts of the source text are not an identity test: they differ
 for byte-identical RTL depending on what else is read. Since gates
 round 3, `scripts/fpga_timing_stat.sh` compares the elaborated
 netlists in canonical form (`scripts/netlist_canon.py` removes names
-and order) for `sigil_core` (default, SRAM_OREG) and `sigil_soc_top`
+and order) for `slop_core` (default, SRAM_OREG) and `slop_soc_top`
 (default, SRAM_OREG, and the nangate45 and sky130 macro configs): they
 are identical to `main`'s, and so are the synthesized cell counts.
 It found one difference of structure but not of function, which the

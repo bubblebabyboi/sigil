@@ -6,7 +6,7 @@
 #
 # Installs PREFIX/bin/spike and records the commit in PREFIX/.spike-sha;
 # does nothing when that file already names the pinned commit. Sources go
-# to $SPIKE_SRC (default ~/.cache/sigil/riscv-isa-sim). Needs git, make, a
+# to $SPIKE_SRC (default ~/.cache/slopcore/riscv-isa-sim). Needs git, make, a
 # C++17 compiler, dtc (device-tree-compiler) and Boost (libboost-regex-dev,
 # libboost-system-dev on Ubuntu). JOBS= sets make's parallelism.
 set -euo pipefail
@@ -14,7 +14,7 @@ set -euo pipefail
 SPIKE_URL=https://github.com/riscv-software-src/riscv-isa-sim.git
 SPIKE_SHA=2c300cd90eb74bb79f3fcdd58596a6f8d842d01c   # master, 2026-10-21
 PREFIX=${1:-${SPIKE_PREFIX:-$HOME/opt/spike}}
-SRC=${SPIKE_SRC:-$HOME/.cache/sigil/riscv-isa-sim}
+SRC=${SPIKE_SRC:-$HOME/.cache/slopcore/riscv-isa-sim}
 JOBS=${JOBS:-$(nproc 2>/dev/null || sysctl -n hw.ncpu)}
 
 if [ -x "$PREFIX/bin/spike" ] && [ "$(cat "$PREFIX/.spike-sha" 2>/dev/null)" = "$SPIKE_SHA" ]; then

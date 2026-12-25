@@ -1,7 +1,7 @@
 #!/bin/bash
-# F2 hardware test session for the Sigil Linux platform AFI (issues #62,
+# F2 hardware test session for the Slopcore Linux platform AFI (issues #62,
 # #63, #65, #66, #67). Run on an f2.6xlarge with the aws-fpga SDK set up
-# and fpga/host/sigil_host built:
+# and fpga/host/slop_host built:
 #
 #   fpga/scripts/f2_platform_tests.sh AGFI PAYLOAD_DIR OUT_DIR
 #
@@ -9,16 +9,16 @@
 # crypto_soc_test ed25519_soc_test f2_platform_test f2_memtest) +
 # fw/fpga_smoke_uart_in.txt, examples/*.bin (SDK examples), linux/
 # (fw_jump.bin, Image, *.dtb, s_hello.bin). Every step writes
-# OUT_DIR/<step>.host (sigil_host stderr) and OUT_DIR/<step>.uart, and
+# OUT_DIR/<step>.host (slop_host stderr) and OUT_DIR/<step>.uart, and
 # a line to OUT_DIR/results.txt.
 set -uo pipefail
 AGFI=$1
 P=$(cd "$2" && pwd)
 OUT=$(mkdir -p "$3" && cd "$3" && pwd)
-H=$(cd "$(dirname "${BASH_SOURCE[0]}")/../host" && pwd)/sigil_host
+H=$(cd "$(dirname "${BASH_SOURCE[0]}")/../host" && pwd)/slop_host
 R=$OUT/results.txt
 : > "$R"
-step() {  # step NAME EXPECTED_RC sigil_host args...
+step() {  # step NAME EXPECTED_RC slop_host args...
   local name=$1 want=$2
   shift 2
   local s
@@ -82,17 +82,17 @@ done
     "$OUT/console.typescript" > /dev/null 2> "$OUT/console.host"
 echo "console                rc=$? (want 4: detached)  $(grep -c 'FPGA SMOKE PASS' "$OUT/console.uart") x FPGA SMOKE PASS" | tee -a "$R"
 # 8. Bulk load / save of multi-GB images, DDR4 and HBM.
-if [ ! -f /tmp/sigil-big.bin ]; then
-  dd if=/dev/urandom of=/tmp/sigil-big.bin bs=1M count=4096 status=none
+if [ ! -f /tmp/slop-big.bin ]; then
+  dd if=/dev/urandom of=/tmp/slop-big.bin bs=1M count=4096 status=none
 fi
-sha256sum /tmp/sigil-big.bin | tee "$OUT/bulk.sha256"
-cat /tmp/sigil-big.bin > /dev/null   # page cache: time the PCIe part
+sha256sum /tmp/slop-big.bin | tee "$OUT/bulk.sha256"
+cat /tmp/slop-big.bin > /dev/null   # page cache: time the PCIe part
 for t in 1 8; do
   step "bulk-t$t" 0 --threads "$t" --verify \
-    --load 0x100000000=/tmp/sigil-big.bin --load 0x1100000000=/tmp/sigil-big.bin \
+    --load 0x100000000=/tmp/slop-big.bin --load 0x1100000000=/tmp/slop-big.bin \
     --bin "$FW/hash_soc_test.bin" \
-    --save 0x100000000=/tmp/sigil-ddr.out:4G --save 0x1100000000=/tmp/sigil-hbm.out:4G
-  sha256sum /tmp/sigil-ddr.out /tmp/sigil-hbm.out | tee -a "$OUT/bulk.sha256"
+    --save 0x100000000=/tmp/slop-ddr.out:4G --save 0x1100000000=/tmp/slop-hbm.out:4G
+  sha256sum /tmp/slop-ddr.out /tmp/slop-hbm.out | tee -a "$OUT/bulk.sha256"
 done
 # 9. Linux (the #55 payload: 128 MiB DT) -- #63: every console line intact.
 if [ -f "$P/linux/Image" ]; then

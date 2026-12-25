@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 # #53 ASIC invariance, cell counts (docs/FPGA_TIMING_53.md): one Yosys
-# flow on REF (default origin/main) and on this tree, SIGIL_FPGA_TIMING
+# flow on REF (default origin/main) and on this tree, SLOP_FPGA_TIMING
 # undefined, for the ASIC configurations:
-#   core-default, core-oreg     sigil_core (default, SIGIL_SRAM_OREG)
-#   soc-default, soc-oreg       sigil_soc_top (default, SIGIL_SRAM_OREG)
-#   soc-fakeram45, soc-sky130   sigil_soc_top as the nangate45 and sky130
+#   core-default, core-oreg     slop_core (default, SLOP_SRAM_OREG)
+#   soc-default, soc-oreg       slop_soc_top (default, SLOP_SRAM_OREG)
+#   soc-fakeram45, soc-sky130   slop_soc_top as the nangate45 and sky130
 #                               flows build it, SRAM macro models as
 #                               black boxes
-# Per side: sv2v -DSYNTHESIS of the rtl/sigil_soc_files.mk list; Yosys
+# Per side: sv2v -DSYNTHESIS of the rtl/slop_soc_files.mk list; Yosys
 # read_verilog, hierarchy, proc, flatten, opt_clean -purge, memory_collect;
 # scripts/netlist_canon.py; then synth -flatten (generic cells; -run :fine
 # for "coarse") and stat -width on the canonical netlist. Yosys 0.33 counts
@@ -36,7 +36,7 @@ rc=0
 
 side_run() { # side(ref|head) root cfg top
   local root=$2 cfg=$3 top=$4 o=$O/$1-$3 srcs libs="" l s
-  srcs=$(sed -n '/^SIGIL_SOC_RTL/,/^$/p' "$root/rtl/sigil_soc_files.mk" |
+  srcs=$(sed -n '/^SLOP_SOC_RTL/,/^$/p' "$root/rtl/slop_soc_files.mk" |
          grep -oE '[a-z_0-9]+/[a-z_0-9]+\.sv' | sed "s|^|$root/rtl/|")
   # shellcheck disable=SC2086
   "$SV2V" -DSYNTHESIS ${defs[@]+"${defs[@]}"} -I"$root/rtl/core" $srcs > "$o.v"
@@ -57,20 +57,20 @@ side_run() { # side(ref|head) root cfg top
 ncells() { awk '/Number of cells/ {print $NF; exit} $2 == "cells" {print $1; exit}' "$1"; }
 
 for cfg in "${cfgs[@]}"; do
-  top=sigil_soc_top; defs=(); macros=(); chparam=""
-  case $cfg in core-*) top=sigil_core ;; esac
+  top=slop_soc_top; defs=(); macros=(); chparam=""
+  case $cfg in core-*) top=slop_core ;; esac
   case $cfg in
     *-default) ;;
-    *-oreg) defs=(-DSIGIL_SRAM_OREG) ;;
+    *-oreg) defs=(-DSLOP_SRAM_OREG) ;;
     soc-fakeram45)
-      defs=(-DSIGIL_SRAM_FAKERAM45)
-      macros=(nangate45/sigil_soc/sram/fakeram45_256x64_1r1w.v nangate45/sigil_soc/sram/fakeram45_512x64.v
-              nangate45/sigil_soc/sram/fakeram45_64x44.v) ;;
+      defs=(-DSLOP_SRAM_FAKERAM45)
+      macros=(nangate45/slop_soc/sram/fakeram45_256x64_1r1w.v nangate45/slop_soc/sram/fakeram45_512x64.v
+              nangate45/slop_soc/sram/fakeram45_64x44.v) ;;
     soc-sky130)
-      defs=(-DSIGIL_SRAM_SKY130)
-      macros=(sky130hd/sigil_soc/sram/sky130_sram_1rw1r_64x256_8.v sky130hd/sigil_soc/sram/sky130_sram_1rw1r_128x256_8.v
-              sky130hd/sigil_soc/sram/sky130_sram_1rw1r_44x64_8.v)
-      chparam=$(sed -n 's/^SIGIL_SOC_PARAMS_SKY130 = //p' rtl/sigil_soc_files.mk |
+      defs=(-DSLOP_SRAM_SKY130)
+      macros=(sky130hd/slop_soc/sram/sky130_sram_1rw1r_64x256_8.v sky130hd/slop_soc/sram/sky130_sram_1rw1r_128x256_8.v
+              sky130hd/slop_soc/sram/sky130_sram_1rw1r_44x64_8.v)
+      chparam=$(sed -n 's/^SLOP_SOC_PARAMS_SKY130 = //p' rtl/slop_soc_files.mk |
                 sed -E 's/([A-Z_]+)=([^ ]+)/-chparam \1 \2/g') ;;
     *) echo "unknown config $cfg" >&2; exit 2 ;;
   esac

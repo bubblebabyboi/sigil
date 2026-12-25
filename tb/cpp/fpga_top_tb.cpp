@@ -1,4 +1,4 @@
-// FPGA SoC top harness (issues #52, #62-#67): drives sigil_fpga_top
+// FPGA SoC top harness (issues #52, #62-#67): drives slop_fpga_top
 // the way the AWS F2 CL wrapper and host runtime do -- RAM is an AXI4
 // slave memory model standing in for the Shell DDR4 / HBM
 // (tb/cpp/axi4_slave_model.h: seeded latency, R gaps, AW/W/AR
@@ -7,7 +7,7 @@
 // virtual-UART FIFOs.
 //
 // Builds: default 128 MiB RAM window over a flat model; with
-// -DSIGIL_F2_MAP (fpga_top_tb_f2, -GRAM_SIZE=80 GiB) the real F2 map
+// -DSLOP_F2_MAP (fpga_top_tb_f2, -GRAM_SIZE=80 GiB) the real F2 map
 // over a sparse model: DDR4 AXI [0, 64 GiB) and HBM AXI [64 GiB,
 // 80 GiB) = SoC PA 0x8000_0000 .. 0x14_7FFF_FFFF.
 //
@@ -54,7 +54,7 @@
 //     the rest of that line, at most 1M cycles).
 // Exit status: 0 pass, 1 fail (tohost != 1, fail string, harness check), 2
 // timeout/usage, 4 AXI protocol violation.
-#include "Vsigil_fpga_top.h"
+#include "Vslop_fpga_top.h"
 #include "verilated.h"
 #include "axi4_slave_model.h"
 
@@ -74,7 +74,7 @@
 
 namespace {
 constexpr uint64_t kRamBase = 0x80000000ULL;  // SoC address
-#ifdef SIGIL_F2_MAP
+#ifdef SLOP_F2_MAP
 constexpr uint64_t kRamSize = 0x1400000000ULL;  // 80 GiB: DDR4 + HBM
 constexpr uint64_t kDdrSize = 0x1000000000ULL;  // 64 GiB
 #else
@@ -193,7 +193,7 @@ int main(int argc, char** argv) {
       return 2;
     }
   }
-#ifdef SIGIL_F2_MAP
+#ifdef SLOP_F2_MAP
   SparseMem ram;
   ram.AddRegion(0, kDdrSize);                      // DDR4
   ram.AddRegion(kDdrSize, kRamSize - kDdrSize);    // HBM
@@ -215,7 +215,7 @@ int main(int argc, char** argv) {
   Axi4SlaveModel axi(axi_cfg, kDw, kDdrBase, &ddr);
 #endif
   // Images (and pokes) only; with clear = false the rest of RAM is kept
-  // and, like sigil_host, images in the pmem window (0xC_8000_0000 ..
+  // and, like slop_host, images in the pmem window (0xC_8000_0000 ..
   // 0x10_7FFF_FFFF) are not reloaded (a reboot after a finisher 0x7777).
   auto load_all = [&](bool clear) {
     if (clear) ram_clear();
@@ -272,7 +272,7 @@ int main(int argc, char** argv) {
 
   VerilatedContext context;
   context.commandArgs(argc, argv);
-  const std::unique_ptr<Vsigil_fpga_top> dut{new Vsigil_fpga_top{&context}};
+  const std::unique_ptr<Vslop_fpga_top> dut{new Vslop_fpga_top{&context}};
   dut->clk_i = 0;
   dut->rst_ni = 0;
   dut->soc_reset_req_i = 1;
@@ -339,7 +339,7 @@ int main(int argc, char** argv) {
                  unsigned(dut->eng_rerr_o), int(dut->eng_fail_o));
   };
   if (engine_test) {
-#ifdef SIGIL_F2_MAP
+#ifdef SLOP_F2_MAP
     const uint64_t fill_base = 0x100000000ULL - 0x4000, fill_size = 0x8000;   // across 4 GiB
     const uint64_t pat_base = kDdrSize - 0x4000, pat_size = 0x8000;          // DDR4 end / HBM start
 #else

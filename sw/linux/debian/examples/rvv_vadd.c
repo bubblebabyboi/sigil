@@ -1,4 +1,4 @@
-/* User-space vector on Sigil: Zve64d (VLEN 512), not full V. Build
+/* User-space vector on Slopcore: Zve64d (VLEN 512), not full V. Build
  * with -march=rv64gc_zve64d. Asks the kernel (riscv_hwprobe) whether
  * Zve64d is there, then runs a strip-mined daxpy and an int64 sum
  * with the RVV intrinsics and checks them against scalar code. */
