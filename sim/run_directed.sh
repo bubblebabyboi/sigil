@@ -236,3 +236,16 @@ run pipe53_page_rand_1 pipe53_page_rand_1_directed.bin 8000000
 run pipe53_page_rand_2 pipe53_page_rand_2_directed.bin 8000000
 run pipe53_page_rand_hlv_1 pipe53_page_rand_hlv_1_directed.bin 8000000
 run pipe53_page_rand_vu_1 pipe53_page_rand_vu_1_directed.bin 8000000
+# An interrupt is not taken after the CSR write that disables it, with
+# an uncached load stalling MEM inside the MIE window (issue #81).
+for o in $(seq 300 380); do
+  echo "[$TAG] core_tb irq_mie_io_sweep_directed.bin --irq-timer-after $o ${EXTRA[*]} --mem-seed $seed"
+  COV_FILE="${COV_PREFIX}_mieio_${o}_${TAG}.dat" "$TB" irq_mie_io_sweep_directed.bin \
+    --irq-timer-after "$o" "${EXTRA[@]}" --mem-seed "$seed" > "mie_io_${o}_${TAG}.log" 2>&1 ||
+    { echo "offset $o:"; cat "mie_io_${o}_${TAG}.log"; exit 1; }
+done
+echo "CORE TB PASS irq_mie_io_sweep_directed.bin [$TAG] (81/81 IRQ offsets 300..380)"
+seed=$((seed + 1))
+# mstatus/sstatus right behind an FP load sees FS = Dirty and does not
+# write the old FS back (issue #82).
+run fs_dirty_load fs_dirty_load_directed.bin

@@ -597,6 +597,12 @@ module slop_core import slop_pkg::*, slop_cache_pkg::*; (
                         exmem_ctrl_q.mem_read && !exmem_exc_q &&
                         !mem_exc && !mem_stall;
   assign fp_dirty = fp_dirty_ex || fp_dirty_mem;
+  // The same load seen without the end-of-MEM verdict (registered
+  // state only): a CSR op in EX commits only when the load leaves MEM
+  // without a trap, and re-reads until then (#82).
+  logic fp_load_pend;
+  assign fp_load_pend = exmem_valid_q && exmem_ctrl_q.fp_rd &&
+                        exmem_ctrl_q.mem_read && !exmem_exc_q;
 
   // Vector datapath: arithmetic/permutation/mask ops run in
   // the element-serial vector unit (slop_vec) while the
@@ -2026,6 +2032,7 @@ module slop_core import slop_pkg::*, slop_cache_pkg::*; (
       .fflags_we_i   (csr_fflags_we || vec_fflags_we),
       .fflags_i      (vec_fflags_we ? vec_fflags : fpu_flags),
       .fp_dirty_i    (fp_dirty),
+      .fp_load_pend_i(fp_load_pend),
       .vec_vs_o      (csr_vec_vs),
       .vtype_o       (csr_vtype),
       .vl_o          (csr_vl),

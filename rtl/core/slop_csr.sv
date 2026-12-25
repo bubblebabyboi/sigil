@@ -82,6 +82,11 @@ module slop_csr #(
     input  wire        fflags_we_i,   // OR flags from the FPU
     input  wire [4:0]  fflags_i,
     input  wire        fp_dirty_i,    // an FP reg write commits
+    // An older FP load is in MEM: FS goes Dirty (fp_dirty_i) on the edge
+    // it leaves, which is the edge the CSR op in EX commits on. The CSR
+    // op reads FS (and SD) as Dirty already, so it neither misses the
+    // Dirty nor writes the old FS back over it (#82).
+    input  wire        fp_load_pend_i,
     // Vector state (stage 8)
     output logic [1:0] vec_vs_o,      // effective mstatus.VS
     output logic [63:0] vtype_o,
@@ -324,6 +329,10 @@ module slop_csr #(
     end
   end
 
+  // FS = Dirty and SD, ORed into the status reads below (#82).
+  logic [63:0] fs_pend;
+  assign fs_pend = fp_load_pend_i ? ((64'd3 << 13) | (64'd1 << 63)) : 64'd0;
+
   always_comb begin
     csr_exists = 1'b1;
     csr_rdata = 64'd0;
@@ -335,8 +344,8 @@ module slop_csr #(
       12'h009: csr_rdata = {63'd0, vxsat_q};                      // vxsat
       12'h00A: csr_rdata = {62'd0, vxrm_q};                       // vxrm
       12'h00F: csr_rdata = {61'd0, vxrm_q, vxsat_q};              // vcsr
-      12'h100: csr_rdata = virt_q ? vsstatus_val :
-                           (mstatus_o & SSTATUS_MASK);          // sstatus
+      12'h100: csr_rdata = (virt_q ? vsstatus_val :
+                            (mstatus_o & SSTATUS_MASK)) | fs_pend;  // sstatus
       12'h104: csr_rdata = virt_q ? vsie_val :
                            (mie_q & mideleg_q & 64'hAAA);       // sie
       12'h105: csr_rdata = virt_q ? vstvec_q : stvec_q;           // stvec
@@ -372,7 +381,7 @@ module slop_csr #(
       12'h64A: csr_rdata = htinst_q;                              // htinst
       12'h680: csr_rdata = hgatp_q;                               // hgatp
       12'hE12: csr_rdata = 64'd0;                                 // hgeip
-      12'h300: csr_rdata = mstatus_o;                             // mstatus
+      12'h300: csr_rdata = mstatus_o | fs_pend;                   // mstatus
       12'h301: csr_rdata = 64'h8000_0000_0034_11AF;               // misa: RV64 IMABC FDHV SU
       12'h302: csr_rdata = medeleg_q;                             // medeleg
       12'h303: csr_rdata = mideleg_q | 64'h444;  // VS ints always delegated                             // mideleg
@@ -628,7 +637,10 @@ module slop_csr #(
     else if (wr_en_i) trace_chk_q <= 1'b1;
   end
   always_ff @(posedge clk_i) begin
-    if (trace_chk_q && (addr_i == trace_waddr_q) && (trace_wval != csr_rdata))
+    // The read port alone shows an FP load still in MEM as FS = Dirty.
+    if (trace_chk_q && (addr_i == trace_waddr_q) &&
+        ((((addr_i == 12'h100) || (addr_i == 12'h300)) ? (trace_wval | fs_pend)
+                                                      : trace_wval) != csr_rdata))
       $error("slop_csr: trace read mux disagrees with the read port for CSR %03h", addr_i);
   end
 `endif
