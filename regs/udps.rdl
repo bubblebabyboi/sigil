@@ -1,4 +1,4 @@
-// What a RISC-V CSR has beyond plain SystemRDL. gen_regs.py reads these.
+// What a RISC-V CSR has beyond plain SystemRDL. gen_regs.cpp reads these.
 
 // ---- registers ----
 // Section of the RISC-V specification that defines the register.
