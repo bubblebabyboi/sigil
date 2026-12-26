@@ -107,6 +107,21 @@ Its rows in §11–14 are kept as the record of what was measured;
 `sha256chain` and `sha256chain_bulk` now cover plain C, Zknh and RVV
 only.
 
+## CoreMark over time
+
+One row per merged core change: 20 iterations in simulation, `soc`
+memory, same binary throughout. Release notes quote this table.
+
+| Change | Cycles | CoreMark/MHz | Step | Total |
+|---|---:|---:|---:|---:|
+| Start of the performance work | 14,337,806 | 1.39 |  | 1.00x |
+| 64-bit fetch (#128) | 10,124,190 | 1.98 | 1.42x | 1.42x |
+| Branch prediction (#130) | 8,489,222 | 2.36 | 1.19x | 1.69x |
+| Cache hits without a stall (#136) | 7,318,686 | 2.73 | 1.16x | 1.96x |
+| Packed vector loads and stores (#140) | 7,318,686 | 2.73 | unchanged | 1.96x |
+| Target buffer for taken branches (#141) | 6,603,106 | 3.03 | 1.11x | 2.17x |
+| Pipelined multiplier (#142) | 6,415,186 | 3.12 | 1.03x | 2.23x |
+
 ## Contents
 
 1. [Quick start](#1-quick-start)
