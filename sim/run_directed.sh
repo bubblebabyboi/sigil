@@ -121,6 +121,7 @@ run ptw_drop ptw_drop_directed.bin
 # preempting cycle must not reach the data walk.
 run ptw_preempt ptw_preempt_directed.bin
 run ptw_preempt_cached ptw_preempt_cached_directed.bin
+run ptw_preempt_pmp ptw_preempt_pmp_directed.bin
 run ptw_preempt_twoload ptw_preempt_twoload_directed.bin
 # Review of that fix (issue #73): back-to-back preemptions, a
 # preemption with a trap in the same cycle (dropped read still in

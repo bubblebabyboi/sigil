@@ -2896,7 +2896,8 @@ module slop_core import slop_pkg::*, slop_cache_pkg::*; #(
       .walk_acc_o       (walk_acc),
       .walk_grant_i     (walk_grant),
       .walk_rdata_i     (drsp_rdata_i),
-      .walk_pmp_allow_i (pmp_allow_walk)
+      // A read that comes back was allowed when it was sent.
+      .walk_pmp_allow_i (pmp_allow_walk || !pmp_rdy[2])
   );
 
   // ------------------------------------------------------------

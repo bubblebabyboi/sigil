@@ -80,7 +80,7 @@ TESTS    := rv64i_directed rv64m_directed md_directed md_irq_directed md_kill_di
             trap_pa_fetch trap_pa_load \
             smc_fencei_directed amo_cache_directed mmio_bypass_directed \
             vm_sfence_cache_directed fp_hold_cache_directed ptw_drop_directed \
-            ptw_preempt_directed ptw_preempt_cached_directed ptw_preempt_twoload_directed \
+            ptw_preempt_directed ptw_preempt_cached_directed ptw_preempt_pmp_directed ptw_preempt_twoload_directed \
             ptw_preempt_b2b_directed ptw_preempt_trapdrop_directed ptw_preempt_hyp_directed \
             ptw_preempt_guest_directed ptw_gwidth_directed ptw_gwidth_load_directed \
             ptw_gwidth_redirect_directed ptw_ad_store_race_directed ptw_svadu_race_directed \
