@@ -1,9 +1,0 @@
-# Checks on 6d9bb6b (ship2), sigil-verify, 2026-12-26 UTC
-00:22:20 build ship2 core_tb rc=0
-00:22:45 build ship2 soc_rtl_tb rc=0
-00:22:52 build ship2 core_tb_fpga rc=0
-00:41:07 ACT ship2 fpga rc=1 1093s: 2577 pass 1 fail
-00:56:03 ACT ship2 default rc=1 607s: 2577 pass 1 fail
-01:07:34 linux boot ship2 rc=0 2680s bad-lines=0 | SOC RTL TB PASS (exit string at 260386637 cycles)
-01:07:53 random programs ship2-default: 90 pass 0 fail, 16093201 instructions
-01:07:53 random programs ship2-fpga: 90 pass 0 fail, 16093201 instructions
