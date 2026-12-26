@@ -32,7 +32,8 @@
 // Exit status: 0 pass (exit marker, tohost = 1, finisher power-off),
 // 1 fail (fail marker, tohost != 1, finisher fail code, hardware or
 // memory-test error), 2 timeout, 3 setup error, 4 console detached,
-// 5 reboot requested (with --on-reboot exit).
+// 5 reboot requested (with --on-reboot exit), 128 + N ended by signal N
+// (the SoC is held in reset and nothing is saved).
 #define _GNU_SOURCE
 #include <errno.h>
 #include <fcntl.h>
@@ -47,6 +48,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/file.h>
 #include <sys/mman.h>
 #include <sys/random.h>
 #include <sys/stat.h>
@@ -190,11 +192,40 @@ static void restore_tty(void) {
     tty_raw = false;
   }
 }
+// SIGINT, SIGTERM, SIGHUP and SIGPIPE end the run like a timeout does, so
+// the SoC does not keep running with nobody draining its UART (#75). The
+// second signal kills at once (SA_RESETHAND).
+static volatile sig_atomic_t stop_sig;
 static void on_signal(int sig) {
-  restore_tty();
-  signal(sig, SIG_DFL);
-  raise(sig);
+  if (sig == SIGPIPE) signal(SIGPIPE, SIG_IGN);
+  stop_sig = sig;
 }
+static void catch_signals(void) {
+  static const int sigs[] = {SIGINT, SIGTERM, SIGHUP, SIGPIPE};
+  for (size_t k = 0; k < sizeof sigs / sizeof sigs[0]; k++) {
+    struct sigaction old, sa;
+    memset(&sa, 0, sizeof sa);
+    sa.sa_handler = on_signal;
+    sa.sa_flags = SA_RESETHAND;
+    // nohup asks to survive a hangup. An ignored SIGINT only means a script
+    // started us in the background, so it is caught all the same.
+    if (sigs[k] == SIGHUP && sigaction(SIGHUP, NULL, &old) == 0 && old.sa_handler == SIG_IGN) continue;
+    sigaction(sigs[k], &sa, NULL);
+  }
+}
+
+// One slop_host per FPGA slot: two would share the UART FIFO and each lose
+// the bytes the other one reads (#75). The lock ends with the process.
+static void lock_slot(int slot) {
+  const char *dir = getenv("SLOP_LOCK_DIR");
+  char path[512];
+  snprintf(path, sizeof path, "%s/slop_host.slot%d.lock", dir ? dir : "/run", slot);
+  const int fd = open(path, O_CREAT | O_RDWR | O_CLOEXEC, 0644);
+  if (fd < 0) return;  // not root: attaching to the FPGA fails next
+  if (flock(fd, LOCK_EX | LOCK_NB) == 0) return;
+  if (errno == EWOULDBLOCK) die(3, "another slop_host is using FPGA slot %d (lock %s)", slot, path);
+}
+
 static void make_raw(void) {
   if (!isatty(0)) return;
   if (tcgetattr(0, &tty_saved) != 0) return;
@@ -205,8 +236,6 @@ static void make_raw(void) {
   if (tcsetattr(0, TCSAFLUSH, &t) == 0) {
     tty_raw = true;
     atexit(restore_tty);
-    signal(SIGTERM, on_signal);
-    signal(SIGHUP, on_signal);
   }
 }
 
@@ -863,6 +892,7 @@ int main(int argc, char **argv) {
   check_paths(loads, nloads, saves, nsaves, log_path);
 
   // ---- FPGA / AFI / clocks ------------------------------------------
+  if (!info_only) lock_slot(slot);
   if (fpga_mgmt_init() != 0) die(3, "fpga_mgmt_init failed (run as root on an F2 instance?)");
   if (afi) {
     struct fpga_mgmt_image_info img;
@@ -1048,6 +1078,7 @@ run_again:
   }
   wr(R_BOOT_PC_LO, (uint32_t)boot_pc);
   wr(R_BOOT_PC_HI, (uint32_t)(boot_pc >> 32));
+  if (reboots == 0) catch_signals();
   if (console) {
     make_raw();
     info("console: Ctrl-] detaches%s", tty_raw ? "" : " (stdin is not a terminal)");
@@ -1071,6 +1102,11 @@ run_again:
   bool detached = false;
   double last_status = 0, fin_seen = 0;
   for (;;) {
+    if (stop_sig) {
+      rc = 128 + stop_sig;
+      why = strsignal(stop_sig);
+      break;
+    }
     if (timeout > 0 && now_s() - t0 >= timeout) break;
     // Drain the UART (up to three bytes per read) while it has data.
     unsigned got = 0;
@@ -1229,7 +1265,8 @@ run_again:
 
   const double mhz = (double)(c1 - c0) / (t1 - t0) / 1e6;
   fprintf(stderr, "\n[slop_host] result: %s (%s) after %.3f s, %" PRIu64 " core cycles%s\n",
-          rc == 0 ? "PASS" : rc == 1 ? "FAIL" : rc == 2 ? "TIMEOUT" : rc == 4 ? "DETACHED" : "REBOOT",
+          rc == 0 ? "PASS" : rc == 1 ? "FAIL" : rc == 2 ? "TIMEOUT" : rc == 4 ? "DETACHED"
+          : rc > 128 ? "INTERRUPTED" : "REBOOT",
           why, t1 - t0, c1 - c0, reboots ? "" : "");
   if (reboots) fprintf(stderr, "[slop_host] reboots: %d\n", reboots);
   fprintf(stderr, "[slop_host] measured core clock: %.3f MHz (cycle counter / wall time; "
@@ -1247,7 +1284,8 @@ run_again:
     for (int k = 0; !(rd(R_STATUS) & ST_IN_RESET); k++)
       if (k > 100000) break;
   }
-  for (int k = 0; k < nsaves; k++) {
+  if (rc > 128 && nsaves) info("interrupted: nothing saved");
+  for (int k = 0; k < nsaves && rc <= 128; k++) {
     if (rc == 4 || keep_running) info("note: --save while the SoC runs (its L1 D$ may hold newer data)");
     save_range(&saves[k]);
   }
