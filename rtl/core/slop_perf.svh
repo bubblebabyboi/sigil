@@ -51,7 +51,8 @@
 //                        blocked by a FENCE.I in MEM, or the cycle ID
 //                        waits behind a write of a privileged CSR
 //   stk_loaduse          load-use interlock bubble
-//   stk_muldiv/fpu/vec   EX held by the M unit / FPU / vector unit
+//   stk_muldiv/fpu/vec   EX held by the M unit / FPU / vector unit, or
+//                        ID waiting for a multiply's result (muldiv)
 //   stk_other            reset or frozen (trap_halt_i) cycles
 /* verilator coverage_off */
   typedef enum int {
@@ -196,7 +197,8 @@
       perf_r_exmem_q <= perf_r_idex_q;
       if (!u_core.ex_hold) begin
         if (u_core.stall) begin
-          perf_t_idex_q <= u_core.lu_stall ? 5'(PE_STK_LOADUSE) : 5'(PE_STK_SERIAL);
+          perf_t_idex_q <= u_core.lu_stall ? 5'(PE_STK_LOADUSE) :
+                           u_core.mul_stall ? 5'(PE_STK_MULDIV) : 5'(PE_STK_SERIAL);
         end else if (u_core.flush) begin
           perf_t_idex_q <= u_core.ifid_valid_q ? perf_rtag : perf_t_ifid_q;
         end else if (u_core.irq_inject) begin

@@ -16,6 +16,7 @@ $CL_DIR/../../rtl/core/slop_fpregfile.sv
 $CL_DIR/../../rtl/core/slop_alu.sv
 $CL_DIR/../../rtl/core/slop_muldiv.sv
 $CL_DIR/../../rtl/core/slop_muldiv_mc.sv
+$CL_DIR/../../rtl/core/slop_mul_pipe.sv
 $CL_DIR/../../rtl/core/slop_fpu_pkg.sv
 $CL_DIR/../../rtl/core/slop_fpu.sv
 $CL_DIR/../../rtl/core/slop_bext_pkg.sv

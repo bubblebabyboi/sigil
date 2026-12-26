@@ -50,7 +50,9 @@
 // = req_i, no state. Kept as a reference and fallback.
 `default_nettype none
 module slop_muldiv_mc #(
-    parameter int unsigned COMB = 0   // 1: legacy single-cycle mode
+    parameter int unsigned COMB = 0,  // 1: legacy single-cycle mode
+    parameter int unsigned MUL = 1    // 0: divider only (COMB = 0); the
+                                      // core multiplies in slop_mul_pipe
 ) (
     input  wire         clk_i,
     input  wire         rst_ni,
@@ -140,7 +142,7 @@ module slop_muldiv_mc #(
     logic        is_mul, is_rem, sgn;
     logic [63:0] a_val, b_val, au, bu, a_mag, b_mag, spec;
     logic        div0, ovf, a_sx, b_sx;
-    assign is_mul = !funct3_i[2];
+    assign is_mul = (MUL != 0) && !funct3_i[2];
     assign is_rem = funct3_i[1];
     assign sgn    = !funct3_i[0];          // DIV/REM signed
     assign a_val  = word_op_i ? {{32{a_i[31]}}, a_i[31:0]} : a_i;
@@ -176,10 +178,14 @@ module slop_muldiv_mc #(
     // 33x33 signed -> 66-bit products (operands widen in the
     // assignment context, so each product is exact).
     /* verilator lint_off WIDTHEXPAND */
-    assign p_ll = a_lo * b_lo;
-    assign p_lh = $signed({1'b0, a_lo}) * b_hi;
-    assign p_hl = a_hi * $signed({1'b0, b_lo});
-    assign p_hh = a_hi * b_hi;
+    if (MUL != 0) begin : g_mul
+      assign p_ll = a_lo * b_lo;
+      assign p_lh = $signed({1'b0, a_lo}) * b_hi;
+      assign p_hl = a_hi * $signed({1'b0, b_lo});
+      assign p_hh = a_hi * b_hi;
+    end else begin : g_no_mul
+      assign {p_ll, p_lh, p_hl, p_hh} = '0;
+    end
     /* verilator lint_on WIDTHEXPAND */
 
     // ---------------- MUL2: sum and select ----------------------
@@ -319,7 +325,7 @@ module slop_muldiv_mc #(
     // (the new partial remainder is below the divisor).
     /* verilator lint_off UNUSEDSIGNAL */
     logic unused_mc;
-    assign unused_mc = ^{p_ll[65:64], w1_q[65:64], dq[0],
+    assign unused_mc = ^{a_hi, b_hi, a_lo, b_lo, p_ll[65:64], w1_q[65:64], dq[0],
                          s1[65:64], s2[65:64], s3[65:64]};
     /* verilator lint_on UNUSEDSIGNAL */
 

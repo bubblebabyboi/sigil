@@ -53,6 +53,7 @@ CORE_RTL := $(PKG) $(RTL)/slop_cache_pkg.sv $(RTL)/slop_regfile.sv \
             $(RTL)/slop_fpregfile.sv $(RTL)/slop_alu.sv \
             $(RTL)/slop_muldiv.sv \
             $(RTL)/slop_muldiv_mc.sv \
+            $(RTL)/slop_mul_pipe.sv \
             $(RTL)/slop_fpu_pkg.sv $(RTL)/slop_fpu.sv \
             $(RTL)/slop_bext_pkg.sv $(RTL)/slop_bext.sv \
             $(RTL)/slop_vregfile.sv \

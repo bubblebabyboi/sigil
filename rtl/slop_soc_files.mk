@@ -10,6 +10,7 @@ SLOP_SOC_RTL = \
   core/slop_alu.sv \
   core/slop_muldiv.sv \
   core/slop_muldiv_mc.sv \
+  core/slop_mul_pipe.sv \
   core/slop_fpu_pkg.sv \
   core/slop_fpu.sv \
   core/slop_bext_pkg.sv \
