@@ -27,9 +27,13 @@ VJFLAGS   := $(if $(BJOBS),--verilate-jobs 1 --build-jobs $(BJOBS),-j $(VJOBS))
 COV       ?= 1
 COVFLAGS_1 := --coverage-line --coverage-toggle
 COVFLAGS_0 := --coverage-user -O3
+# -O2 for the code that runs every cycle only. In -CFLAGS it would also
+# reach the run-once setup code (OPT_SLOW), where the coverage tables take
+# the compiler minutes to optimize for nothing.
+OPTFLAGS  := -MAKEFLAGS OPT_FAST=-O2 -MAKEFLAGS OPT_GLOBAL=-O2
 VFLAGS    := --cc --exe --build $(VJFLAGS) -Wall -Wno-DECLFILENAME \
              $(COVFLAGS_$(COV)) --assert -I$(RTL) \
-             -CFLAGS "-std=c++17 -O2" --Mdir
+             -CFLAGS -std=c++17 $(OPTFLAGS) --Mdir
 # The platform harness writes no coverage; build it without the
 # (expensive) coverage instrumentation for long OS boots.
 VFLAGS_FAST := --cc --exe --build $(VJFLAGS) -Wall -Wno-DECLFILENAME --assert -O3 -I$(RTL) \
@@ -719,6 +723,12 @@ core: $(BUILD)/core_tb $(addprefix $(BUILD)/,$(addsuffix .bin,$(TESTS)))
 core-par: $(BUILD)/core_tb $(addprefix $(BUILD)/,$(addsuffix .bin,$(TESTS)))
 	JOBS=$(CORE_JOBS) bash $(ROOT)/sim/run_directed_par.sh rand $(CORE_RAND_ARGS)
 	JOBS=$(CORE_JOBS) bash $(ROOT)/sim/run_directed_par.sh nocache --no-cache
+
+# One half of core-par each: CI runs them on two machines.
+CORE_PAR_rand    := rand $(CORE_RAND_ARGS)
+CORE_PAR_nocache := nocache --no-cache
+core-par-rand core-par-nocache: core-par-%: $(BUILD)/core_tb $(addprefix $(BUILD)/,$(addsuffix .bin,$(TESTS)))
+	JOBS=$(CORE_JOBS) bash $(ROOT)/sim/run_directed_par.sh $(CORE_PAR_$*)
 
 # Pull-request subset: every directed test program, with six offsets of
 # each interrupt-timing sweep instead of all of them.
