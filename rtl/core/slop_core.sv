@@ -237,6 +237,23 @@ module slop_core import slop_pkg::*, slop_cache_pkg::*; #(
   logic [1:0]  rsp_mask;
   assign rsp_ok = irsp_valid_i && ifq_pend_q && !ifq_drop_q;
   assign rsp_mask = irsp_wide_i ? 2'b11 : ifq_w1_q ? 2'b10 : 2'b01;
+  // Target buffer (#138): the doublewords at the last targets of jumps
+  // and taken branches, looked up with pc_q. When slot 0 is empty after
+  // a jump, a hit supplies it in the target's first IF cycle, and the
+  // I$ is free to fetch the doubleword after it. An entry was cacheable
+  // and wholly allowed by the PMP when stored (tb_nx_q: so was the next
+  // doubleword). Everything that can change the translation, the PMP,
+  // the privilege or the code empties the buffer (tb_kill). IF still
+  // translates and PMP-checks each word it consumes.
+  localparam int unsigned TB = 16;
+  logic [TB-1:0] tb_v_q, tb_nx_q;
+  logic [56:0]   tb_tag_q [TB];
+  logic [63:0]   tb_d_q [TB];
+  logic [3:0]    tb_idx;
+  logic          tb_hit, tb_use, tb_kill, tb_alloc, tb_tgt_q;
+  assign tb_idx = pc_q[6:3];
+  assign tb_hit = tb_v_q[tb_idx] && (tb_tag_q[tb_idx] == pc_q[63:7]);
+  assign tb_use = tb_hit && (fb_v_q[0] == 2'b00);
   // Slot contents including this cycle's response.
   logic [63:0] fb_d [2];
   logic [1:0]  fb_v [2];
@@ -247,13 +264,17 @@ module slop_core import slop_pkg::*, slop_cache_pkg::*; #(
       fb_d[s][31:0]  = fb_v_q[s][0] ? fb_q[s][31:0]  : irsp_rdata_i[31:0];
       fb_d[s][63:32] = fb_v_q[s][1] ? fb_q[s][63:32] : irsp_rdata_i[63:32];
     end
+    if (tb_use) begin
+      fb_v[0] = 2'b11;
+      fb_d[0] = tb_d_q[tb_idx];
+    end
   end
   logic        need_slot, need_w1, fetch_word_ok, need_held, same_page;
   logic [31:0] fetch_word;
   assign need_slot = straddle_q && pc_q[2];
   assign need_w1 = straddle_q ? !pc_q[2] : pc_q[2];
   assign fetch_word_ok = fb_v[need_slot][need_w1];
-  assign need_held = fb_v_q[need_slot][need_w1];
+  assign need_held = fb_v_q[need_slot][need_w1] || (tb_use && !need_slot);
   assign fetch_word = need_w1 ? fb_d[need_slot][63:32] : fb_d[need_slot][31:0];
   assign same_page = (pc_q[11:3] != 9'h1FF);
   // A translation miss, or a translated (non-faulting) fetch
@@ -274,6 +295,14 @@ module slop_core import slop_pkg::*, slop_cache_pkg::*; #(
       fp_known[fpa_slot_q] = 1'b1;
       fp_ok[fpa_slot_q] = fpa_allow;
     end
+    if (tb_hit) begin
+      fp_known[0] = 1'b1;
+      fp_ok[0] = 1'b1;
+      if (tb_nx_q[tb_idx]) begin
+        fp_known[1] = 1'b1;
+        fp_ok[1] = 1'b1;
+      end
+    end
   end
   assign fpa_slot = fp_known[0];
   assign fpa_set = mmu_if_ok && !fetch_fault && !straddle_q &&
@@ -282,7 +311,7 @@ module slop_core import slop_pkg::*, slop_cache_pkg::*; #(
   logic ifq_demand, ifq_ahead;
   assign ifq_demand = mmu_if_ok && !fetch_fault && !need_held;
   assign ifq_ahead = mmu_if_ok && !fetch_fault && need_held && !straddle_q &&
-                     (fb_v_q[1] == 2'b00) && fb_wide_q && same_page &&
+                     (fb_v_q[1] == 2'b00) && (fb_wide_q || tb_use) && same_page &&
                      fp_known[1] && fp_ok[1] && !(fetch_word_ok && bp_taken);
   assign ireq_valid_o = (ifq_demand || ifq_ahead) && !ifq_pend_q && !fencei_block;
   assign ireq_addr_o = need_held ? {mmu_if_pa[63:12], pc_q[11:3] + 9'd1, 3'b000}
@@ -1991,6 +2020,10 @@ module slop_core import slop_pkg::*, slop_cache_pkg::*; #(
   a_drsp: assert property (@(posedge clk_i) disable iff (!chk_live_q)
       drsp_valid_i |-> (dq_pend_q || (mem_issue && dreq_ready_i)))
     else $error("core: data response with no request");
+  a_tb_cached: assert property (@(posedge clk_i) disable iff (!chk_live_q)
+      tb_alloc |->
+      pma_cacheable(mmu_if_pa, cache_en_i, C0_BASE, C0_SIZE, C1_BASE, C1_SIZE))
+    else $error("core: uncached code in the target buffer");
   a_vls_pack: assert property (@(posedge clk_i) disable iff (!chk_live_q)
       (mem_issue && vls_is && vls_pack_q) |->
       ((dreq_be_o != 8'd0) && dreq_be_o[mem_va[2:0]] &&
@@ -2584,6 +2617,37 @@ module slop_core import slop_pkg::*, slop_cache_pkg::*; #(
   assign fb_kill = if_redirect || if_jump || (csr_we && csr_fetch_ctx);
   assign ifq_issue = ireq_valid_o && ireq_ready_i;
   assign ifq_left = ifq_pend_q && !irsp_valid_i;  // stays outstanding
+  // Target buffer upkeep. Slot 0 is stored while it still holds the
+  // doubleword of the last jump's target (tb_tgt_q).
+  assign tb_kill = trap_take || icache_inval_o || (csr_we && csr_fetch_ctx) ||
+                   (if_redirect && !(idex_ctrl_q.branch || idex_ctrl_q.jal ||
+                                     idex_ctrl_q.jalr));
+  assign tb_alloc = tb_tgt_q && !tb_hit && mmu_if_ok && !fetch_fault &&
+                    (fb_v[0] == 2'b11) && fp_known[0] && fp_ok[0] &&
+                    (fb_wide_q || (rsp_ok && !ifq_slot_q && irsp_wide_i));
+  always_ff @(posedge clk_i or negedge rst_ni) begin
+    if (!rst_ni) begin
+      tb_v_q <= '0;
+      tb_nx_q <= '0;
+      tb_tgt_q <= 1'b0;
+    end else begin
+      if (tb_alloc) begin
+        tb_v_q[tb_idx] <= 1'b1;
+        tb_nx_q[tb_idx] <= 1'b0;
+      end else if (tb_hit && same_page && fp_known[1] && fp_ok[1]) begin
+        tb_nx_q[tb_idx] <= 1'b1;
+      end
+      if (tb_kill) tb_v_q <= '0;
+      if (if_redirect || if_jump) tb_tgt_q <= 1'b1;
+      else if (if_shift) tb_tgt_q <= 1'b0;
+    end
+  end
+  always_ff @(posedge clk_i) begin
+    if (tb_alloc) begin
+      tb_tag_q[tb_idx] <= pc_q[63:7];
+      tb_d_q[tb_idx] <= fb_d[0];
+    end
+  end
   always_ff @(posedge clk_i or negedge rst_ni) begin
     if (!rst_ni) begin
       for (int s = 0; s < 2; s++) begin
@@ -2609,7 +2673,8 @@ module slop_core import slop_pkg::*, slop_cache_pkg::*; #(
       fb_v_q[1] <= if_shift ? 2'b00 : fb_v[1];
       fb_q[1]   <= fb_d[1];
       fb_wide_q <= if_shift ? (fb_wide1_q || (rsp_ok && ifq_slot_q && irsp_wide_i))
-                            : (fb_wide_q || (rsp_ok && !ifq_slot_q && irsp_wide_i));
+                            : (fb_wide_q || tb_use ||
+                               (rsp_ok && !ifq_slot_q && irsp_wide_i));
       fb_wide1_q <= !if_shift && (fb_wide1_q || (rsp_ok && ifq_slot_q && irsp_wide_i));
       // Outstanding request.
       if (irsp_valid_i) ifq_pend_q <= 1'b0;

@@ -211,11 +211,23 @@ Pipeline behaviour:
   also picks the next `pc_q`:
   - a conditional branch follows its two-bit counter (64 counters,
     indexed by `pc[6:1]`), a `jal` is always taken; the target comes
-    from the instruction itself, so there is no target buffer;
+    from the instruction itself;
   - a return (`jalr` from `x1`/`x5` that does not link) goes to the top
     of a 4-entry return stack, which calls push. The stack pointer is
     restored from its EX copy on a flush;
   - other indirect jumps are not predicted.
+
+  The fetch after a predicted jump has no empty cycle if the target
+  buffer (#138) holds the target: 16 entries, direct-mapped by
+  `pc[6:3]`, each with the doubleword at a recent target and its whole
+  virtual address as tag. A hit fills buffer slot 0 in the target's
+  first cycle, while the I$ fetches the doubleword after it. Only
+  cacheable doublewords that the PMP allows as a whole are stored. The
+  word consumed is still translated and PMP-checked, and a trap, any
+  flush not caused by a jump or branch (xRET, `sfence`, `hfence`,
+  `fence.i`), I$ invalidation, or a CSR write to `satp`, `vsatp`,
+  `hgatp` or the PMP empties the target buffer
+  (`target_buffer_directed.S`).
 
   EX compares the guess with the outcome (`ex_mispredict`) and flushes
   IF/ID and ID/EX if it was wrong, the same two slots as before. The

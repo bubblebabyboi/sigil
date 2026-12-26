@@ -54,13 +54,45 @@ way, against #110, in the `fpga` configuration:
 | `sgemm` | 1,376,180 | 1,238,964 | 1.11x |
 
 64-bit elements and scalar code are unchanged, and none of the regions
-measured (CoreMark, Dhrystone, kernels, `micro_vec`) got slower. The
-tables in §11–14 are from before these four changes.
+measured (CoreMark, Dhrystone, kernels, `micro_vec`) got slower.
+
+The target buffer for taken branches (#138) is built too. Measured the
+same way, against #111, with the same scalar counts in `default` and
+`fpga`:
+
+| Cycles | Before | After | Speedup |
+|---|---:|---:|---:|
+| CoreMark, 20 iterations | 7,318,686 | 6,603,106 | 1.11x |
+| Dhrystone, 2,000 runs | 1,354,229 | 1,238,234 | 1.09x |
+| Tight loop (`micro_pipe`) | 12,329 | 8,231 | 1.50x |
+| Call and return (`micro_pipe`) | 20,571 | 14,812 | 1.39x |
+| `memset` in C | 8,401 | 6,345 | 1.32x |
+| `vadd_i32` in C | 41,679 | 33,492 | 1.24x |
+
+CoreMark is now 3.03 per MHz, and `stk_fetch_lat` fell from 14.4% to
+4.2% of its cycles. None of the 153 measured regions got slower. The
+long runs of jumps in `br_taken` and `jal` did not gain: the buffer has
+16 entries, so it helps loops and hot calls. The tables in §11–14 are from before these five
+changes.
 
 The hash and field engine ("accelerator") was removed on 2026-12-26.
 Its rows in §11–14 are kept as the record of what was measured;
 `sha256chain` and `sha256chain_bulk` now cover plain C, Zknh and RVV
 only.
+
+## CoreMark over time
+
+One row per merged core change: 20 iterations in simulation, `soc`
+memory, same binary throughout. Release notes quote this table.
+
+| Change | Cycles | CoreMark/MHz | Step | Total |
+|---|---:|---:|---:|---:|
+| Start of the performance work | 14,337,806 | 1.39 |  | 1.00x |
+| 64-bit fetch (#128) | 10,124,190 | 1.98 | 1.42x | 1.42x |
+| Branch prediction (#130) | 8,489,222 | 2.36 | 1.19x | 1.69x |
+| Cache hits without a stall (#136) | 7,318,686 | 2.73 | 1.16x | 1.96x |
+| Packed vector loads and stores (#140) | 7,318,686 | 2.73 | unchanged | 1.96x |
+| Target buffer for taken branches (#141) | 6,603,106 | 3.03 | 1.11x | 2.17x |
 
 ## Contents
 
