@@ -23,7 +23,7 @@ CORE_RTL := rtl/core/slop_pkg.sv rtl/core/slop_cache_pkg.sv rtl/core/slop_regfil
             rtl/core/slop_vregfile.sv \
             rtl/core/slop_vec_pkg.sv rtl/core/slop_vec.sv \
             rtl/core/slop_rvc.sv \
-            rtl/core/slop_decoder.sv rtl/core/slop_csr.sv \
+            rtl/core/slop_decoder.sv rtl/core/slop_pmp.sv rtl/core/slop_csr.sv \
             rtl/core/slop_mmu.sv \
             rtl/core/slop_core.sv
 # L1 caches + CPU wrapper (top: slop_cpu); the cache package

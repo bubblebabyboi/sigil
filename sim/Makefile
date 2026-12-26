@@ -60,7 +60,7 @@ CORE_RTL := $(PKG) $(RTL)/slop_cache_pkg.sv $(RTL)/slop_regfile.sv \
             $(RTL)/slop_vec_pkg.sv $(RTL)/slop_vec.sv \
             $(RTL)/slop_rvc.sv \
             $(RTL)/slop_decoder.sv \
-            $(RTL)/slop_csr.sv $(RTL)/slop_mmu.sv \
+            $(RTL)/slop_pmp.sv $(RTL)/slop_csr.sv $(RTL)/slop_mmu.sv \
             $(RTL)/slop_core.sv
 # L1 caches + CPU wrapper (slop_cpu is the harness top).
 CACHE_RTL := $(RTL)/slop_cache_pkg.sv $(RTL)/slop_sram_sp.sv \
@@ -187,26 +187,26 @@ regfile: $(BUILD)/regfile_tb $(BUILD)/regfile_lvt_tb
 	cd $(BUILD) && COV_FILE=cov_regfile_lvt.dat ./regfile_lvt_tb
 
 ## ---- CSR / privileged unit test ------------------------------------------
-$(BUILD)/csr_tb: $(ROOT)/tb/cpp/csr_tb.cpp $(RTL)/slop_csr.sv | $(BUILD) $(OBJ)
+$(BUILD)/csr_tb: $(ROOT)/tb/cpp/csr_tb.cpp $(RTL)/slop_pmp.sv $(RTL)/slop_csr.sv | $(BUILD) $(OBJ)
 	$(VERILATOR) $(VFLAGS) $(OBJ)/csr --top-module slop_csr \
-	  -o $(abspath $(BUILD)/csr_tb) $(RTL)/slop_csr.sv \
+	  -o $(abspath $(BUILD)/csr_tb) $(RTL)/slop_pmp.sv $(RTL)/slop_csr.sv \
 	  $(abspath $(ROOT)/tb/cpp/csr_tb.cpp)
 
 # FPGA_TIMING form (#53): write-intent read-only check, parallel PMP.
 # (1'b1: CI's Verilator 5.020 -Wall rejects a 32-bit 1 for the bit parameter.)
-$(BUILD)/csr_tb_fpga: $(ROOT)/tb/cpp/csr_tb.cpp $(RTL)/slop_csr.sv | $(BUILD) $(OBJ)
+$(BUILD)/csr_tb_fpga: $(ROOT)/tb/cpp/csr_tb.cpp $(RTL)/slop_pmp.sv $(RTL)/slop_csr.sv | $(BUILD) $(OBJ)
 	$(VERILATOR) $(VFLAGS) $(OBJ)/csr_fpga --top-module slop_csr "-GFPGA_TIMING=1'b1" \
-	  -o $(abspath $(BUILD)/csr_tb_fpga) $(RTL)/slop_csr.sv \
+	  -o $(abspath $(BUILD)/csr_tb_fpga) $(RTL)/slop_pmp.sv $(RTL)/slop_csr.sv \
 	  $(abspath $(ROOT)/tb/cpp/csr_tb.cpp)
 
 # The RTL against the CSR description (regs/slop_csrs.rdl via csr_desc.h).
-CSRDESC_SRC := $(ROOT)/tb/cpp/csr_desc_tb.cpp $(ROOT)/tb/cpp/csr_desc.h $(RTL)/slop_csr.sv
+CSRDESC_SRC := $(ROOT)/tb/cpp/csr_desc_tb.cpp $(ROOT)/tb/cpp/csr_desc.h $(RTL)/slop_pmp.sv $(RTL)/slop_csr.sv
 $(BUILD)/csr_desc_tb: $(CSRDESC_SRC) | $(BUILD) $(OBJ)
 	$(VERILATOR) $(VFLAGS) $(OBJ)/csrdesc --top-module slop_csr \
-	  -o $(abspath $@) $(RTL)/slop_csr.sv $(abspath $<)
+	  -o $(abspath $@) $(RTL)/slop_pmp.sv $(RTL)/slop_csr.sv $(abspath $<)
 $(BUILD)/csr_desc_tb_fpga: $(CSRDESC_SRC) | $(BUILD) $(OBJ)
 	$(VERILATOR) $(VFLAGS) $(OBJ)/csrdesc_fpga --top-module slop_csr "-GFPGA_TIMING=1'b1" \
-	  -o $(abspath $@) $(RTL)/slop_csr.sv $(abspath $<)
+	  -o $(abspath $@) $(RTL)/slop_pmp.sv $(RTL)/slop_csr.sv $(abspath $<)
 
 csr-desc: $(BUILD)/csr_desc_tb $(BUILD)/csr_desc_tb_fpga
 	cd $(BUILD) && COV_FILE=cov_csr_desc.dat ./csr_desc_tb
