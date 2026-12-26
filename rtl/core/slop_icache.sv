@@ -36,6 +36,7 @@ module slop_icache import slop_cache_pkg::*; #(
     input  wire        req_valid_i,
     output logic       req_ready_o,
     input  wire [63:0] req_addr_i,
+    input  wire        req_spec_i,   // may be on a wrong path: no uncached fetch
     output logic       rsp_valid_o,
     output logic [63:0] rsp_rdata_o,
     output logic       rsp_wide_o,
@@ -170,7 +171,7 @@ module slop_icache import slop_cache_pkg::*; #(
     bus_req_be_o = r_addr_q[2] ? 8'hF0 : 8'h0F;
     unique case (state_q)
       S_IDLE: begin
-        req_ready_o = 1'b1;
+        req_ready_o = req_cacheable || !req_spec_i;
         tag_addr = f_idx(req_addr_i);
         data_addr = {f_idx(req_addr_i), f_beat(req_addr_i)};
         // FPGA_TIMING (#53): read the arrays in every idle cycle (as
@@ -222,7 +223,7 @@ module slop_icache import slop_cache_pkg::*; #(
         S_IDLE: begin
           // FPGA_TIMING (#53): r_addr_q loads in every idle cycle.
           if (FPGA_TIMING || req_valid_i) r_addr_q <= req_addr_i;
-          if (req_valid_i) state_q <= req_cacheable ? S_RD_NEXT : S_UNC_REQ;
+          if (req_valid_i && req_ready_o) state_q <= req_cacheable ? S_RD_NEXT : S_UNC_REQ;
         end
         S_LOOKUP: begin
           if (hit) begin

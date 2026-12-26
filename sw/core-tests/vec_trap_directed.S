@@ -3,7 +3,8 @@
 //  1-2: an M-timer interrupt that arrives while a long vector op
 //       (vmacc e64 m8, ~0.5k cycles each) holds EX is taken at the
 //       next instruction boundary (mepc = the instruction after
-//       the vmacc) and the op is neither cut short nor replayed:
+//       the vmacc; the loop's other two instructions if it arrives
+//       in the few cycles between two vmaccs) and the op is neither cut short nor replayed:
 //       the non-idempotent vmacc accumulates exactly 20 times.
 //  3:   indexed load with a misaligned element 2: elements 0-1
 //       commit, element 2+ untouched, vstart = 2, tval = address.
@@ -70,7 +71,12 @@ irq_after_vmacc:
     la a1, irq_epc
     ld a2, 0(a1)
     la a3, irq_after_vmacc
-    bne a2, a3, fail                 // ... right after a vmacc
+    sub a2, a2, a3                   // ... right after a vmacc (0), or
+    addi a2, a2, 4                   // at another boundary of the loop
+    li a3, 8                         // (-4, 4) if it came in between
+    bgtu a2, a3, fail
+    andi a2, a2, 3
+    bnez a2, fail
     li t0, 2
     li a1, 20
     vmseq.vx v1, v16, a1

@@ -68,8 +68,9 @@
     PE_RET_JAL, PE_RET_JALR, PE_RET_MUL, PE_RET_DIV, PE_RET_FP, PE_RET_VEC,
     PE_RET_VLS, PE_RET_VSET, PE_RET_CSR, PE_RET_FENCE, PE_RET_SYSTEM,
     PE_RET_RVC,  // compressed (16-bit) instructions, any class
-    // Redirect / flush events (counted when the flush takes effect).
-    PE_BR_TAKEN, PE_JAL_REDIR, PE_JALR_REDIR, PE_XRET_FLUSH, PE_FENCEI_FLUSH,
+    // Taken branches, then redirect / flush events (counted when the flush
+    // takes effect): PE_BR_MISS = branches predicted the wrong way.
+    PE_BR_TAKEN, PE_BR_MISS, PE_JAL_REDIR, PE_JALR_REDIR, PE_XRET_FLUSH, PE_FENCEI_FLUSH,
     PE_SFENCE_FLUSH, PE_SQUASH_ID, PE_SQUASH_IF, PE_TRAP_EXC, PE_TRAP_IRQ,
     // Raw stall / busy cycles (overlapping, not exclusive).
     PE_LOADUSE_CYC, PE_MULDIV_BUSY, PE_FPU_BUSY, PE_VEC_BUSY, PE_VEC_EX_STALL,
@@ -258,7 +259,9 @@
       perf_inc[int'(PE_RET_ALU) + int'(perf_c_memwb_q)] = 1'b1;
       perf_inc[PE_RET_RVC] = perf_r_memwb_q;
     end
-    perf_inc[PE_BR_TAKEN] = perf_flush_upd && u_core.idex_ctrl_q.branch;
+    perf_inc[PE_BR_TAKEN] = perf_upd && u_core.idex_valid_q && !u_core.idex_exc_q &&
+        !u_core.ex_illegal && u_core.idex_ctrl_q.branch && u_core.branch_taken;
+    perf_inc[PE_BR_MISS] = perf_flush_upd && u_core.idex_ctrl_q.branch;
     perf_inc[PE_JAL_REDIR] = perf_flush_upd && u_core.idex_ctrl_q.jal;
     perf_inc[PE_JALR_REDIR] = perf_flush_upd && u_core.idex_ctrl_q.jalr;
     perf_inc[PE_XRET_FLUSH] = perf_flush_upd && u_core.ex_ret;

@@ -48,7 +48,8 @@ ALU, load/store datapath) got verified with zero hazard noise, and
 stage 2 reused the same modules inside a classic 5-stage pipeline
 — full forwarding to EX (EX/MEM and MEM/WB) plus a WB→ID bypass,
 one load-use bubble, all control transfers resolved in EX
-(predict not-taken, two flushed slots), and exceptions carried to
+(predict not-taken at first; IF predicts them since #57, see
+"Branch prediction" below), and exceptions carried to
 WB so a trapping instruction and everything younger perform no
 writes. The M-unit divider was combinational in stage 2 (a
 correctness vehicle); the multi-cycle `slop_muldiv_mc` with
@@ -200,6 +201,24 @@ Pipeline behaviour:
   buffered and allowed, else two. A flush or trap, and a CSR
   write to `satp`, `vsatp`, `hgatp` or the PMP, empties the
   buffer and marks an outstanding fetch stale (`ifq_drop_q`).
+- **Branch prediction** (#57). When IF hands an instruction to ID, it
+  also picks the next `pc_q`:
+  - a conditional branch follows its two-bit counter (64 counters,
+    indexed by `pc[6:1]`), a `jal` is always taken; the target comes
+    from the instruction itself, so there is no target buffer;
+  - a return (`jalr` from `x1`/`x5` that does not link) goes to the top
+    of a 4-entry return stack, which calls push. The stack pointer is
+    restored from its EX copy on a flush;
+  - other indirect jumps are not predicted.
+
+  EX compares the guess with the outcome (`ex_mispredict`) and flushes
+  IF/ID and ID/EX if it was wrong, the same two slots as before. The
+  counters and the stack are hints only and need no invalidation.
+- **Uncached fetches are never speculative** (#131). `ireq_spec_o`
+  is high while any older instruction is in the pipeline, and the I$
+  does not accept an uncached fetch until it is low. So a wrong path,
+  or the instructions behind one that will trap, cannot reach a device
+  mapped as executable. Cached fetches ignore it.
 - **MEM** issues its access only when no older instruction is
   trapping (`!trap_fire`), so a MEM access is never abandoned;
   the whole pipeline holds (`mem_stall`) until the final

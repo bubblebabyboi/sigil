@@ -111,6 +111,7 @@ int main(int argc, char** argv) {
     dut->cache_en_i = cache_en;
     dut->inval_i = 0;
     dut->req_valid_i = 0;
+    dut->req_spec_i = 0;
     dut->bus_req_ready_i = 0;
     dut->bus_rsp_valid_i = 0;
     dut->eval();
@@ -151,6 +152,8 @@ int main(int argc, char** argv) {
       dut->inval_i = inval;
       dut->req_valid_i = have_req;
       dut->req_addr_i = req_addr;
+      const bool spec = rnd(3) == 0;
+      dut->req_spec_i = spec;
       dut->clk_i = 0;
       MbusDrive(&bus, dut.get());
       dut->eval();
@@ -194,6 +197,7 @@ int main(int argc, char** argv) {
       const bool fire = have_req && dut->req_ready_o;
       if (fire) {
         CHECK(!pending, "accept while outstanding");
+        CHECK(!spec || (cache_en && Cacheable(req_addr)), "speculative uncached fetch accepted");
         pending = true;
         inflight_addr = req_addr;
         // A request accepted in the same cycle as inval_i is

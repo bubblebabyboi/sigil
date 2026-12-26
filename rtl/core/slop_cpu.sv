@@ -85,7 +85,7 @@ module slop_cpu import slop_cache_pkg::*; #(
     output logic [63:0] dbg_st_wdata_o,
     output logic [63:0] dbg_fetch_pa_o   // current fetch PA (diagnostics)
 );
-  logic        ireq_valid, ireq_ready, irsp_valid, ic_inval;
+  logic        ireq_valid, ireq_ready, ireq_spec, irsp_valid, ic_inval;
   logic [63:0] ireq_addr;
   logic [63:0] irsp_rdata;
   logic        irsp_wide;
@@ -101,6 +101,7 @@ module slop_cpu import slop_cache_pkg::*; #(
       .ireq_valid_o   (ireq_valid),
       .ireq_ready_i   (ireq_ready),
       .ireq_addr_o    (ireq_addr),
+      .ireq_spec_o    (ireq_spec),
       .irsp_valid_i   (irsp_valid),
       .irsp_rdata_i   (irsp_rdata),
       .irsp_wide_i    (irsp_wide),
@@ -151,6 +152,7 @@ module slop_cpu import slop_cache_pkg::*; #(
       .req_valid_i     (ireq_valid),
       .req_ready_o     (ireq_ready),
       .req_addr_i      (ireq_addr),
+      .req_spec_i      (ireq_spec),
       .rsp_valid_o     (irsp_valid),
       .rsp_rdata_o     (irsp_rdata),
       .rsp_wide_o      (irsp_wide),
