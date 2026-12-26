@@ -4,7 +4,7 @@
 #   slop-run program.bin           [-- slop_host options]
 #   slop-run some/dir              (a folder with .c files)
 set -euo pipefail
-AGFI=agfi-0c8aa56fde1a48495
+AGFI=agfi-001832f8948ac0d11
 SLOP=$HOME/slopcore
 srcs=(); extra=()
 while [ $# -gt 0 ]; do
