@@ -504,7 +504,7 @@ static void fdt_check_timebase(const char *path, uint8_t *fdt, size_t len) {
 // the closest of several tries. `half` is what is left of uncertainty.
 struct clk_point { uint64_t cyc; int64_t ns, half; };
 static struct clk_point clk_point(void) {
-  struct clk_point best = {.half = INT64_MAX};
+  struct clk_point best = {.half = INT64_MAX / 2};  // (doubled below)
 #ifdef SV_TEST
   best = (struct clk_point){.cyc = cycles(), .ns = (int64_t)(now_s() * 1e9)};
 #else
