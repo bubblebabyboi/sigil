@@ -69,15 +69,11 @@ oops-ptw-preempt: $(BUILD)/$(OOPS_CORE_TB) $(addprefix $(BUILD)/,$(addsuffix .bi
 # Every page-table-walker race test (all also in core-test) under
 # both checkers at the same three bus timings: the hunters' three,
 # the review's adversarial preemption tests (back-to-back, with a
-# trap, two-stage), the G-stage GPA-width-fault exits (fetch, data
-# and redirect consumers), the Svadu A/D atomicity tests and a
-# FENCE.I waiting in MEM during the A/D lock. Each
-# run's log is build/sim/oops_<test>_<n>.log; exit 1 on any FAIL,
+# trap, at every read of the walk), the Svadu A/D atomicity tests and
+# a FENCE.I waiting in MEM during the A/D lock. Each run's log is build/sim/oops_<test>_<n>.log; exit 1 on any FAIL,
 # stale walker response or PTWINV violation.
 OOPS_WALKER_TESTS := $(OOPS_PTW_TESTS) ptw_preempt_b2b_directed ptw_preempt_trapdrop_directed \
-                     ptw_preempt_hyp_directed ptw_preempt_guest_directed ptw_gwidth_directed \
-                     ptw_gwidth_load_directed ptw_gwidth_redirect_directed \
-                     ptw_ad_store_race_directed ptw_svadu_race_directed ptw_svadu_race_hyp_directed \
+                     ptw_preempt_sled_directed ptw_ad_store_race_directed ptw_svadu_race_directed \
                      ptw_lock_fencei_directed
 .PHONY: oops-ptw-walker
 oops-ptw-walker: $(BUILD)/$(OOPS_CORE_TB) $(addprefix $(BUILD)/,$(addsuffix .bin,$(OOPS_WALKER_TESTS)))

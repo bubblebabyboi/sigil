@@ -66,17 +66,12 @@ SPIKE_TRAPS = {
     "trap_store_access_fault": 7,
     "trap_user_ecall": 8,
     "trap_supervisor_ecall": 9,
-    "trap_virtual_supervisor_ecall": 10,
     "trap_machine_ecall": 11,
     "trap_instruction_page_fault": 12,
     "trap_load_page_fault": 13,
     "trap_store_page_fault": 15,
     "trap_double_trap": 16,
     "trap_software_check": 18,
-    "trap_instruction_guest_page_fault": 20,
-    "trap_load_guest_page_fault": 21,
-    "trap_virtual_instruction": 22,
-    "trap_store_guest_page_fault": 23,
 }
 
 XABI = ["zero", "ra", "sp", "gp", "tp", "t0", "t1", "t2", "s0", "s1",
@@ -86,11 +81,6 @@ FABI = ["ft0", "ft1", "ft2", "ft3", "ft4", "ft5", "ft6", "ft7", "fs0",
         "fs1", "fa0", "fa1", "fa2", "fa3", "fa4", "fa5", "fa6", "fa7",
         "fs2", "fs3", "fs4", "fs5", "fs6", "fs7", "fs8", "fs9", "fs10",
         "fs11", "ft8", "ft9", "ft10", "ft11"]
-# CSR bits whose value is implementation-defined and differs between the
-# two, left out of CSR-write comparisons (docs/VERIFICATION.md):
-# mideleg bit 12 (SGEIP) reads one on Spike with H even with no guest
-# external interrupts (GEILEN = 0); on Slopcore (GEILEN = 0) it reads zero.
-CSR_IMPL_DEFINED = {0x303: 1 << 12}
 # RV64 sstatus view of mstatus: SIE SPIE UBE SPP VS FS XS SUM MXR UXL SD.
 SSTATUS_MASK = ((1 << 1) | (1 << 5) | (1 << 6) | (1 << 8) | (3 << 9) | (3 << 13) |
                 (3 << 15) | (1 << 18) | (1 << 19) | (3 << 32) | (1 << 63))
@@ -335,8 +325,7 @@ def _diff(ref, dut):
         fm = lambda l: "[%s]" % ", ".join("0x%x:%d=0x%x" % s for s in l)
         d.append("store: dut %s ref %s" % (fm(dut.m), fm(ref.m)))
     for a in sorted(set(ref.c) & set(dut.c)):
-        keep = ~CSR_IMPL_DEFINED.get(a, 0)
-        if ref.c[a] & keep != dut.c[a] & keep:
+        if ref.c[a] != dut.c[a]:
             d.append("csr 0x%03x (%s): dut 0x%x ref 0x%x" % (
                 a, CSR_NAMES.get(a, "?"), dut.c[a], ref.c[a]))
     # Spike logs an sstatus write as the mstatus write it performs.

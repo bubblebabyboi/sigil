@@ -6,7 +6,7 @@
 //     ld a4, 0(s11)     # load2: TLB miss, another root entry
 // While load1 waits for its D$ refill, IF runs into a page whose
 // translation is not in the TLB and starts a fetch walk; the walk
-// cannot use the data port (MEM owns it) and waits in W_VS_READ.
+// cannot use the data port (MEM owns it) and waits in W_READ.
 // When load1 completes, load2 enters MEM with a TLB miss, so in
 // that same cycle the walker issues the fetch walk's root read
 // (MEM no longer needs the port) AND slop_mmu preempts the fetch

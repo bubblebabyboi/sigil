@@ -4,7 +4,7 @@
 // write must not put the old FS back. Every sequence runs with FS =
 // Clean before the load, behind an integer load that misses the D$, and
 // with 0..2 nops between the FP load and the CSR op.
-// Per mode (M: mstatus; S and VS: sstatus):
+// Per mode (M: mstatus; S: sstatus):
 //  1: csrr after fld    2: csrr after flw     3: csrs/csrc of SUM keep Dirty
 //  4: SD reads 1        5: csrrw returns Dirty, its new FS (Clean) wins
 // and in M only:
@@ -129,9 +129,6 @@ _start:
     mret
 smode:
     ALL sstatus
-    ecall                       // back to M: enter VS
-vsmode:
-    ALL sstatus
     li t1, EXIT
     sd x0, 0(t1)
 1:  j 1b
@@ -139,8 +136,6 @@ vsmode:
     .balign 64
 handler:
     csrr t5, mcause
-    li t6, 9                    // ecall from S
-    beq t5, t6, to_vs
     li t6, 5                    // load access fault: skip the fld
     bne t5, t6, fail
     csrr s6, mstatus
@@ -148,19 +143,6 @@ handler:
     csrr t5, mepc
     addi t5, t5, 4
     csrw mepc, t5
-    mret
-to_vs:
-    li s10, 48
-    csrs mstatus, s8            // mstatus.FS on for the guest
-    li t1, 1
-    slli t1, t1, 39             // MPV
-    csrs mstatus, t1
-    li t1, 0x1800
-    csrc mstatus, t1
-    li t1, 0x0800
-    csrs mstatus, t1
-    la t1, vsmode
-    csrw mepc, t1
     mret
 fail:
     li t1, EXIT

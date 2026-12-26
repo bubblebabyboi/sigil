@@ -73,7 +73,7 @@ _start:
     // 2: identity CSRs
     li t0, 2
     csrr a1, misa
-    li a2, 0x80000000003411AF      // MXL=2, I M A B C F D H V S U
+    li a2, 0x800000000034112F      // MXL=2, I M A B C F D V S U
     bne a1, a2, fail
     csrr a1, mhartid
     bne a1, x0, fail

@@ -2,8 +2,8 @@
 // the same PTE (issue #73 oops review, other-preemption-paths lens:
 // the walker's A/D update state loses the port to MEM).
 //
-// slop_mmu reads a leaf PTE in W_VS_READ and, if A (or D) must be
-// set, writes pte_q | A back in W_VS_UPD. Between the two the port
+// slop_mmu reads a leaf PTE in W_READ and, if A (or D) must be
+// set, writes pte_q | A back in W_UPD. Between the two the port
 // is arbitrated cycle by cycle and MEM has priority (walk_issue
 // needs !mem_needs_port). A fetch walk is younger than every
 // instruction in MEM, so an older store to the same PTE that

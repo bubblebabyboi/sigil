@@ -12,19 +12,16 @@ fetch page register at every boundary (+1 cycle), so the bubble lands
 between every producer/consumer pair of every kernel. Every other
 variant starts with SFENCE.VMA (cold TLB: fetch and data walks).
 
-The chain of variants runs three times, from one M-mode driver:
-  M  (bare: the reference), S (Sv39, 4K identity pages), VS (vsatp Sv39
-  identity under hgatp Sv39x4 identity: two-stage fetch and data).
-Each variant stores its two result registers and its instret delta
-(read after a jump, with MEM/WB drained, so exact); the S and VS
-results must equal the M results (the delta is not compared for the
-one variant an interrupt landed in). Interrupt-transparent (an M
+The chain of variants runs twice, from one M-mode driver: M (bare, the
+reference) and S (Sv39, 4K identity pages). Each variant stores its two
+result registers and its instret delta (read after a jump, with MEM/WB
+drained, so exact); the S results must equal the M results (the delta is
+not compared for the one variant an interrupt landed in). Interrupt-transparent (an M
 timer interrupt at any point returns to the interrupted instruction),
 so the test is also run with --irq-timer-after N sweeps.
-Exit store 0 = pass; else (mode << 16) | (variant + 1), mode 1 = S,
-2 = VS (+ 0x100 when only the instret delta differs); 0xE000 | mcause
-on an unexpected trap; 0xF000 | mode if a run did not store every
-result.
+Exit store 0 = pass; else (1 << 16) | (variant + 1) (+ 0x100 when only
+the instret delta differs); 0xE000 | mcause on an unexpected trap;
+0xF000 | mode if a run did not store every result.
 """
 import sys
 
@@ -223,7 +220,6 @@ def main():
         w("// " + line if line else "//")
     w(f"// {n} variants.")
     w("    .option arch, +v")
-    w("    .option arch, +h")
     w("    .option norvc")
     w("    .option norelax")
     w("    .text")
@@ -233,14 +229,10 @@ def main():
     w(f".equ RES, {RES:#x}")
     w("""
 .equ EXIT,   0x10000000
-.equ ROOT,   0x390000           // Sv39 (satp and vsatp): identity 4K, VA 0..4M
+.equ ROOT,   0x390000           // Sv39: identity 4K, VA 0..4M
 .equ L1,     0x391000
 .equ L0A,    0x392000
 .equ L0B,    0x393000
-.equ GROOT,  0x3A0000           // Sv39x4 (16 KiB): identity 4K, GPA 0..4M
-.equ GL1,    0x3A4000
-.equ GL0A,   0x3A5000
-.equ GL0B,   0x3A6000
 .equ MSTACK, 0x3F0000
 .equ TSTACK, 0x3F8000
 
@@ -258,11 +250,6 @@ _start:
     // clear the root/L1 tables (the L0 tables are written in full)
     li t1, ROOT
     li t2, L1 + 0x1000
-1:  sd x0, 0(t1)
-    addi t1, t1, 8
-    blt t1, t2, 1b
-    li t1, GROOT
-    li t2, GL1 + 0x1000
 1:  sd x0, 0(t1)
     addi t1, t1, 8
     blt t1, t2, 1b
@@ -286,45 +273,18 @@ _start:
     addi t2, t2, 8
     addi a0, a0, -1
     bnez a0, 1b
-    // Sv39x4: GROOT[0] -> GL1; GL1[0] -> GL0A, GL1[1] -> GL0B, GL1[128] EXIT
-    li t1, (GL1 >> 2) | 1
-    li t2, GROOT
-    sd t1, 0(t2)
-    li t2, GL1
-    li t1, (GL0A >> 2) | 1
-    sd t1, 0(t2)
-    li t1, (GL0B >> 2) | 1
-    sd t1, 8(t2)
-    li t1, (EXIT >> 2) | 0xD7
-    sd t1, 128 * 8(t2)
-    li t1, 0xDF                 // V R W X U A D
-    li t2, GL0A
-    li a0, 1024
-1:  sd t1, 0(t2)
-    li a1, (0x1000 >> 2)
-    add t1, t1, a1
-    addi t2, t2, 8
-    addi a0, a0, -1
-    bnez a0, 1b
     li t1, (8 << 60) | (ROOT >> 12)
     csrw satp, t1
-    csrw vsatp, t1
-    li t1, (8 << 60) | (GROOT >> 12)
-    csrw hgatp, t1
     sfence.vma
-    hfence.gvma
-    hfence.vvma
     li t1, (1 << 13) | (1 << 9)    // FS, VS = Initial
     csrs mstatus, t1
-    csrs vsstatus, t1
     csrw medeleg, x0
     csrw mideleg, x0
     li t1, (1 << 7)
-    csrw mie, t1                   // MTIE (taken in S/VS)
+    csrw mie, t1                   // MTIE (taken in S)
     li t1, 7
-    csrw mcounteren, t1            // S and VS read cycle/time/instret
-    csrw hcounteren, t1
-    li s9, 0                       // mode 0 = M, 1 = S, 2 = VS
+    csrw mcounteren, t1            // S reads cycle/time/instret
+    li s9, 0                       // mode 0 = M, 1 = S
 run_mode:
     call init_data
     li s10, RES
@@ -334,14 +294,10 @@ run_mode:
     la t2, after_run
     sd t2, 0(t1)
     sd sp, 8(t1)
-    li t1, (3 << 11) | (1 << 39)
-    csrc mstatus, t1               // MPP = U, MPV = 0
     li t1, (3 << 11)
+    csrc mstatus, t1               // MPP = U
     beqz s9, 2f
     li t1, (1 << 11)
-    li t2, 1
-    beq s9, t2, 2f
-    li t1, (1 << 11) | (1 << 39)
 2:  csrs mstatus, t1
     la t1, chain_start
     csrw mepc, t1
@@ -357,11 +313,10 @@ after_run:
     sd t1, 0(t2)
 2:  j 2b
 1:  addi s9, s9, 1
-    li t1, 3
+    li t1, 2
     blt s9, t1, run_mode
-    // compare S and VS against M
+    // compare S against M
     li s9, 1
-cmp_mode:
     li a0, RES
     slli a1, s9, 14
     add a1, a1, a0
@@ -386,9 +341,6 @@ cmp_mode:
     addi a2, a2, 1
     li t1, NVAR
     blt a2, t1, 1b
-    addi s9, s9, 1
-    li t1, 3
-    blt s9, t1, cmp_mode
     li t1, EXIT
     sd x0, 0(t1)
 1:  j 1b

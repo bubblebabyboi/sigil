@@ -9,7 +9,7 @@
 # every trap (cause, epc, tval), register write, store and vector
 # register with Spike:
 #   - scalar loads/stores of 1/2/4/8 bytes (also compressed), AMO .w/.d,
-#     LR/SC pairs, a lone SC, FP loads/stores, HLV/HLVX/HSV;
+#     LR/SC pairs, a lone SC, FP loads/stores;
 #   - vector unit-stride (EEW 8..64), strided, indexed, segment,
 #     fault-only-first, masked, whole-register loads (EEW 8/32/64) and
 #     stores (fault: vstart is logged; the destination is copied to v3,
@@ -31,8 +31,8 @@
 #      with NA4/TOR/NAPOT entries over the root, level-1 and leaf PTEs,
 #      through M with MPRV (MPP = S) and in S;
 #   3. random: N_ITER iterations of random entries 0-7 (OFF, NA4, NAPOT 8
-#      to 64 bytes, TOR; -, R, X, RX, RW, RWX) over the window, random
-#      hstatus.SPVP, K_OPS random operations in each of the five modes;
+#      to 64 bytes, TOR; -, R, X, RX, RW, RWX) over the window, K_OPS
+#      random operations in each of the five modes;
 #      odd seeds end with one more iteration whose entries are randomly
 #      locked (L applies to M; fetches in M can fail).
 # Entry 15 (NAPOT over everything, RWX, never locked) opens the rest of
@@ -63,12 +63,12 @@
 #define TEST_VA   0xC0000000
 #define MPRV      (1 << 17)
 #define MPP_MASK  (3 << 11)
-#define N_OPS     50
-#define OP_FETCH  47
+#define N_OPS     46
+#define OP_FETCH  43
 #ifdef PMP_WHOLE64
-#define N_RAND_OPS 56
+#define N_RAND_OPS 52
 #else
-#define N_RAND_OPS 54
+#define N_RAND_OPS 50
 #endif
 
 # xorshift64 step: s0 = next state, rd = s0. Clobbers t6.
@@ -348,13 +348,7 @@ walk_done:
         # ---------------- phase 3: random ----------------
         li      s1, N_ITER
 rand_iter:
-        li      t0, 1 << 8
-        csrc    hstatus, t0             # SPVP: HLV/HSV as VU or VS
-        RAND    t1
-        andi    t1, t1, 1
-        beqz    t1, 1f
-        csrs    hstatus, t0
-1:      li      a7, 0
+        li      a7, 0
         call    gen_pmp
         li      a7, 0
 2:      li      s5, K_OPS
@@ -838,18 +832,10 @@ ops:
         .balign 32
         vs1r.v  v8, (t1);  j stub
         .balign 32
-        hlv.d   t6, (t1);  j stub
-        .balign 32
-        hlv.w   t6, (t1);  j stub
-        .balign 32
-        hsv.d   t2, (t1);  j stub                           # 45
-        .balign 32
-        hlvx.wu t6, (t1);  j stub
-        .balign 32
-        jalr    ra, 0(t1);  j stub                          # 47: fetch
+        jalr    ra, 0(t1);  j stub                          # 43: fetch
         .balign 32
         vsetivli zero, 4, e64, m1, tu, mu
-        vsse64.v v8, (t1), t2;  j stub
+        vsse64.v v8, (t1), t2;  j stub                      # 44
         .balign 32
         amoswap.w t6, t2, (t1);  j stub
         .balign 32
@@ -876,9 +862,8 @@ op_cls:
         .byte 0x03, 0x02, 0x01, 0x00, 0x07, 0x06                # 26-31 vector unit
         .byte 0x13, 0x03, 0x03, 0x03, 0x02, 0x03                # 32-37
         .byte 0x2f, 0x2f, 0x0e, 0x0c, 0x04                      # 38-42 whole
-        .byte 0x03, 0x02, 0x07, 0x02                            # 43-46 HLV/HSV
-        .byte 0x09                                              # 47 fetch
-        .byte 0x17, 0x06                                        # 48-49
+        .byte 0x09                                              # 43 fetch
+        .byte 0x17, 0x06                                        # 44-45
 # Operations the random phase draws from.
 rand_ops:
         .byte 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17
@@ -887,7 +872,7 @@ rand_ops:
 #ifdef PMP_WHOLE64
         .byte 38, 39
 #endif
-        .byte 40, 41, 42, 43, 44, 45, 46, 47, 47, 47, 48, 49, 3, 10, 12, 16
+        .byte 40, 41, 42, 43, 43, 43, 44, 45, 3, 10, 12, 16
 fetch_offs: .byte 0, 2, 4, 6, 8, 10, 60, 62, 0xff
 # Walker operations.
 walk_ops: .byte 3, 2, 10, 12, 16, 18, 22, 26, 41, 30, 0xff

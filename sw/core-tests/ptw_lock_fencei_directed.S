@@ -19,7 +19,7 @@
 // hold FENCE.I in ID while the fetch walk waits for the port; the
 // fetch walk's root[1] read issues as FENCE.I moves to EX, so
 // FENCE.I reaches MEM with the read in flight and the A update
-// (W_VS_UPD) follows. Tables and the load target are uncached RAM.
+// (W_UPD) follows. Tables and the load target are uncached RAM.
 // Each pass ends at the ECALL (cause 9), and root[1] must then have
 // A set.
 // Exit code 0 = pass; otherwise 0x100 | mcause, or 0x1F0 for a PTE
