@@ -1405,7 +1405,8 @@ module slop_csr #(
             end
           end
           12'hB00: mcycle_q <= wdata_i;
-          12'hB02: minstret_q <= wdata_i;
+          // Its own retirement, still to come, brings it to wdata_i.
+          12'hB02: minstret_q <= wdata_i - 64'(!mcountinhibit_q[2]);
           default: begin
             if ((addr_i >= 12'h3B0) && (addr_i <= 12'h3BF)) begin
               if (!pmp_locked(int'(addr_i[3:0]))) begin
