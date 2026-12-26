@@ -764,6 +764,11 @@ core: $(BUILD)/core_tb $(addprefix $(BUILD)/,$(addsuffix .bin,$(TESTS)))
 	bash $(ROOT)/sim/run_directed.sh rand $(CORE_RAND_ARGS)
 	bash $(ROOT)/sim/run_directed.sh nocache --no-cache
 
+# The same runs, one per CPU at a time (CORE_JOBS overrides).
+core-par: $(BUILD)/core_tb $(addprefix $(BUILD)/,$(addsuffix .bin,$(TESTS)))
+	JOBS=$(CORE_JOBS) bash $(ROOT)/sim/run_directed_par.sh rand $(CORE_RAND_ARGS)
+	JOBS=$(CORE_JOBS) bash $(ROOT)/sim/run_directed_par.sh nocache --no-cache
+
 ## ---- M unit in COMB=1 (legacy single-cycle) mode: whole directed suite --
 # Proves the core still elaborates and runs with the combinational M
 # unit behind the handshake (+define+SLOP_MULDIV_COMB). No coverage
