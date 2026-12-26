@@ -14,6 +14,9 @@
 //  6: G-stage-unmapped GPA: HLV faults 21 (mtval VA, mtval2 GPA>>2,
 //     GVA), an HS load of the same VA right after succeeds; HSV 23.
 //  7: vle64ff trimmed at P (HS walk fault), then HSV/HLVX of P.
+//  8: the same HSV with a load-use stall before the vle64ff, so the
+//     HSV follows it into MEM without a gap, at four code alignments.
+//     It must not take the trimmed load's recorded walk fault.
 // t0 = test number; exit store 0 = pass.
     .option arch, +v
     .option arch, +h
@@ -322,6 +325,31 @@ f6b: hsv.d a0, (s6)
     ld a2, 0(t1)
     bne a2, a4, fail            // HSV landed on the guest page
     bne a5, a4, fail            // HLVX read it back
+
+    // 8: as 7, back to back in MEM.
+    li t0, 8
+    la s10, m_stack
+    li s11, 0x185000
+    sd s7, 0(s10)
+    fence
+    li a4, 0x5000
+    MARK
+    .set pad, 0
+    .rept 4
+    vsetivli x0, 4, e64, m1, tu, mu
+    addi a4, a4, 1
+    .balign 16
+    .rept pad
+    nop
+    .endr
+    ld s7, 0(s10)
+    vle64ff.v v8, (s7)
+    hsv.d a4, (s8)
+    ld a2, 0(s11)
+    bne a2, a4, fail
+    .set pad, pad + 1
+    .endr
+    TRAPS 0
 
 pass:
     li a7, 0

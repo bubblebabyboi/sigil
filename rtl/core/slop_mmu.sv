@@ -69,6 +69,7 @@ module slop_mmu #(
     input  wire [1:0]  d_priv_i,
     input  wire        d_virt_i,
     input  wire        d_valid_i,
+    input  wire        d_done_i,       // MEM moves on: drop its walk fault
     output logic [63:0] d_pa_o,
     output logic       d_ok_o,
     output logic       d_fault_o,
@@ -891,9 +892,12 @@ module slop_mmu #(
       end
     end else begin
       // A recorded fault lives only while its port still presents
-      // the faulting VA; anything else would negative-cache it.
+      // the faulting VA; anything else would negative-cache it. A
+      // data fault also ends with its instruction (d_done_i): after a
+      // fault-only-first trim, which does not trap, the next one can
+      // present the same VA in another translation context.
       if (wf_valid_q &&
-          ((wf_is_data_q && (d_va_i != wf_va_q)) ||
+          ((wf_is_data_q && (d_done_i || (d_va_i != wf_va_q))) ||
            (!wf_is_data_q && (if_va_i != wf_va_q)))) begin
         wf_valid_q <= 1'b0;
       end

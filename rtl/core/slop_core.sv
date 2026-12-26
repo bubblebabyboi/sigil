@@ -2276,6 +2276,7 @@ module slop_core import slop_pkg::*, slop_cache_pkg::*; (
       .d_priv_i         (eff_priv_mem),
       .d_virt_i         (eff_virt_mem),
       .d_valid_i        (data_xlate),
+      .d_done_i         (!freeze && !mem_stall),
       .d_pa_o           (mmu_d_pa),
       .d_ok_o           (mmu_d_ok),
       .d_fault_o        (mmu_d_fault),
