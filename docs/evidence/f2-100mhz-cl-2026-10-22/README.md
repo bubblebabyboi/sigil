@@ -22,7 +22,7 @@ Both builds use `fpga/scripts/build_cl_sigil.sh --recipe-b B5
 the AFI `agfi-05cbbdc9f2ee7b87b` (`afi-090769c4f8c375270`), still
 private** ([AFI](#afi-from-build-2)). It has not run on an F2 yet.
 
-| | Build 1 [`b1-211218/`](b1-211218/README.md) | **Build 2 [`b2-232507/`](b2-232507/build-steps.txt)** |
+| | Build 1 [`b1-211218/`](b1-211218/README.md) | **Build 2 `b2-232507/`** |
 |---|---|---|
 | Source | `cb6c1a2` | **`cf63ab8`**. `rtl/` and `fpga/` are identical at the branch head `0deea68` |
 | #53 review round 2 fixes | no | yes (`d8d5e92`: EX-capture walk-fault replay, fetch guest-fault flag) |
@@ -42,12 +42,12 @@ merged as `0deea68`) is testbench only.
 
 | | |
 |---|---|
-| AFI / AGFI | **`afi-090769c4f8c375270`** / **`agfi-05cbbdc9f2ee7b87b`** (us-east-1), [`afi.json`](afi.json) |
+| AFI / AGFI | **`afi-090769c4f8c375270`** / **`agfi-05cbbdc9f2ee7b87b`** (us-east-1), `afi.json` |
 | Name | `sigil-linux-100mhz-2026_10_22-232507` |
 | Description | Sigil RV64 SoC, Linux platform (#73, walker fix) + #53 FPGA timing (SIGIL_FPGA_TIMING, SIGIL_VRF_OREG): 64 GiB DDR4 + 16 GiB HBM, finisher, RTC; branch 53-100mhz-afi, sigil cf63ab87a166; core 100 MHz (B5), HBM AXI H0 |
-| State | **available**: created 2026-10-23 00:58:40 UTC, available 01:24:22 UTC ([`afi-describe.json`](afi-describe.json)); shell `0x10212415`, PCI `0x1d0f:0xf054` (subsystem `0x5160:0x1d0f`) |
-| AWS ingest | the timing report of AWS's AFI generation agrees with build 2: WNS +0.033 ns, WHS +0.005 ns, core clock +0.336 / +0.005 ns, all constraints met ([`afi-ingest-timing-summary.rpt`](afi-ingest-timing-summary.rpt), cut before "Timing Details") |
-| Load permission | **private**: not made public here (the lead does that, [`b2-232507/build-steps.txt`](b2-232507/build-steps.txt) has the command) |
+| State | **available**: created 2026-10-23 00:58:40 UTC, available 01:24:22 UTC (`afi-describe.json`); shell `0x10212415`, PCI `0x1d0f:0xf054` (subsystem `0x5160:0x1d0f`) |
+| AWS ingest | the timing report of AWS's AFI generation agrees with build 2: WNS +0.033 ns, WHS +0.005 ns, core clock +0.336 / +0.005 ns, all constraints met (`afi-ingest-timing-summary.rpt`, cut before "Timing Details") |
+| Load permission | **private**: not made public here (the lead does that, `b2-232507/build-steps.txt` has the command) |
 | DCP | `s3://sigil-fpga-afi-891612553438/dcp/2026_10_22-232507.Developer_CL.tar`, sha256 `0fe4b1ea0ddf4d40ebc04c5d5925f5bc52abdae82bb1ce24bf87c9a6150ca24c` (checked again after a download from S3); create-fpga-image logs under `logs/` in the same bucket |
 | Source | `53-100mhz-afi` **`cf63ab8`**: `73-oops-fix` `31a1568` (the walker-race fix of the public 62.5 MHz AFI `agfi-0c8aa56fde1a48495`) + the #53 branch up to **`d8d5e92`** |
 | Clocks | core 100 MHz (B5, OCL `CLK_KHZ` = 100000), HBM AXI 250 MHz (H0) |
@@ -82,7 +82,7 @@ decides).
   (6976 bytes, dtc 1.7.0). It differs from `sigil-f2.dtb` in the 4
   bytes of the timebase only. The other DTBs rebuild byte-identical to
   the `sigil-linux-f2-2026-10-22` release
-  ([`sw/build_dtbs.log`](sw/build_dtbs.log)).
+  (`sw/build_dtbs.log`).
 - **`sigil_host`:** prints the core clock on every run (OCL `CLK_KHZ`,
   or the `--recipe-b` table), and with `--linux` the timebase and DTB
   to use. `--info` prints the AFI, CL version, `core_clk_khz`,
@@ -106,16 +106,16 @@ Tests, all on sigil-fpga-build (no F2 was used):
 | Test | Result |
 |---|---|
 | `sigil_host` build, `-Wall -Wextra -Werror`, aws-fpga v2.3.5 SDK; the `SV_TEST` (XSIM co-simulation) build | OK |
-| DTB helpers on the built DTBs ([`sw/fdt_tests.sh`](sw/fdt_tests.sh), [`sw/test_fdt.c`](sw/test_fdt.c)): `sigil-f2.dtb` fixed for 100 MHz = `sigil-f2-100.dtb` byte for byte and back; a matching DTB, `--keep-timebase`, an unknown clock, garbage and a truncated DTB stay unchanged; rng-seed fill plus a per-hart timebase copy | 11/11 ([`sw/fdt_tests.log`](sw/fdt_tests.log)) |
-| HDK XSIM `test_sigil_host_cosim` (the real `sigil_host.c` against the CL, B1): the stock arguments | PASS, 304 s ([`sw/cosim1_hash_recipe_b1.log`](sw/cosim1_hash_recipe_b1.log)) |
-| The same with `--linux --dtb sigil-f2-100.dtb` on the 62.5 MHz CL ([`sw/cosim2.args`](sw/cosim2.args); the "kernel" is the hash firmware, which the boot ROM runs): the DTB is loaded with 62500000 and read back fully | PASS, 346 s ([`sw/cosim2_linux_dtb100_recipe_b1.log`](sw/cosim2_linux_dtb100_recipe_b1.log)) |
-| `sigil-linux` with a fake `sigil_host` and AFI tools, the #73 session tests ([`sw/run_tests.sh`](sw/run_tests.sh); the 16 GiB `/dev/shm` save-path test left out, that code is unchanged) | 33/33 ([`sw/run_tests.log`](sw/run_tests.log)) |
-| `sigil-linux` device-tree choice ([`sw/dtb_tests.sh`](sw/dtb_tests.sh), [`sw/fake_sigil_host`](sw/fake_sigil_host)): 62.5 and 100 MHz AFIs with a release that has `sigil-f2-100.dtb`, a 100 MHz AFI with the current release, `--info` failing, a corrupted cached DTB, an old `sigil_host` | 19/19 ([`sw/dtb_tests.log`](sw/dtb_tests.log)) |
+| DTB helpers on the built DTBs (`sw/fdt_tests.sh`, `sw/test_fdt.c`): `sigil-f2.dtb` fixed for 100 MHz = `sigil-f2-100.dtb` byte for byte and back; a matching DTB, `--keep-timebase`, an unknown clock, garbage and a truncated DTB stay unchanged; rng-seed fill plus a per-hart timebase copy | 11/11 (`sw/fdt_tests.log`) |
+| HDK XSIM `test_sigil_host_cosim` (the real `sigil_host.c` against the CL, B1): the stock arguments | PASS, 304 s (`sw/cosim1_hash_recipe_b1.log`) |
+| The same with `--linux --dtb sigil-f2-100.dtb` on the 62.5 MHz CL (`sw/cosim2.args`; the "kernel" is the hash firmware, which the boot ROM runs): the DTB is loaded with 62500000 and read back fully | PASS, 346 s (`sw/cosim2_linux_dtb100_recipe_b1.log`) |
+| `sigil-linux` with a fake `sigil_host` and AFI tools, the #73 session tests (`sw/run_tests.sh`; the 16 GiB `/dev/shm` save-path test left out, that code is unchanged) | 33/33 (`sw/run_tests.log`) |
+| `sigil-linux` device-tree choice (`sw/dtb_tests.sh`, `sw/fake_sigil_host`): 62.5 and 100 MHz AFIs with a release that has `sigil-f2-100.dtb`, a 100 MHz AFI with the current release, `--info` failing, a corrupted cached DTB, an old `sigil_host` | 19/19 (`sw/dtb_tests.log`) |
 
 ## Build 2: timing per clock (post-route)
 
-The values come from [`b2-232507/post_route_timing_summary.rpt`](b2-232507/post_route_timing_summary.rpt)
-and [`b2-232507/clock_summary.txt`](b2-232507/clock_summary.txt). The
+The values come from `b2-232507/post_route_timing_summary.rpt`
+and `b2-232507/clock_summary.txt`. The
 build 1 values are in brackets.
 
 | Clock | What | Period | Setup WNS | Hold WHS | Endpoints |
@@ -133,11 +133,11 @@ build 1 values are in brackets.
   - `clk_main_a0` → HBM AXI +2.907 ns; HBM AXI → `clk_main_a0` +1.181 ns.
 - **Core async resets:** recovery +2.746 ns, removal +0.032 ns.
 - **Bus skew:** all 43 `set_bus_skew` constraints of the CDC IP are met,
-  worst +2.861 ns ([`b2-232507/bus_skew_summary.txt`](b2-232507/bus_skew_summary.txt)).
+  worst +2.861 ns (`b2-232507/bus_skew_summary.txt`).
 
 ## Build 2: worst paths
 
-[`b2-232507/worst_paths.txt`](b2-232507/worst_paths.txt) lists 10 setup
+`b2-232507/worst_paths.txt` lists 10 setup
 and 5 hold paths per clock, the inter-clock paths of the core, and the
 net trace of the worst core path.
 
@@ -148,7 +148,7 @@ net trace of the worst core path.
   of `pmpaddr_q[11]`. It has 27 levels and is 77 % route (7.26 of
   9.47 ns).
   - 773 of the 931 core endpoints under +1.0 ns are this CSR enable
-    fan-out ([`b2-232507/core_near_critical.txt`](b2-232507/core_near_critical.txt)).
+    fan-out (`b2-232507/core_near_critical.txt`).
   - The other groups under +1.0 ns:
     - `vls_started_q` → `u_mmu` (the VLS address into `mt_q`): +0.534 ns, 54 endpoints;
     - `memwb_rd_q`/FPU → `exmem_result_q`: from +0.542 ns;
@@ -200,7 +200,7 @@ In the two builds:
 ## Gates at the branch head `0deea68` (RTL = build 2's `cf63ab8`)
 
 The gates ran on sigil-fpga-build alongside build 2. Full logs are in
-[`gates.log`](gates.log).
+`gates.log`.
 
 | Gate | FPGA_TIMING off | FPGA_TIMING + VRF_OREG |
 |---|---|---|
@@ -234,8 +234,8 @@ Details are in `b*/post_route_util_cl.rpt` and `b*/post_route_util_hier.rpt`.
 
 ## Files
 
-- [`afi.json`](afi.json): the `create-fpga-image` result for build 2;
-  [`afi-describe.json`](afi-describe.json): `describe-fpga-images` once
+- `afi.json`: the `create-fpga-image` result for build 2;
+  `afi-describe.json`: `describe-fpga-images` once
   it was available.
 - **`b2-232507/` (the AFI) and `b1-211218/`**, one per build:
   - `build-steps.txt`: commands, build timeline, tarball location and
@@ -248,12 +248,12 @@ Details are in `b*/post_route_util_cl.rpt` and `b*/post_route_util_hier.rpt`.
   - `clock_summary.txt`, `worst_paths.txt`, `core_near_critical.txt`,
     `main_a0_near_critical.txt`, `bus_skew_summary.txt`;
   - `synth_check.txt`.
-- **Scripts.** These are read-only on the DCPs: [`rpt.tcl`](rpt.tcl),
-  [`busskew.tcl`](busskew.tcl), [`synthcheck.tcl`](synthcheck.tcl),
-  [`netcheck.tcl`](netcheck.tcl).
-- [`gates.log`](gates.log): the gate chains and the equivalence proof
+- **Scripts.** These are read-only on the DCPs: `rpt.tcl`,
+  `busskew.tcl`, `synthcheck.tcl`,
+  `netcheck.tcl`.
+- `gates.log`: the gate chains and the equivalence proof
   at `0deea68` / `cf63ab8`.
-- [`sw/`](sw/): the software tests for the 100 MHz AFI (DTB build and
+- `sw/`: the software tests for the 100 MHz AFI (DTB build and
   hashes, `sigil_host` DTB helpers, XSIM co-simulation logs,
   `sigil-linux` tests with their scripts and fakes).
 

@@ -8,6 +8,9 @@ FPGA build backups moved: files listed here under
 `s3://lattice-hardware-891612553438/slopcore/afi/`, with the same names in
 `dcp/` and `logs/`.
 
+Only written summaries are kept from the 100 MHz FPGA work onward. Raw
+logs, tool reports and result tables named in them are not saved.
+
 ## B1 — CVA6 host smoke (2026-10-12)
 
 - Artifact: [`b1-cva6-2026-10-12.log`](b1-cva6-2026-10-12.log) (extract of the full local Docker log)
@@ -2022,7 +2025,7 @@ on `core_tb_vrforeg`, lint clean on Verilator 5.044/5.048/5.020.
 
 ## #53 FPGA timing: full gates in both settings, round 3 (2026-10-23)
 
-[`fpga-timing-53-gates-2026-10-22.log`](fpga-timing-53-gates-2026-10-22.log):
+`fpga-timing-53-gates-2026-10-22.log`:
 branch `53-mem-stage-pipeline` at `871b2dd` (after the merge of `main`
 `9da0006`), with `SLOP_FPGA_TIMING` off (default/ASIC) and on (FPGA:
 plus `SLOP_VRF_OREG`), on clean worktrees of the pushed commit. Lint
@@ -2048,7 +2051,7 @@ function, other netlist), fixed in `871b2dd`. Vivado F0 at 10 ns on
 
 ## #53 FPGA timing: review round 2 fixes and directed tests (2026-10-22)
 
-[`fpga-timing-53-review2-2026-10-22.log`](fpga-timing-53-review2-2026-10-22.log):
+`fpga-timing-53-review2-2026-10-22.log`:
 three `FPGA_TIMING`-only divergences from `main`, found by directed
 review tests, fixed on `53-mem-stage-pipeline`. An EX data capture took
 a stale walk-fault record (spurious page fault on HLV/HSV/HLVX right
@@ -3615,8 +3618,8 @@ elements PMP-checked byte by byte (`9bdd552`). Issues: #76, #77, #78.
 ## Debian on the F2 at 100 MHz — trial on candidate AFI `agfi-05cbbdc9f2ee7b87b` (2026-10-23, branch `53-100mhz-debian-trial`)
 
 **Trial, not release evidence**: the final 100 MHz AFI is rebuilt with three
-more core fixes. Details and logs: [`linux-100mhz-trial-2026-10-23/`](linux-100mhz-trial-2026-10-23/)
-([`SUMMARY.txt`](linux-100mhz-trial-2026-10-23/SUMMARY.txt), console logs of
+more core fixes. Details and logs: `linux-100mhz-trial-2026-10-23/`
+(`SUMMARY.txt`, console logs of
 both runs, `slop_host --info`, instance and artifact sha256s).
 
 - Candidate AFI `afi-090769c4f8c375270` / `agfi-05cbbdc9f2ee7b87b` (private,
@@ -3640,7 +3643,7 @@ both runs, `slop_host --info`, instance and artifact sha256s).
 ## 100 MHz integration: relative-path root cause, PMP port proof, gates (2026-10-24, branch `53-100mhz-afi`)
 
 Integration step on `53-100mhz-afi` (main 3b7ed1b + #53 4421934 + the 100 MHz
-trial tooling). Details: [`fpga-100mhz-final-2026-10-24/`](fpga-100mhz-final-2026-10-24/).
+trial tooling). Details: `fpga-100mhz-final-2026-10-24/`.
 
 - **Relative `--load` failure of the 100 MHz trial (#75): not `slop_host`.**
   The trial driver sourced aws-fpga's `sdk_setup.sh` from outside the
@@ -3654,11 +3657,11 @@ trial tooling). Details: [`fpga-100mhz-final-2026-10-24/`](fpga-100mhz-final-202
   New host-side test without an FPGA (`fpga/host/test/`: a mock of the
   SDK and the CL, six cases on the trial's invocation), run by `make -C
   fpga/host test` and `make test`:
-  [`host-relative-paths/README.txt`](fpga-100mhz-final-2026-10-24/host-relative-paths/README.txt).
+  `host-relative-paths/README.txt`.
 - **`pmp_check_par == pmp_check`** (the FPGA_TIMING port of #78) is proven
   by a Yosys SAT miter generated from `slop_csr.sv`'s functions; three
   mutants are refuted:
-  [`pmp-par-proof/README.txt`](fpga-100mhz-final-2026-10-24/pmp-par-proof/README.txt).
+  `pmp-par-proof/README.txt`.
 - **Test fix**: on 1892e0e, core-test stopped at `mem53_ctx_directed`
   test 10 in both settings. Its NA4 PMP entry under an 8-byte `ld` now
   fails by #78's partial-match rule. The entry is now NAPOT 8 bytes
@@ -3669,11 +3672,11 @@ trial tooling). Details: [`fpga-100mhz-final-2026-10-24/`](fpga-100mhz-final-202
   Verilator 5.048, 5.020 and 5.044, `make test`, the oops walker set, `make
   -k core-test` (375 / 372 `CORE TB PASS`, 0 FAIL, all new #8 directed
   tests included), riscv-tests 123/123. All pass:
-  [`gates/GATES.txt`](fpga-100mhz-final-2026-10-24/gates/GATES.txt).
+  `gates/GATES.txt`.
 - **Vivado F0 at 10 ns on `759c066`** (iter strategy, `SLOP_VRF_OREG`
   `SLOP_FPGA_TIMING`): WNS +0.782 ns, TNS 0, 0 failing endpoints, WHS
   +0.019 ns (871b2dd: +0.690 ns). The #78 two-word data PMP costs ~0.7 ns on
   `pmpaddr -> pmp_allow_data -> trap -> CSR CE` (+1.517 -> +0.803 ns, now
   the worst family after SHA-512); the vstart EX hold stays above +2.3 ns.
   No fix needed:
-  [`fpga-100mhz-final-2026-10-24.log`](fpga-100mhz-final-2026-10-24.log).
+  `fpga-100mhz-final-2026-10-24.log`.
