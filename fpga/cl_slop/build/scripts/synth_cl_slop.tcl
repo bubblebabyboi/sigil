@@ -32,6 +32,15 @@ if {![regexp {^H([0-9])$} $clock_recipe_hbm -> hbm_recipe]} {
   error "unknown clock_recipe_hbm $clock_recipe_hbm"
 }
 print "Slopcore HBM AXI clock: clk_hbm_axi, recipe $clock_recipe_hbm"
+# Extra Verilog defines from build_cl_slop.sh (SLOP_CL_DEFINES; with
+# --fpga-timing: SLOP_FPGA_TIMING SLOP_VRF_OREG, #53).
+set slop_defines {}
+if {[info exists ::env(SLOP_CL_DEFINES)]} {
+  set slop_defines [string trim $::env(SLOP_CL_DEFINES)]
+}
+set slop_define_args {}
+foreach d $slop_defines { lappend slop_define_args -verilog_define $d }
+print "Slopcore extra Verilog defines: [expr {[llength $slop_defines] ? $slop_defines : {none}}]"
 
 print "Reading Slopcore SoC RTL from ${rtl_dir}"
 set fh [open ${rtl_dir}/slop_soc_files.mk r]; set mk [read $fh]; close $fh
@@ -109,6 +118,7 @@ synth_design -mode out_of_context \
              -verilog_define SYNTHESIS \
              -verilog_define SLOP_CORE_CLK_KHZ=${core_khz} \
              -verilog_define SLOP_HBM_RECIPE=${hbm_recipe} \
+             {*}$slop_define_args \
              -include_dirs [list ${rtl_dir}/core ${src_post_enc_dir}] \
              -part ${DEVICE_TYPE} \
              -keep_equivalent_registers

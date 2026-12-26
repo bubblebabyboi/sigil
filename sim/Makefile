@@ -71,8 +71,22 @@ TESTS    := rv64i_directed rv64m_directed md_directed md_irq_directed md_kill_di
             ptw_preempt_b2b_directed ptw_preempt_trapdrop_directed ptw_preempt_hyp_directed \
             ptw_preempt_guest_directed ptw_gwidth_directed ptw_gwidth_load_directed \
             ptw_gwidth_redirect_directed ptw_ad_store_race_directed ptw_svadu_race_directed \
-            ptw_svadu_race_hyp_directed pmp_partial_directed pmp_modes_directed \
-            pmp_whole64_directed
+            ptw_svadu_race_hyp_directed ptw_lock_fencei_directed \
+            vm_ctx_directed vm_fetch_directed vm_vec_directed vm_satp_fetch_directed \
+            vm_irq_directed hlv_ctx_directed hlv_wf_directed \
+            mem53_wf_sum_directed mem53_wf_hlv_directed mem53_ifault_gpa_directed \
+            mem53_itlb_remap_directed mem53_ctx_directed mem53_walk_contend_directed \
+            vm_ctx_switch_directed fetch_page_directed hyp_ctx_directed hyp_fetch_directed \
+            vec_vm_directed vm_walk_overlap_directed csr_intent_directed vm_stale_fetch_directed \
+            pmp_partial_directed pmp_modes_directed pmp_whole64_directed \
+            mem53r_vmisal_fault_directed mem53r_vmisal_dbit_directed \
+            irq_csr_window_directed irq_csr_window_stall_directed irq_ctl_window_directed irq_mie_sweep_directed \
+            pa56_trap_directed vm_bound_trap_directed vls_io_once_directed \
+            mem53r_pmpvec_directed mem53r_pmpwalk_directed mem53r_vmisal_directed \
+            mem53r_tlbthrash_directed mem53r_vst_ad_directed mem53r_race_directed \
+            pipe53_page_hazard_directed pipe53_page_rand_1_directed pipe53_page_rand_2_directed \
+            pipe53_page_rand_hlv_1_directed pipe53_page_rand_vu_1_directed \
+            irq_mie_io_sweep_directed fs_dirty_load_directed
 
 .PHONY: all alu muldiv muldiv_mc decoder regfile csr plic mmu fpu fpu-ds1 bext rvc vec vec-xinit icache dcache core core-ds1 core-xinit sw coverage clean riscv-tests riscv-dv \
         crypto sha256 sha512 keccak ecfield cryptotop hashstream sochash core-mdcomb srammacro directed-bins \
@@ -162,8 +176,17 @@ $(BUILD)/csr_tb: $(ROOT)/tb/cpp/csr_tb.cpp $(RTL)/slop_csr.sv | $(BUILD) $(OBJ)
 	  -o $(abspath $(BUILD)/csr_tb) $(RTL)/slop_csr.sv \
 	  $(abspath $(ROOT)/tb/cpp/csr_tb.cpp)
 
-csr: $(BUILD)/csr_tb
+# FPGA_TIMING form (#53): write-intent read-only check, parallel PMP.
+# (1'b1: CI's Verilator 5.020 -Wall rejects a 32-bit 1 for the bit parameter.)
+$(BUILD)/csr_tb_fpga: $(ROOT)/tb/cpp/csr_tb.cpp $(RTL)/slop_csr.sv | $(BUILD) $(OBJ)
+	$(VERILATOR) $(VFLAGS) $(OBJ)/csr_fpga --top-module slop_csr "-GFPGA_TIMING=1'b1" \
+	  -o $(abspath $(BUILD)/csr_tb_fpga) $(RTL)/slop_csr.sv \
+	  $(abspath $(ROOT)/tb/cpp/csr_tb.cpp)
+
+csr: $(BUILD)/csr_tb $(BUILD)/csr_tb_fpga
 	cd $(BUILD) && COV_FILE=cov_csr.dat ./csr_tb
+	cd $(BUILD) && { COV_FILE=nocov_csr_fpga.dat ./csr_tb_fpga > csr_fpga.log 2>&1 || { cat csr_fpga.log; exit 1; }; } && \
+	  tail -1 csr_fpga.log | sed 's/$$/ [FPGA_TIMING]/'
 
 ## ---- RTL PLIC unit test (claim arbitration vs a reference model) ----
 $(BUILD)/plic_tb: $(ROOT)/tb/cpp/plic_tb.cpp $(ROOT)/rtl/soc/slop_plic.sv | $(BUILD) $(OBJ)
@@ -180,8 +203,17 @@ $(BUILD)/mmu_tb: $(ROOT)/tb/cpp/mmu_tb.cpp $(RTL)/slop_mmu.sv | $(BUILD) $(OBJ)
 	  -o $(abspath $(BUILD)/mmu_tb) $(RTL)/slop_mmu.sv \
 	  $(abspath $(ROOT)/tb/cpp/mmu_tb.cpp)
 
-mmu: $(BUILD)/mmu_tb
+# FPGA_TIMING form (#53): one-hot port lookups, registered data port.
+$(BUILD)/mmu_tb_fpga: $(ROOT)/tb/cpp/mmu_tb.cpp $(RTL)/slop_mmu.sv | $(BUILD) $(OBJ)
+	$(VERILATOR) $(VFLAGS) $(OBJ)/mmu_fpga --top-module slop_mmu "-GFPGA_TIMING=1'b1" \
+	  -CFLAGS -DMMU_TB_DREG \
+	  -o $(abspath $(BUILD)/mmu_tb_fpga) $(RTL)/slop_mmu.sv \
+	  $(abspath $(ROOT)/tb/cpp/mmu_tb.cpp)
+
+mmu: $(BUILD)/mmu_tb $(BUILD)/mmu_tb_fpga
 	cd $(BUILD) && COV_FILE=cov_mmu.dat ./mmu_tb
+	cd $(BUILD) && { COV_FILE=nocov_mmu_fpga.dat ./mmu_tb_fpga > mmu_fpga.log 2>&1 || { cat mmu_fpga.log; exit 1; }; } && \
+	  tail -1 mmu_fpga.log | sed 's/$$/ [FPGA_TIMING]/'
 
 ## ---- FPU unit test --------------------------------------------------------
 SOFTFLOAT := $(ROOT)/third_party/berkeley-softfloat-3
@@ -725,12 +757,38 @@ $(BUILD)/%.bin: $(ROOT)/sw/core-tests/%.S $(ROOT)/sw/core-tests/link.ld | $(BUIL
 	$(RISCV_GCC) $(SWFLAGS) $< -o $(BUILD)/$*.elf
 	$(RISCV_OBJCOPY) -O binary $(BUILD)/$*.elf $@
 
+# Tests written by a script are generated here, not kept in git. The
+# output is the same on every run (fixed seeds).
+GEN_S := $(BUILD)/gen
+GEN_mem53r_race_directed            := gen_mem53r_race.py
+GEN_pipe53_page_hazard_directed     := gen_page_hazard.py
+GEN_pipe53_page_rand_1_directed     := gen_page_rand.py 1 250
+GEN_pipe53_page_rand_2_directed     := gen_page_rand.py 2 250
+GEN_pipe53_page_rand_hlv_1_directed := gen_page_rand.py 1 200 --hlv
+GEN_pipe53_page_rand_vu_1_directed  := gen_page_rand.py 1 200 --vu
+GEN_vm_walk_overlap_directed        := gen_walk_race.py root0
+GEN_TESTS := mem53r_race_directed pipe53_page_hazard_directed \
+             pipe53_page_rand_1_directed pipe53_page_rand_2_directed \
+             pipe53_page_rand_hlv_1_directed pipe53_page_rand_vu_1_directed \
+             vm_walk_overlap_directed
+$(addprefix $(GEN_S)/,$(addsuffix .S,$(GEN_TESTS))): $(GEN_S)/%.S: $(wildcard $(ROOT)/sw/core-tests/gen_*.py)
+	@mkdir -p $(GEN_S)
+	python3 $(ROOT)/sw/core-tests/$(GEN_$*) > $@.tmp && mv $@.tmp $@
+$(addprefix $(BUILD)/,$(addsuffix .bin,$(GEN_TESTS))): $(BUILD)/%.bin: $(GEN_S)/%.S $(ROOT)/sw/core-tests/link.ld | $(BUILD)
+	$(RISCV_GCC) $(SWFLAGS) $< -o $(BUILD)/$*.elf
+	$(RISCV_OBJCOPY) -O binary $(BUILD)/$*.elf $@
+
 # Every directed test runs twice: caches on with seeded random bus
 # latency/gaps/backpressure, and caches off (all accesses uncached
 # single beats, minimum latency).
 core: $(BUILD)/core_tb $(addprefix $(BUILD)/,$(addsuffix .bin,$(TESTS)))
 	bash $(ROOT)/sim/run_directed.sh rand $(CORE_RAND_ARGS)
 	bash $(ROOT)/sim/run_directed.sh nocache --no-cache
+
+# The same runs, one per CPU at a time (CORE_JOBS overrides).
+core-par: $(BUILD)/core_tb $(addprefix $(BUILD)/,$(addsuffix .bin,$(TESTS)))
+	JOBS=$(CORE_JOBS) bash $(ROOT)/sim/run_directed_par.sh rand $(CORE_RAND_ARGS)
+	JOBS=$(CORE_JOBS) bash $(ROOT)/sim/run_directed_par.sh nocache --no-cache
 
 ## ---- M unit in COMB=1 (legacy single-cycle) mode: whole directed suite --
 # Proves the core still elaborates and runs with the combinational M
@@ -800,13 +858,15 @@ core-xinit: $(BUILD)/core_tb_xinit $(addprefix $(BUILD)/,$(addsuffix .bin,$(TEST
 # behavioural arrays and cache geometry with SLOP_SRAM_OREG: the
 # two-cycle read pipelines with multi-way caches; srammacro also
 # reruns the small-geometry I$/D$ unit tests with that latency. The
-# "vrforeg" family is the FPGA configuration (#53): SLOP_VRF_OREG
-# registers only the VRF read outputs, caches unchanged.
+# "vrforeg" family registers only the VRF read outputs (SLOP_VRF_OREG),
+# caches unchanged. The "fpga" family is the FPGA configuration (#53):
+# SLOP_VRF_OREG plus the SLOP_FPGA_TIMING structures.
 include $(ROOT)/rtl/slop_soc_files.mk
 SRAM_DEF_fakeram45 := +define+SLOP_SRAM_FAKERAM45
 SRAM_DEF_sky130    := +define+SLOP_SRAM_SKY130
 SRAM_DEF_oreg      := +define+SLOP_SRAM_OREG
 SRAM_DEF_vrforeg   := +define+SLOP_VRF_OREG
+SRAM_DEF_fpga      := +define+SLOP_VRF_OREG +define+SLOP_FPGA_TIMING
 # Cache geometry overrides (slop_cpu / slop_soc_top parameters).
 SRAM_GEO_sky130    := $(addprefix -G,$(SLOP_SOC_PARAMS_SKY130))
 SRAM_MOD_fakeram45 := $(addprefix $(ROOT)/flow/designs/nangate45/slop_soc/sram/,\
@@ -815,7 +875,8 @@ SRAM_MOD_sky130 := $(addprefix $(ROOT)/flow/designs/sky130hd/slop_soc/sram/,\
   sky130_sram_1rw1r_64x256_8.v sky130_sram_1rw1r_128x256_8.v sky130_sram_1rw1r_44x64_8.v)
 SRAM_MOD_oreg :=
 SRAM_MOD_vrforeg :=
-SRAM_MACROS := fakeram45 sky130 oreg vrforeg
+SRAM_MOD_fpga :=
+SRAM_MACROS := fakeram45 sky130 oreg vrforeg fpga
 .SECONDEXPANSION:
 $(BUILD)/vec_tb_%: $(ROOT)/tb/cpp/vec_tb.cpp $(PKG) $(RTL)/slop_cache_pkg.sv $(FPU_INC) $(RTL)/slop_vec_pkg.sv \
                  $(RTL)/slop_fpu_pkg.sv $(RTL)/slop_fpu.sv \
@@ -856,13 +917,23 @@ $(BUILD)/%cache_tb_oreg: $(ROOT)/tb/cpp/%cache_tb.cpp $(ROOT)/tb/cpp/mbus_model.
 	  -o $(abspath $@) $(CACHE_RTL) \
 	  $(abspath $(ROOT)/tb/cpp/$*cache_tb.cpp)
 
+# The same with the FPGA_TIMING structures (#53: idle-cycle array reads).
+$(BUILD)/%cache_tb_fpga: $(ROOT)/tb/cpp/%cache_tb.cpp $(ROOT)/tb/cpp/mbus_model.h $(CACHE_RTL) | $(BUILD) $(OBJ)
+	$(VERILATOR) $(VFLAGS) $(OBJ)/$*cache_fpga --top-module slop_$*cache $(CACHE_TB_G) \
+	  $(SRAM_DEF_fpga) -CFLAGS -I$(abspath $(ROOT)/tb/cpp) \
+	  -o $(abspath $@) $(CACHE_RTL) \
+	  $(abspath $(ROOT)/tb/cpp/$*cache_tb.cpp)
+
 srammacro: $(addprefix $(BUILD)/vec_tb_,$(SRAM_MACROS)) $(addprefix $(BUILD)/core_tb_,$(SRAM_MACROS)) \
            $(addprefix $(BUILD)/soc_rtl_tb_,$(SRAM_MACROS)) \
            $(BUILD)/dcache_tb_oreg $(BUILD)/icache_tb_oreg \
+           $(BUILD)/dcache_tb_fpga $(BUILD)/icache_tb_fpga \
            $(addprefix $(BUILD)/,$(addsuffix .bin,$(TESTS))) $(SOCFW)/crypto_soc_test.bin
 	cd $(BUILD) && for c in dcache icache; do \
 	  COV_FILE=nocov_$${c}_oreg.dat ./$${c}_tb_oreg > srammacro.log 2>&1 || { cat srammacro.log; exit 1; }; \
 	  tail -1 srammacro.log | sed "s/$$/ [SRAM_OREG]/"; \
+	  COV_FILE=nocov_$${c}_fpga.dat ./$${c}_tb_fpga > srammacro.log 2>&1 || { cat srammacro.log; exit 1; }; \
+	  tail -1 srammacro.log | sed "s/$$/ [FPGA_TIMING]/"; \
 	done; \
 	for m in $(SRAM_MACROS); do \
 	  ./vec_tb_$$m > srammacro.log 2>&1 || { cat srammacro.log; exit 1; }; \

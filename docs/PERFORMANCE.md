@@ -208,7 +208,7 @@ single-issue and in order, so the slot is read at WB:
    | `stk_fetch_unc` | IF waited for an uncached fetch (boot ROM) |
    | `stk_fetch_itlb` | IF waited for the page-table walker |
    | `stk_branch`, `stk_jal`, `stk_jalr` | a wrong-path instruction in ID or IF was squashed by a taken branch, a `jal` or a `jalr` |
-   | `stk_serial` | squashed by xRET, FENCE.I or SFENCE/HFENCE, or IF was blocked by a FENCE.I in MEM |
+   | `stk_serial` | squashed by xRET, FENCE.I or SFENCE/HFENCE, IF was blocked by a FENCE.I in MEM, or ID waited a cycle behind a write of a privileged CSR |
    | `stk_loaduse` | load-use interlock |
    | `stk_muldiv`, `stk_fpu`, `stk_vec` | EX was held by the M unit, the FPU or the vector unit |
    | `stk_trap` | the slot was emptied by a trap flush |

@@ -3,6 +3,14 @@
 Committed, reproducible evidence for completed gates. A claim in
 `docs/COMPLIANCE.md` should point here (or to a GitHub Actions run).
 
+FPGA build backups moved: files listed here under
+`s3://sigil-fpga-afi-891612553438/` are now under
+`s3://lattice-hardware-891612553438/slopcore/afi/`, with the same names in
+`dcp/` and `logs/`.
+
+Only written summaries are kept from the 100 MHz FPGA work onward. Raw
+logs, tool reports and result tables named in them are not saved.
+
 ## B1 — CVA6 host smoke (2026-10-12)
 
 - Artifact: [`b1-cva6-2026-10-12.log`](b1-cva6-2026-10-12.log) (extract of the full local Docker log)
@@ -2015,6 +2023,67 @@ levels) — the next #53 step. Gates: core-test 234 PASS (incl. the new
 `vrforeg` srammacro family), riscv-tests 123/123, full ACT 2,577/2,578
 on `core_tb_vrforeg`, lint clean on Verilator 5.044/5.048/5.020.
 
+## #53 FPGA timing: full gates in both settings, round 3 (2026-10-23)
+
+`fpga-timing-53-gates-2026-10-22.log`:
+branch `53-mem-stage-pipeline` at `871b2dd` (after the merge of `main`
+`9da0006`), with `SLOP_FPGA_TIMING` off (default/ASIC) and on (FPGA:
+plus `SLOP_VRF_OREG`), on clean worktrees of the pushed commit. Lint
+clean on Verilator 5.048, 5.020 and 5.044 (31 configurations each),
+CI-parity lint/unit/core/riscv-tests on 5.020; `make test`,
+`make core-test` (all srammacro families, examples, `fpgatop-quick`,
+`vec`), `socrtl`, riscv-tests 123/123 and
+full ACT 2,577/2,578 (only `PMPSm_cfg_A_tor_zero-00`; Vx/Vls/Vf all
+pass) in both settings. riscv-dv vs Spike (22 tests x 5 seeds, flow of
+`8-riscv-dv`): the branch in the FPGA setting matches `main` run for
+run, 102/110 with the same 8 mismatches, all from three `main` bugs
+already fixed on `8-riscv-dv`. Off: core-test, `socrtl`, riscv-tests
+and all 2,578 ACT ELFs cycle-identical to `main`; `slop_core` (default
+and SRAM_OREG), `slop_csr`, `slop_mmu`, `slop_dcache` and
+`slop_icache` formally equivalent to `main`. The new
+`scripts/fpga_timing_stat.sh` puts the elaborated netlists in canonical
+form: identical to `main`'s, and so are the `synth -flatten` cell
+counts, for `slop_core` (default, SRAM_OREG) and `slop_soc_top`
+(default, SRAM_OREG, the nangate45 and sky130 macro configs). That
+check found the off path's VLS clear condition re-associated (same
+function, other netlist), fixed in `871b2dd`. Vivado F0 at 10 ns on
+`871b2dd`: WNS +0.690 ns, TNS 0. Round 1 (`116c4a4`) is in git history.
+
+## #53 FPGA timing: review round 2 fixes and directed tests (2026-10-22)
+
+`fpga-timing-53-review2-2026-10-22.log`:
+three `FPGA_TIMING`-only divergences from `main`, found by directed
+review tests, fixed on `53-mem-stage-pipeline`. An EX data capture took
+a stale walk-fault record (spurious page fault on HLV/HSV/HLVX right
+after a trimmed `vle*ff` of the same VA; such a capture now replays in
+MEM, +1 cycle in that rare case). A fetch access fault wrote a stale GPA
+to `mtval2`/`htval`. The `it_q` simulation check fired on a legal stale
+translation. 21 review programs (`vm_irq` at 152 IRQ offsets) now run in
+`sim/run_directed.sh`. They pass on `main` (`d7fb9a2`, `9da0006`) and on
+the branch with `FPGA_TIMING` off, on and alone, and off is
+cycle-identical to `main`. Gates at `08c607a` (RTL of `d8d5e92`): lint
+on 5.048/5.020/5.044, `make test`, `make core-test`, `socrtl` and
+riscv-tests 123/123 pass in both settings, every existing line
+cycle-identical to round 1. ACT 2,577/2,578 in both settings, same
+verdicts and cycles as round 1; riscv-dv vs Spike 100/100 in the FPGA
+setting. Off formally equivalent to `main` `eeaa332` (`slop_core`
+default and SRAM_OREG, `slop_csr`, `slop_mmu`, `slop_dcache`,
+`slop_icache`). Vivado F0 at 10 ns: WNS +0.799 ns. Not kept: two tests
+that hang `main` (a misaligned vector element on an unmapped page) and
+two that fail on `main` before the #74 walker fix.
+
+## #53 FPGA timing baseline: all failing paths, by family (2026-10-22)
+
+[`fpga-timing-53-baseline-2026-10-22.md`](fpga-timing-53-baseline-2026-10-22.md):
+`main` `eeaa332` with `SLOP_VRF_OREG` at 10 ns (Vivado 2025.2 OOC,
+WNS −4.226 ns, 18,180 failing endpoints) grouped into 13 path families
+with worst slack, logic levels and endpoint counts. The new
+`fpga/f0/f0_timing_reports.tcl` writes the per-endpoint reports and
+peels families with the cut steps in `fpga/f0/f0_cuts.tcl`. The MEM
+data translate (D-TLB + PMP in one cycle, −4.226 ns) hides almost every
+endpoint; under it fail the fetch translate/PMP path (−3.857 / −2.307),
+the Bext EX path (−2.163) and nine smaller families (−1.43 … −0.48 ns).
+
 ## #11: whole-SoC place-and-route on nangate45 — GDS generated (2026-10-21)
 
 [`soc-pnr-nangate45-11-2026-10-21/`](soc-pnr-nangate45-11-2026-10-21/)
@@ -3487,3 +3556,127 @@ elements PMP-checked byte by byte (`9bdd552`). Issues: #76, #77, #78.
   [`final/synth/synth-equiv-round2.log`](riscv-dv-8-2026-10-22/final/synth/synth-equiv-round2.log).
 - **Port to `53-100mhz-afi`** (FPGA_TIMING parallel PMP): file:line list in
   the report.
+
+## #53 on the #73 oops fix: FPGA_TIMING with the walker race fixes (2026-10-22, branch `53-100mhz-afi`)
+
+- Artifacts: [`fpga-timing-100mhz-afi-53-2026-10-22/`](fpga-timing-100mhz-afi-53-2026-10-22/README.md)
+- What: `73-oops-fix` with `53-mem-stage-pipeline` merged in. This is
+  the source for the 100 MHz AFI.
+  - FPGA_TIMING=0: Yosys proves the RTL equivalent to `73-oops-fix`
+    (slop_csr, slop_mmu, both caches, and slop_core in the default
+    and `SLOP_SRAM_OREG` configurations).
+  - FPGA_TIMING=1: the walker's A/D lock also masks #53's flop-driven
+    data-port select. Without the mask, a FENCE.I in MEM during the lock
+    deadlocks; the new `ptw_lock_fencei_directed` reaches that case.
+- Gates in both configurations:
+  - lint clean on Verilator 5.048, 5.020 and 5.044;
+  - walker race set 42/42 under the checkers;
+  - walker matrix 133/133;
+  - core-test rc 0;
+  - riscv-tests 123/123.
+- With FPGA_TIMING on:
+  - Linux 6.12 boot reaches `SLOP_LINUX_BOOT_OK`;
+  - full ACT is 2577/2578 (only `PMPSm_cfg_A_tor_zero-00`).
+- Caveat: with FPGA_TIMING the A/D race tests pass even with the lock
+  removed. Each walker grant forces MEM to replay its translation, so
+  the write-back always gets the port first. The lock still holds
+  FENCE.I back, and it is the guarantee for any case where the
+  write-back misses that cycle (README, `fpga_controls.log`).
+
+## #53 on F2: 100 MHz core-clock CL builds meet timing (2026-10-22, branch `53-100mhz-afi`)
+
+- Artifacts: [`f2-100mhz-cl-2026-10-22/`](f2-100mhz-cl-2026-10-22/README.md)
+- What: the first full F2 CL builds at 100 MHz.
+  - Both use `build_cl_slop.sh --recipe-b B5 --recipe-hbm H0 --fpga-timing`.
+    B5 sets `clk_extra_b1` to 100 MHz.
+  - `SLOP_FPGA_TIMING` and `SLOP_VRF_OREG` reach CL synthesis (checked
+    in the build log and the post-synth netlist).
+- Build 2 (`2026_10_22-232507`, from `cf63ab8`) is the AFI
+  **`agfi-05cbbdc9f2ee7b87b`** (`afi-090769c4f8c375270`, available, still
+  private). It includes the #53 review round 2 fixes (#53 up to
+  `d8d5e92`; the later #53 commits `08c607a` and `73c52c7` change no RTL).
+  - Design WNS +0.033 ns (Shell-side DDR crossbar IP on `clk_main_a0`),
+    WHS +0.005 ns.
+  - Core clock: WNS +0.336 ns at 10 ns.
+  - Bus skew met. No CL or RTL change was needed for timing.
+- Build 1 (`2026_10_22-211218`, from `cb6c1a2`, before those fixes)
+  also met timing: WNS +0.049 ns, core +0.460 ns.
+- Gates at the head `0deea68` (RTL = `cf63ab8`), in both settings:
+  - lint;
+  - walker race set 42/42;
+  - core-test rc 0, with 74/74 directed runs per family and `fpgatop-f2-quick`;
+  - riscv-tests 123/123;
+  - the FPGA_TIMING=0 equivalence vs `73-oops-fix`.
+- Software for it: `sw/linux/dts/slop-f2-100.dts` (`slop-f2-100.dtb`,
+  timebase 100 MHz); `slop_host` reports the core clock, checks the DTB
+  timebase against it and has `--info`; `slop-linux` picks the DTB by
+  clock. Tested with the DTB helper tests, two XSIM `slop_host`
+  co-simulations and the `slop-linux` harness (`sw/`).
+- Caveat: static timing and simulation only. Nothing has run on hardware
+  at 100 MHz yet.
+
+## Debian on the F2 at 100 MHz — trial on candidate AFI `agfi-05cbbdc9f2ee7b87b` (2026-10-23, branch `53-100mhz-debian-trial`)
+
+**Trial, not release evidence**: the final 100 MHz AFI is rebuilt with three
+more core fixes. Details and logs: `linux-100mhz-trial-2026-10-23/`
+(`SUMMARY.txt`, console logs of
+both runs, `slop_host --info`, instance and artifact sha256s).
+
+- Candidate AFI `afi-090769c4f8c375270` / `agfi-05cbbdc9f2ee7b87b` (private,
+  `53-100mhz-afi` @ `cf63ab8`, recipe B5): `slop_host --info` reports
+  `core_clk_khz=100000`, measured core clock 100.000 MHz. Unchanged OS
+  artifacts plus `slop-f2-100.dtb` (timebase 100 MHz, sha256 `06925c9a…`).
+- **Run 1: 24/24 PASS** (the 22 Debian checks plus two timebase checks),
+  **run 2 (save + reload persistence): 2/2 PASS**, no oops.
+- **Login prompt 237.5 s after release (3 min 58 s) vs 347.9 s at 62.5 MHz:
+  1.46× faster** (clock ×1.6; memory latency in ns does not scale).
+  `gcc hello.c` 15.4 s (22.9 s), `python3 -c` 6.9 s (9.9 s), `make` of the
+  examples 4 min 24 s (6 min 23 s), `systemd-analyze` 7.3 s + 2 min 16 s.
+- **Timebase validated**: `sleep 10` = 10.21 s host wall time; guest `date`
+  vs host clock −0.353 s after login and −0.357 s 997.5 s later (4 ppm).
+- Harness note: the first attempt with relative `--load` paths failed in
+  this `slop_host` (`cannot open … No such file or directory`); absolute
+  paths work. F2: 0.62 h (`i-07522c9e3abec4345`, terminated); the earlier
+  attempt `i-0285371bffa2b1270` was cut off by the network outage and ended
+  by its cost guard (~2.0 h).
+
+## 100 MHz integration: relative-path root cause, PMP port proof, gates (2026-10-24, branch `53-100mhz-afi`)
+
+Integration step on `53-100mhz-afi` (main 3b7ed1b + #53 4421934 + the 100 MHz
+trial tooling). Details: `fpga-100mhz-final-2026-10-24/`.
+
+- **Relative `--load` failure of the 100 MHz trial (#75): not `slop_host`.**
+  The trial driver sourced aws-fpga's `sdk_setup.sh` from outside the
+  aws-fpga checkout. That fails (it finds the checkout with `git rev-parse`
+  in the caller's directory) after `cd`-ing into the checkout, and returns
+  without `cd`-ing back, so the driver's relative paths named files in
+  `~/aws-fpga`. Replayed on sigil-fpga-build against aws-fpga v2.3.5. Since
+  then, `slop_host` checks every image and `--save`/`--log` directory
+  before it touches the FPGA, and its path errors name the working
+  directory. `docs/FPGA_F2.md` explains how to source `sdk_setup.sh`.
+  New host-side test without an FPGA (`fpga/host/test/`: a mock of the
+  SDK and the CL, six cases on the trial's invocation), run by `make -C
+  fpga/host test` and `make test`:
+  `host-relative-paths/README.txt`.
+- **`pmp_check_par == pmp_check`** (the FPGA_TIMING port of #78) is proven
+  by a Yosys SAT miter generated from `slop_csr.sv`'s functions; three
+  mutants are refuted:
+  `pmp-par-proof/README.txt`.
+- **Test fix**: on 1892e0e, core-test stopped at `mem53_ctx_directed`
+  test 10 in both settings. Its NA4 PMP entry under an 8-byte `ld` now
+  fails by #78's partial-match rule. The entry is now NAPOT 8 bytes
+  (`ade85a9`).
+- **Gates** (RTL at `ade85a9`, `make test` again at `b1a505f`; the RTL,
+  sim, sw and tb trees are identical between the two). Both settings
+  (define unset; `SLOP_FPGA_TIMING` + `SLOP_VRF_OREG`): lint on
+  Verilator 5.048, 5.020 and 5.044, `make test`, the oops walker set, `make
+  -k core-test` (375 / 372 `CORE TB PASS`, 0 FAIL, all new #8 directed
+  tests included), riscv-tests 123/123. All pass:
+  `gates/GATES.txt`.
+- **Vivado F0 at 10 ns on `759c066`** (iter strategy, `SLOP_VRF_OREG`
+  `SLOP_FPGA_TIMING`): WNS +0.782 ns, TNS 0, 0 failing endpoints, WHS
+  +0.019 ns (871b2dd: +0.690 ns). The #78 two-word data PMP costs ~0.7 ns on
+  `pmpaddr -> pmp_allow_data -> trap -> CSR CE` (+1.517 -> +0.803 ns, now
+  the worst family after SHA-512); the vstart EX hold stays above +2.3 ns.
+  No fix needed:
+  `fpga-100mhz-final-2026-10-24.log`.

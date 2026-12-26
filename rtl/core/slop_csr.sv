@@ -12,7 +12,11 @@
 //   privilege of every instruction currently in flight.
 // - satp is stored here; translation itself lives in the MMU.
 `default_nettype none
-module slop_csr (
+module slop_csr #(
+    // FPGA timing structures (#53, slop_cache_pkg::FPGA_TIMING):
+    // read-only check from the write intent, parallel PMP.
+    parameter bit FPGA_TIMING = 1'b0
+) (
     input  wire        clk_i,
     input  wire        rst_ni,
     // CSR read/write port (EX)
@@ -25,6 +29,11 @@ module slop_csr (
     output logic [63:0] rmw_rdata_o,
     output logic       illegal_o,     // access faults as illegal-instr
     input  wire        wr_en_i,       // commit wdata_i at the next edge
+    // The EX op writes if it commits (CSRRW, or a nonzero source):
+    // wr_en_i without its commit conditions. Read with FPGA_TIMING.
+    /* verilator lint_off UNUSEDSIGNAL */
+    input  wire        wr_intent_i,
+    /* verilator lint_on UNUSEDSIGNAL */
     input  wire [63:0] wdata_i,
     // Privileged-instruction legality helpers (EX)
     output logic       sys_illegal_o, // mret/sret/wfi/sfence not allowed now
@@ -73,6 +82,11 @@ module slop_csr (
     input  wire        fflags_we_i,   // OR flags from the FPU
     input  wire [4:0]  fflags_i,
     input  wire        fp_dirty_i,    // an FP reg write commits
+    // An older FP load is in MEM: FS goes Dirty (fp_dirty_i) on the edge
+    // it leaves, which is the edge the CSR op in EX commits on. The CSR
+    // op reads FS (and SD) as Dirty already, so it neither misses the
+    // Dirty nor writes the old FS back over it (#82).
+    input  wire        fp_load_pend_i,
     // Vector state (stage 8)
     output logic [1:0] vec_vs_o,      // effective mstatus.VS
     output logic [63:0] vtype_o,
@@ -315,6 +329,10 @@ module slop_csr (
     end
   end
 
+  // FS = Dirty and SD, ORed into the status reads below (#82).
+  logic [63:0] fs_pend;
+  assign fs_pend = fp_load_pend_i ? ((64'd3 << 13) | (64'd1 << 63)) : 64'd0;
+
   always_comb begin
     csr_exists = 1'b1;
     csr_rdata = 64'd0;
@@ -326,8 +344,8 @@ module slop_csr (
       12'h009: csr_rdata = {63'd0, vxsat_q};                      // vxsat
       12'h00A: csr_rdata = {62'd0, vxrm_q};                       // vxrm
       12'h00F: csr_rdata = {61'd0, vxrm_q, vxsat_q};              // vcsr
-      12'h100: csr_rdata = virt_q ? vsstatus_val :
-                           (mstatus_o & SSTATUS_MASK);          // sstatus
+      12'h100: csr_rdata = (virt_q ? vsstatus_val :
+                            (mstatus_o & SSTATUS_MASK)) | fs_pend;  // sstatus
       12'h104: csr_rdata = virt_q ? vsie_val :
                            (mie_q & mideleg_q & 64'hAAA);       // sie
       12'h105: csr_rdata = virt_q ? vstvec_q : stvec_q;           // stvec
@@ -363,7 +381,7 @@ module slop_csr (
       12'h64A: csr_rdata = htinst_q;                              // htinst
       12'h680: csr_rdata = hgatp_q;                               // hgatp
       12'hE12: csr_rdata = 64'd0;                                 // hgeip
-      12'h300: csr_rdata = mstatus_o;                             // mstatus
+      12'h300: csr_rdata = mstatus_o | fs_pend;                   // mstatus
       12'h301: csr_rdata = 64'h8000_0000_0034_11AF;               // misa: RV64 IMABC FDHV SU
       12'h302: csr_rdata = medeleg_q;                             // medeleg
       12'h303: csr_rdata = mideleg_q | 64'h444;  // VS ints always delegated                             // mideleg
@@ -423,7 +441,16 @@ module slop_csr (
   assign csr_priv_ok = (priv_rank >= addr_i[9:8]);
   // The core only asserts wr_en_i for actual writes; read-only
   // CSRs (addr[11:10]==2'b11) fault on any write attempt.
-  assign csr_write_attempt = wr_en_i;
+  // FPGA_TIMING (#53): the attempt is the static write intent, so
+  // illegal_o no longer waits for wr_en_i's commit conditions (MEM's
+  // exception/stall verdict). The two differ only while the op
+  // cannot leave EX or is flushed by an older trap; the write itself
+  // still commits on wr_en_i.
+  if (FPGA_TIMING) begin : g_wr_attempt
+    assign csr_write_attempt = wr_intent_i;
+  end else begin : g_wr_attempt_off
+    assign csr_write_attempt = wr_en_i;
+  end
   // Counter access control: mcounteren gates S and U reads of
   // the unprivileged counters (0xC00-0xC1F), scounteren gates U.
   logic counter_blocked, counter_virt;
@@ -610,7 +637,10 @@ module slop_csr (
     else if (wr_en_i) trace_chk_q <= 1'b1;
   end
   always_ff @(posedge clk_i) begin
-    if (trace_chk_q && (addr_i == trace_waddr_q) && (trace_wval != csr_rdata))
+    // The read port alone shows an FP load still in MEM as FS = Dirty.
+    if (trace_chk_q && (addr_i == trace_waddr_q) &&
+        ((((addr_i == 12'h100) || (addr_i == 12'h300)) ? (trace_wval | fs_pend)
+                                                      : trace_wval) != csr_rdata))
       $error("slop_csr: trace read mux disagrees with the read port for CSR %03h", addr_i);
   end
 `endif
@@ -875,10 +905,98 @@ module slop_csr (
     return allow;
   endfunction
 
-  // Fetch: one 4-byte word per check.
-  assign pmp_allow_a_o = pmp_check(pmp_addr_a_i, pmp_acc_a_i, pmp_priv_a_i, 1'b0);
-  assign pmp_allow_b_o = pmp_check(pmp_addr_b_i, pmp_acc_b_i, pmp_priv_b_i, pmp_wide_b_i);
-  assign pmp_allow_c_o = pmp_check(pmp_addr_c_i, pmp_acc_c_i, pmp_priv_c_i, pmp_wide_c_i);
+  // Parallel form of pmp_check (FPGA_TIMING, #53), same verdict:
+  // every entry's match and permission are computed side by side
+  // and the lowest-numbered match is picked by a mask (no match
+  // below it) instead of a 16-deep priority chain. TOR takes its
+  // lower bound from entry i-1's upper compare (a >= prev is
+  // !(a < prev)), so a port needs 16 magnitude comparators instead
+  // of 32. Written as vector reductions: an accumulating loop
+  // synthesizes back into a chain.
+  // 8-byte accesses (wide, #78): the second word a54o = a54 + 1
+  // (8-byte accesses are 8-byte aligned) reuses the magnitude
+  // compares (a54o < x iff a54 < x and x != a54o) and adds one
+  // 54-bit equality per entry (eqo), shared by NA4 and both TOR
+  // bounds (entry i-1's eqo is entry i's lower bound). The lowest
+  // entry matching either word decides; a split match (one word
+  // only) fails, also in M-mode. Proven equal to the serial
+  // pmp_check (docs/evidence/riscv-dv-8-2026-10-22/pmp-review).
+  /* verilator lint_off UNUSEDSIGNAL */
+  function automatic logic pmp_check_par(
+      input logic [63:0] addr,
+      input logic [1:0]  acc,
+      input logic [1:0]  priv,
+      input logic        wide);
+    logic [53:0] a54, a54o, enc, napot_mask;
+    logic [15:0] lt, eqo, ge_prev, ge_prev_o, hit, hit_o, any, part, perm, first;
+    a54 = addr[55:2];
+    a54o = {addr[55:3], 1'b1};
+    for (int i = 0; i < 16; i++) begin
+      lt[i] = (a54 < pmpaddr_q[i][53:0]);
+      eqo[i] = (pmpaddr_q[i][53:0] == a54o);
+    end
+    ge_prev[0] = 1'b1;
+    ge_prev_o[0] = 1'b1;
+    for (int i = 1; i < 16; i++) begin
+      ge_prev[i] = !lt[i-1];
+      ge_prev_o[i] = !lt[i-1] || eqo[i-1];
+    end
+    for (int i = 0; i < 16; i++) begin
+      enc = pmpaddr_q[i][53:0];
+      napot_mask = enc ^ (enc + 54'd1);
+      unique case (pmpcfg_q[i][4:3])
+        2'b00: begin                                                // OFF
+          hit[i] = 1'b0;
+          hit_o[i] = 1'b0;
+        end
+        2'b01: begin                                                // TOR
+          hit[i] = ge_prev[i] && lt[i];
+          hit_o[i] = ge_prev_o[i] && lt[i] && !eqo[i];
+        end
+        2'b10: begin                                                // NA4
+          hit[i] = (a54 == enc);
+          hit_o[i] = eqo[i];
+        end
+        default: begin                                              // NAPOT
+          hit[i] = ((a54 ^ enc) & ~napot_mask) == 54'd0;
+          hit_o[i] = hit[i];
+        end
+      endcase
+      if ((priv == PRIV_M) && !pmpcfg_q[i][7]) perm[i] = 1'b1;
+      else if (acc == 2'd0) perm[i] = pmpcfg_q[i][0];
+      else if (acc == 2'd1) perm[i] = pmpcfg_q[i][1];
+      else if (acc == 2'd3) perm[i] = pmpcfg_q[i][0] && pmpcfg_q[i][2];
+      else                  perm[i] = pmpcfg_q[i][2];
+    end
+    any = hit | (wide ? hit_o : 16'd0);
+    part = wide ? (hit ^ hit_o) : 16'd0;
+    for (int i = 0; i < 16; i++) begin
+      first[i] = any[i] && ((any & ((16'd1 << i) - 16'd1)) == 16'd0);
+    end
+    return ((priv == PRIV_M) && (any == 16'd0)) || |(first & perm & ~part);
+  endfunction
+  /* verilator lint_on UNUSEDSIGNAL */
+
+  if (FPGA_TIMING) begin : g_pmp_par
+    // Fetch: one 4-byte word per check.
+    assign pmp_allow_a_o = pmp_check_par(pmp_addr_a_i, pmp_acc_a_i, pmp_priv_a_i, 1'b0);
+    assign pmp_allow_b_o = pmp_check_par(pmp_addr_b_i, pmp_acc_b_i, pmp_priv_b_i, pmp_wide_b_i);
+    assign pmp_allow_c_o = pmp_check_par(pmp_addr_c_i, pmp_acc_c_i, pmp_priv_c_i, pmp_wide_c_i);
+`ifndef SYNTHESIS
+    // Every cycle: the parallel verdict equals main's serial one.
+    always_ff @(posedge clk_i) begin
+      if ((pmp_allow_a_o != pmp_check(pmp_addr_a_i, pmp_acc_a_i, pmp_priv_a_i, 1'b0)) ||
+          (pmp_allow_b_o != pmp_check(pmp_addr_b_i, pmp_acc_b_i, pmp_priv_b_i, pmp_wide_b_i)) ||
+          (pmp_allow_c_o != pmp_check(pmp_addr_c_i, pmp_acc_c_i, pmp_priv_c_i, pmp_wide_c_i)))
+        $error("slop_csr: parallel PMP verdict differs from pmp_check");
+    end
+`endif
+  end else begin : g_pmp_par_off
+    // Fetch: one 4-byte word per check.
+    assign pmp_allow_a_o = pmp_check(pmp_addr_a_i, pmp_acc_a_i, pmp_priv_a_i, 1'b0);
+    assign pmp_allow_b_o = pmp_check(pmp_addr_b_i, pmp_acc_b_i, pmp_priv_b_i, pmp_wide_b_i);
+    assign pmp_allow_c_o = pmp_check(pmp_addr_c_i, pmp_acc_c_i, pmp_priv_c_i, pmp_wide_c_i);
+  end
 
   // PMP write locking: an entry is locked by its own L bit, and
   // pmpaddr[i] is also locked when entry i+1 is a locked TOR entry

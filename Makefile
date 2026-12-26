@@ -36,11 +36,12 @@ CACHE_RTL := rtl/core/slop_sram_sp.sv \
              rtl/core/slop_bus_arb.sv rtl/core/slop_cpu.sv
 
 .PHONY: test lint core-test riscv-tests openroad compliance clean
-test: ## Python golden self-check + Verilator C++ crypto KATs (needs python3, verilator)
+test: ## Python golden self-check + Verilator C++ crypto KATs + slop_host host test (needs python3, verilator, cc)
 	python3 sw/golden.py
 	python3 sw/ec_ops.py
 	python3 sw/hash_kat.py --self-check
 	$(MAKE) -C sim crypto
+	$(MAKE) -C fpga/host test
 	@echo "ALL PHASE-0 KATs PASS"
 
 # sky130 SoC parameter overrides (SLOP_SOC_PARAMS_SKY130).
@@ -65,6 +66,10 @@ lint: ## Verilator lint on all synthesizable RTL
 	verilator --lint-only -Wall -Wno-DECLFILENAME -Irtl/core --top-module slop_soc_top +define+SLOP_SRAM_SKY130 $(SRAM_MODELS_SKY130) $(CORE_RTL) $(CACHE_RTL) $(RTL)
 	verilator --lint-only -Wall -Wno-DECLFILENAME -Irtl/core --top-module slop_soc_top +define+SLOP_SRAM_OREG $(CORE_RTL) $(CACHE_RTL) $(RTL)
 	verilator --lint-only -Wall -Wno-DECLFILENAME -Irtl/core --top-module slop_soc_top +define+SLOP_VRF_OREG $(CORE_RTL) $(CACHE_RTL) $(RTL)
+	verilator --lint-only -Wall -Wno-DECLFILENAME -Irtl/core --top-module slop_soc_top +define+SLOP_FPGA_TIMING +define+SLOP_VRF_OREG $(CORE_RTL) $(CACHE_RTL) $(RTL)
+	verilator --lint-only -Wall -Wno-DECLFILENAME -Irtl/core --top-module slop_soc_top +define+SLOP_FPGA_TIMING $(CORE_RTL) $(CACHE_RTL) $(RTL)
+	verilator --lint-only -Wall -Wno-DECLFILENAME -Irtl/core --top-module slop_core +define+SLOP_FPGA_TIMING +define+SLOP_VRF_OREG $(CORE_RTL)
+	verilator --lint-only -Wall -Wno-DECLFILENAME -Irtl/core --top-module slop_cpu +define+SLOP_FPGA_TIMING +define+SLOP_VRF_OREG $(CORE_RTL) $(CACHE_RTL)
 	verilator --lint-only -Wall -Wno-DECLFILENAME -Irtl/core --top-module slop_fpga_top $(CORE_RTL) $(CACHE_RTL) $(RTL) $(FPGA_RTL)
 	verilator --lint-only -Wall -Wno-DECLFILENAME -Irtl/core --top-module slop_fpga_top -GAXI_DATA_W=512 $(CORE_RTL) $(CACHE_RTL) $(RTL) $(FPGA_RTL)
 	verilator --lint-only -Wall -Wno-DECLFILENAME --top-module slop_mbus_axi4 -GAXI_DATA_W=128 rtl/fpga/slop_mbus_axi4.sv
