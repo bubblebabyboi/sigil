@@ -84,7 +84,23 @@ against #138, in the `default` configuration:
 | `mac_i8`, `mac_i16`, `idot_i32` in C | | | 1.12x |
 
 CoreMark is now 3.12 per MHz. None of the 61 measured regions got
-slower. The tables in §11–14 are from before these six changes.
+slower.
+
+Streamed vector floating point (#112) is built too. Measured the same
+way, in the `fpga` configuration, against #138 (#135 does not change
+these kernels):
+
+| Cycles | Before | After | Speedup |
+|---|---:|---:|---:|
+| `sgemm` | 1,238,452 | 345,524 | 3.58x |
+| `fir_f32` | 639,283 | 183,603 | 3.48x |
+| `dgemm` | 1,398,402 | 505,474 | 2.77x |
+| `saxpy` | 47,739 | 19,259 | 2.48x |
+| `ddot` | 26,989 | 12,845 | 2.10x |
+| `daxpy` | 31,557 | 17,413 | 1.81x |
+
+None of the 122 measured regions got slower. The tables in §11–14 are
+from before these seven changes.
 
 The hash and field engine ("accelerator") was removed on 2026-12-26.
 Its rows in §11–14 are kept as the record of what was measured;
