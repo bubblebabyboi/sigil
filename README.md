@@ -22,7 +22,7 @@ backed by a reproducible gate and a dated log in
 
 **What works today**
 
-- **In-house RV64GCV core** — 5-stage in-order pipeline, RV64IMAFDC + B +
+- **In-house RV64GCV core** — 5-stage in-order pipeline that runs up to two instructions per cycle, RV64IMAFDC + B +
   Zicond + scalar crypto (Zbk*/Zkn*), RVV 1.0 vector (Zve64d, VLEN 512),
   M/S/U + H hypervisor, Sv39/Sv39x4, PMP, L1 I$/D$. riscv-tests 123/123,
   RISC-V ACT 2,577/2,578 (one documented waiver).

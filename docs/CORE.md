@@ -236,6 +236,36 @@ Pipeline behaviour:
   EX compares the guess with the outcome (`ex_mispredict`) and flushes
   IF/ID and ID/EX if it was wrong, the same two slots as before. The
   counters and the stack are hints only and need no invalidation.
+- **Second lane** (#58). Up to two instructions issue per cycle. IF hands
+  over a second instruction when its bytes are buffered, it lies in the
+  same, wholly allowed page, and the first one is neither a jump nor
+  predicted taken; it is predicted like the first. IF/ID is a queue of
+  two (`ifid_*`, then `ifid1_*`), so an instruction left behind can pair
+  with the next one fetched.
+
+  Lane 0 is the full pipeline. Lane 1 (`idex1_*`, `exmem1_*`,
+  `memwb1_*`) has one ALU and takes only `OP`, `OP-IMM`, `LUI` and
+  `AUIPC` instructions that the ALU executes. It cannot trap, redirect
+  or stall, so every exception, memory access, CSR access and redirect
+  is still in lane 0. ID issues a pair (`pair`) when:
+  - one of the two is such an ALU instruction and the other is an ALU,
+    B-extension, multiply, scalar load/store, branch or jump
+    instruction;
+  - the younger neither reads nor writes the older one's destination,
+    and does not wait for a load or multiply;
+  - no interrupt is pending.
+
+  Everything else (CSR, system, fence, atomic, divide, FP arithmetic,
+  vector) issues alone. If the older of a pair is the ALU instruction it
+  takes lane 1 and the younger one lane 0 (`id_swap`; `idex1_old_q`
+  keeps the order). When lane 0 redirects or traps, a younger lane 1
+  instruction is dropped and an older one completes and counts. Both
+  lanes forward to both, and the register file has four read and two
+  write ports (on the FPGA two LUT RAM copies and a last-writer bit per
+  register). `minstret` counts up to two per cycle; the commit trace
+  writes a pair as two lines with the same cycle, in program order.
+  `+define+SLOP_SINGLE_ISSUE` builds the core without lane 1
+  (`make -C sim core-single`). Tests: `pair_directed.S`.
 - **Uncached fetches are never speculative** (#131). `ireq_spec_o`
   is high while any older instruction is in the pipeline, and the I$
   does not accept an uncached fetch until it is low. So a wrong path,
