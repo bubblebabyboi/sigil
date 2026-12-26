@@ -220,6 +220,39 @@ no notion of privilege, of registers that share storage (it accepts
 illegal field values, so all of that would still be written by hand,
 around it.
 
+## What is covered
+
+| Group | Registers |
+|---|---|
+| Floating point and vector | `fflags`, `frm`, `fcsr`; `vstart`, `vxsat`, `vxrm`, `vcsr`, `vl`, `vtype`, `vlenb` |
+| Machine mode | status, ISA, delegation, interrupts, traps, environment configuration, identity |
+| Supervisor mode | status, interrupts, traps, environment configuration, `satp` |
+| Hypervisor and guest | the `h*` registers and the guest's `vs*` copies |
+| Memory protection | 16 PMP entries: `pmpcfg0`, `pmpcfg2`, `pmpaddr0` to `pmpaddr15` |
+| Counters | `mcycle`, `minstret`, `cycle`, `time`, `instret`, `mcountinhibit` and the enable registers |
+| Our own | `sloptime` (cycles since reset) and `sloptraps` (traps taken), for timing code |
+
+**Present, but they do nothing:** the event counters `mhpmcounter3` to
+`mhpmcounter31` with their selectors, and the debug trigger registers
+(`tselect`, `tdata1` to `tdata3`, `tinfo`, `tcontrol`): there are no
+events and no triggers.
+
+**Not implemented; an access traps as an illegal instruction:**
+
+| Registers | What they are for |
+|---|---|
+| `hpmcounter3` to `hpmcounter31` | Event counters readable by user code |
+| `stimecmp`, `vstimecmp` | Timer interrupts set directly by S-mode (Sstc) |
+| `scountovf`, `mcyclecfg`, `minstretcfg` | Counter overflow and filtering by mode |
+| `pmpcfg4` and up, `pmpaddr16` and up | PMP entries 16 to 63 |
+| `mseccfg` | Stricter machine-mode protection (Smepmp) |
+| `mstateen0`, `hstateen0`, `sstateen0` | State enable |
+| `miselect`, `siselect`, `mtopei`, `stopei`, `mtopi`, `stopi` | Advanced interrupt architecture |
+| `seed` | Entropy source |
+| `ssp`, `jvt` | Shadow stack, table jumps |
+| `mnscratch` and the other `mn*` | Resumable non-maskable interrupts |
+| `dcsr`, `dpc`, `dscratch0` | Debug mode |
+
 ## How to read this
 
 - **Access:** the lowest privilege that may use the register. A guest
