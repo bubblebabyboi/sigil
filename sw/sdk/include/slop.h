@@ -18,6 +18,8 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "slop_csr.h"
+
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -194,11 +196,6 @@ void slop_delay_cycles(uint64_t n);
 /* ------------------------------------------------------------------ */
 /* CLINT timer and interrupts                                          */
 /* ------------------------------------------------------------------ */
-#define SLOP_MSTATUS_MIE (1UL << 3)
-#define SLOP_MIE_MSIE (1UL << 3)
-#define SLOP_MIE_MTIE (1UL << 7)
-#define SLOP_MIE_MEIE (1UL << 11)
-#define SLOP_MCAUSE_IRQ (1UL << 63)
 #define SLOP_IRQ_M_SOFT 3
 #define SLOP_IRQ_M_TIMER 7
 #define SLOP_IRQ_M_EXT 11

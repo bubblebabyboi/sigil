@@ -32,7 +32,7 @@ CACHE_RTL := rtl/core/slop_sram_sp.sv \
              rtl/core/slop_icache.sv rtl/core/slop_dcache.sv \
              rtl/core/slop_bus_arb.sv rtl/core/slop_cpu.sv
 
-.PHONY: test lint core-test riscv-tests openroad compliance clean
+.PHONY: regs regs-check test lint core-test riscv-tests openroad compliance clean
 test: ## B/Zicond/scalar-crypto unit TB + slop_host host test (needs python3, verilator, cc)
 	$(MAKE) -C sim bext
 	$(MAKE) -C fpga/host test
@@ -69,6 +69,18 @@ lint: ## Verilator lint on all synthesizable RTL
 	verilator --lint-only -Wall -Wno-DECLFILENAME -Irtl/core --top-module slop_fpga_ocl "-GRAM_SIZE=64'h1400000000" "-GHBM_PRESENT=1'b1" $(CORE_RTL) $(CACHE_RTL) $(RTL) $(FPGA_OCL_RTL)
 	verilator --lint-only -Wall -Wno-DECLFILENAME --top-module slop_axi_memeng -GAXI_DATA_W=64 rtl/fpga/slop_axi_memeng.sv
 	verilator --lint-only -Wall -Wno-DECLFILENAME --top-module slop_axi_decerr rtl/fpga/slop_axi_decerr.sv
+
+# CSR description (docs/CSRS.md).
+HOST_CXX ?= c++
+$(BUILD)/gen_regs: regs/gen_regs.cpp
+	@mkdir -p $(BUILD)
+	$(HOST_CXX) -std=c++17 -O1 -Wall -Wextra -Werror -o $@ $<
+
+regs: $(BUILD)/gen_regs ## Regenerate everything derived from regs/slop_csrs.rdl
+	$(BUILD)/gen_regs .
+
+regs-check: $(BUILD)/gen_regs ## Fail if a generated CSR file is out of date
+	$(BUILD)/gen_regs . --check
 
 core-test: ## In-house core C++ Verilator TBs + directed asm + coverage (issue #18)
 	$(MAKE) -C sim

@@ -43,6 +43,8 @@ SDK_SRCS := $(SLOP_SDK)/lib/crt0.S $(SLOP_SDK)/lib/runtime.c
 SDK_DEPS := $(SDK_SRCS) $(SLOP_SDK)/include/slop.h $(SLOP_SDK)/include/slop_time.h \
             $(SLOP_SDK)/link.ld $(SLOP_SDK)/sdk.mk
 
+SDK_DEPS += $(SLOP_SDK)/include/slop_csr.h
+
 # -mstrict-align: misaligned loads/stores trap on this core.
 CFLAGS := -march=$(SLOP_MARCH) -mabi=$(SLOP_MABI) -mcmodel=medany \
           -mstrict-align $(OPT) -g -std=gnu11 -Wall -Wextra \

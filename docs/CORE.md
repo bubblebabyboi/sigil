@@ -15,6 +15,9 @@ take far longer — are stage gates, not per-commit checks.
   `--coverage-line --coverage-toggle` and reports merged coverage
   under `build/sim/coverage/`. Line coverage of `rtl/core/` from the
   committed tests is reported in evidence, never asserted by eye.
+- **CSR description** ([CSRS.md](CSRS.md)): `csr_desc_tb` compares
+  `slop_csr.sv` with `regs/slop_csrs.rdl` for every CSR number, in every
+  privilege mode, including guests.
 - **Directed self-checking assembly** (`sw/core-tests/`, riscv-tests
   style: nonzero exit = failing test number) runs on the core harness
   for end-to-end ISA semantics per stage.

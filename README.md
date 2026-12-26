@@ -207,7 +207,8 @@ part of the regression):
 
 The programmer's guide — toolchain, memory map, SDK API, running in
 simulation and on F2, interrupts, vector, performance counters and
-gotchas — is [`docs/PROGRAMMING.md`](docs/PROGRAMMING.md).
+gotchas — is [`docs/PROGRAMMING.md`](docs/PROGRAMMING.md). Every control
+and status register is listed in [`docs/CSRS.md`](docs/CSRS.md).
 
 ## Status and evidence
 
@@ -251,10 +252,10 @@ on a branch and merges to `main` only with its gates and evidence.
 | [#73 Linux OS on F2](https://github.com/bubblebabyboi/slopcore/issues/73) | **Done**: Debian 13 on Linux 6.12 boots on the F2 and passes 22/22 checks (release `sigil-linux-f2-2026-10-22`, AFI `agfi-0c8aa56fde1a48495`) with all 64 GiB DDR4 + 16 GiB HBM ([#65](https://github.com/bubblebabyboi/slopcore/issues/65)–[#67](https://github.com/bubblebabyboi/slopcore/issues/67); [#62](https://github.com/bubblebabyboi/slopcore/issues/62), [#63](https://github.com/bubblebabyboi/slopcore/issues/63), [#74](https://github.com/bubblebabyboi/slopcore/issues/74) fixed), Linux 6.12 + Debian 13 ([#68](https://github.com/bubblebabyboi/slopcore/issues/68)–[#70](https://github.com/bubblebabyboi/slopcore/issues/70), [#64](https://github.com/bubblebabyboi/slopcore/issues/64)); next: F2 platform quirks ([#75](https://github.com/bubblebabyboi/slopcore/issues/75)), Linux SDK ([#71](https://github.com/bubblebabyboi/slopcore/issues/71)), networking ([#72](https://github.com/bubblebabyboi/slopcore/issues/72)) |
 | [#32 FPGA on AWS F2](https://github.com/bubblebabyboi/slopcore/issues/32) | **Done**: whole SoC + Debian on hardware at 100 MHz ([#53](https://github.com/bubblebabyboi/slopcore/issues/53)), public AFI `agfi-001832f8948ac0d11`, release `slop-linux-f2-2026-12-26` |
 | [#26 SoC + physical](https://github.com/bubblebabyboi/slopcore/issues/26) | **Closed**: nangate45 GDS released; the sky130 layout and MPW work ([#11](https://github.com/bubblebabyboi/slopcore/issues/11), [#13](https://github.com/bubblebabyboi/slopcore/issues/13)) are not planned |
-| [#61 Single-core performance push](https://github.com/bubblebabyboi/slopcore/issues/61) | **In progress**: 64-bit fetch and branch prediction merged ([#109](https://github.com/bubblebabyboi/slopcore/issues/109), [#57](https://github.com/bubblebabyboi/slopcore/issues/57)), and cache hits no longer stall ([#110](https://github.com/bubblebabyboi/slopcore/issues/110)); vector loads and stores move 8 bytes at a time ([#111](https://github.com/bubblebabyboi/slopcore/issues/111)); taken branches lose no fetch cycle when their target is buffered ([#138](https://github.com/bubblebabyboi/slopcore/issues/138)); multiplies no longer hold the pipeline ([#135](https://github.com/bubblebabyboi/slopcore/issues/135)); vector floating point takes a new element every cycle ([#112](https://github.com/bubblebabyboi/slopcore/issues/112)) |
+| [#61 Single-core performance push](https://github.com/bubblebabyboi/slopcore/issues/61) | **Done**: CoreMark 1.395 to 3.85 per MHz at the same 100 MHz, 2.76x; two instructions per cycle ([docs/PERFORMANCE.md](docs/PERFORMANCE.md)) |
 | [#71 SDK](https://github.com/bubblebabyboi/slopcore/issues/71) | Planned: one command to build, run and debug from your own computer |
 | [#72 Networking](https://github.com/bubblebabyboi/slopcore/issues/72) | Planned: Ethernet, TCP/UDP, SSH, HTTPS, email, text messages |
-| [#114 CSRs in SystemRDL](https://github.com/bubblebabyboi/slopcore/issues/114) | Planned |
+| [#114 CSRs in SystemRDL](https://github.com/bubblebabyboi/slopcore/issues/114) | **Done**: every register is described once, in [`regs/slop_csrs.rdl`](regs/slop_csrs.rdl); the C header, the [register reference](docs/CSRS.md) and a test of the hardware are generated from it |
 | [#115 Wall-clock timer](https://github.com/bubblebabyboi/slopcore/issues/115) | Built and exact in simulation; still to be measured on the FPGA |
 | [#25 Crypto engine](https://github.com/bubblebabyboi/slopcore/issues/25) | **Dropped**: engine removed, SSH and HTTPS use the CPU's AES, SHA-2 and multiply instructions |
 | [#24 Verification + CI](https://github.com/bubblebabyboi/slopcore/issues/24) | **Done** |
