@@ -2020,6 +2020,10 @@ module slop_core import slop_pkg::*, slop_cache_pkg::*; #(
   a_drsp: assert property (@(posedge clk_i) disable iff (!chk_live_q)
       drsp_valid_i |-> (dq_pend_q || (mem_issue && dreq_ready_i)))
     else $error("core: data response with no request");
+  a_tb_cached: assert property (@(posedge clk_i) disable iff (!chk_live_q)
+      tb_alloc |->
+      pma_cacheable(mmu_if_pa, cache_en_i, C0_BASE, C0_SIZE, C1_BASE, C1_SIZE))
+    else $error("core: uncached code in the target buffer");
   a_vls_pack: assert property (@(posedge clk_i) disable iff (!chk_live_q)
       (mem_issue && vls_is && vls_pack_q) |->
       ((dreq_be_o != 8'd0) && dreq_be_o[mem_va[2:0]] &&

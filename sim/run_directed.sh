@@ -208,6 +208,8 @@ run vls_io_once_irq vls_io_once_directed.bin 2000000 --irq-timer-after 26000
 # Packed vector loads and stores against a scalar model: every offset,
 # element width, vl, vstart and mask, PMP splits, device reads.
 run vls_pack vls_pack_directed.bin 20000000
+# Jump targets at look-alike addresses, across a trap and an MRET.
+run target_buffer target_buffer_directed.bin
 # Machine timer interrupt across a short csrsi/csrci MIE window (every
 # offset).
 for o in $(seq 300 380); do
