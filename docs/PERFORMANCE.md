@@ -121,6 +121,7 @@ memory, same binary throughout. Release notes quote this table.
 | Packed vector loads and stores (#140) | 7,318,686 | 2.73 | unchanged | 1.96x |
 | Target buffer for taken branches (#141) | 6,603,106 | 3.03 | 1.11x | 2.17x |
 | Pipelined multiplier (#142) | 6,415,186 | 3.12 | 1.03x | 2.23x |
+| Streamed vector floating point (#143) | 6,415,186 | 3.12 | unchanged | 2.23x |
 
 ## Contents
 
