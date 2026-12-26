@@ -102,7 +102,7 @@ TESTS    := rv64i_directed rv64m_directed md_directed md_irq_directed md_kill_di
             irq_mie_io_sweep_directed fs_dirty_load_directed spec_fetch_io_directed \
             store_buffer_directed
 
-.PHONY: core-single all alu muldiv muldiv_mc decoder regfile csr plic mmu fpu fpu-ds1 bext rvc vec vec-xinit icache dcache core core-par core-quick core-ds1 core-xinit sw coverage clean riscv-tests riscv-dv \
+.PHONY: core-single all alu muldiv muldiv_mc decoder regfile csr plic mmu fpu fpu-ds1 bext rvc vec vec-xinit icache dcache core core-par core-par-rand core-par-nocache core-quick core-ds1 core-xinit sw coverage clean riscv-tests riscv-dv \
         core-mdcomb srammacro directed-bins \
         axibridge fpgatop-quick fpgatop-f2-quick fpgatop fpgatop-rvtests fpgatop-hello \
         fpgaocl-quick fpgaocl examples examples-bins fpgatop-examples fpgatop-f2-examples
@@ -709,6 +709,12 @@ core: $(BUILD)/core_tb $(addprefix $(BUILD)/,$(addsuffix .bin,$(TESTS)))
 core-par: $(BUILD)/core_tb $(addprefix $(BUILD)/,$(addsuffix .bin,$(TESTS)))
 	JOBS=$(CORE_JOBS) bash $(ROOT)/sim/run_directed_par.sh rand $(CORE_RAND_ARGS)
 	JOBS=$(CORE_JOBS) bash $(ROOT)/sim/run_directed_par.sh nocache --no-cache
+
+# One half of core-par each: CI runs them on two machines.
+CORE_PAR_rand    := rand $(CORE_RAND_ARGS)
+CORE_PAR_nocache := nocache --no-cache
+core-par-rand core-par-nocache: core-par-%: $(BUILD)/core_tb $(addprefix $(BUILD)/,$(addsuffix .bin,$(TESTS)))
+	JOBS=$(CORE_JOBS) bash $(ROOT)/sim/run_directed_par.sh $(CORE_PAR_$*)
 
 # Pull-request subset: every directed test program, with six offsets of
 # each interrupt-timing sweep instead of all of them.

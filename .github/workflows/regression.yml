@@ -16,6 +16,11 @@ permissions:
 # Pool" when verilating with -j 0.
 env:
   VJOBS: "1"
+  # Verilator runs the C++ compiler through ccache: unchanged
+  # RTL generates the same C++.
+  OBJCACHE: ccache
+  CCACHE_MAXSIZE: 200M
+  CCACHE_SLOPPINESS: pch_defines,time_macros
 
 concurrency:
   # PRs: one group per branch (superseded runs cancelled). main: one group
@@ -42,9 +47,16 @@ jobs:
       - name: Install simulators and synthesis tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y verilator yosys
+          sudo apt-get install -y verilator yosys ccache
           verilator --version
           yosys --version
+
+      - name: Cache compiled C++
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ccache
+          key: ccache-rtl-${{ github.sha }}
+          restore-keys: ccache-rtl-
 
       - name: Validate shell and Python sources
         run: |
