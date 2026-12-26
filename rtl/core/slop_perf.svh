@@ -140,7 +140,7 @@
     if (c.muldiv) return c.funct3[2] ? 4'd8 : 4'd7;             // DIV / MUL
     if (c.fp_op) return 4'd9;                                   // FP
     if (c.csr) return 4'd13;                                    // CSR
-    if (c.mret || c.sret || c.wfi || c.sfence || c.hfence) return 4'd15;  // SYSTEM
+    if (c.mret || c.sret || c.wfi || c.sfence) return 4'd15;  // SYSTEM
     if (opcode == 7'b0001111) return 4'd14;                     // FENCE / FENCE.I
     return 4'd0;                                                // ALU
   endfunction
@@ -275,7 +275,7 @@
     perf_inc[PE_XRET_FLUSH] = perf_flush_upd && u_core.ex_ret;
     perf_inc[PE_FENCEI_FLUSH] = perf_flush_upd && u_core.ex_fencei;
     perf_inc[PE_SFENCE_FLUSH] = perf_flush_upd &&
-        (u_core.idex_ctrl_q.sfence || u_core.idex_ctrl_q.hfence);
+        u_core.idex_ctrl_q.sfence;
     perf_inc[PE_SQUASH_ID] = perf_flush_upd && u_core.ifid_valid_q;
     perf_inc[PE_SQUASH_IF] = perf_flush_upd && perf_if_has_instr;
     perf_inc[PE_TRAP_EXC] = u_core.trap_take && !u_core.memwb_cause_q[63];

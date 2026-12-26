@@ -335,7 +335,7 @@ single-issue and in order, so the slot is read at WB:
    | `stk_fetch_unc` | IF waited for an uncached fetch (boot ROM) |
    | `stk_fetch_itlb` | IF waited for the page-table walker |
    | `stk_branch`, `stk_jal`, `stk_jalr` | a wrong-path instruction in ID or IF was squashed by a taken branch, a `jal` or a `jalr` |
-   | `stk_serial` | squashed by xRET, FENCE.I or SFENCE/HFENCE, IF was blocked by a FENCE.I in MEM, or ID waited a cycle behind a write of a privileged CSR |
+   | `stk_serial` | squashed by xRET, FENCE.I or SFENCE, IF was blocked by a FENCE.I in MEM, or ID waited a cycle behind a write of a privileged CSR |
    | `stk_loaduse` | load-use interlock |
    | `stk_muldiv`, `stk_fpu`, `stk_vec` | EX was held by the M unit, the FPU or the vector unit |
    | `stk_trap` | the slot was emptied by a trap flush |
@@ -354,7 +354,7 @@ These counters are not exclusive. They count raw events or busy cycles:
 | Group | Counters |
 |---|---|
 | Totals | `cycles`, `instret` |
-| Retired by class | `ret_alu`, `ret_load` (incl. FP loads), `ret_store`, `ret_amo` (incl. LR/SC), `ret_branch`, `ret_jal`, `ret_jalr`, `ret_mul`, `ret_div`, `ret_fp` (FPU ops), `ret_vec`, `ret_vls`, `ret_vset`, `ret_csr`, `ret_fence` (FENCE, FENCE.I), `ret_system` (xRET, WFI, SFENCE/HFENCE); `ret_rvc` = compressed, any class |
+| Retired by class | `ret_alu`, `ret_load` (incl. FP loads), `ret_store`, `ret_amo` (incl. LR/SC), `ret_branch`, `ret_jal`, `ret_jalr`, `ret_mul`, `ret_div`, `ret_fp` (FPU ops), `ret_vec`, `ret_vls`, `ret_vset`, `ret_csr`, `ret_fence` (FENCE, FENCE.I), `ret_system` (xRET, WFI, SFENCE); `ret_rvc` = compressed, any class |
 | Branches and redirects | `br_taken` (taken branches), `br_miss` (branches predicted the wrong way), `jal_redir`, `jalr_redir` (jumps that EX had to redirect: with the predictor, #57, mostly indirect jumps), `xret_flush`, `fencei_flush`, `sfence_flush`; `squash_id`, `squash_if` = valid wrong-path instructions squashed |
 | Traps | `trap_exc`, `trap_irq` |
 | Stall/busy cycles | `loaduse_cyc`, `muldiv_busy`, `fpu_busy` (scalar FP), `vec_busy`, `vec_ex_stall`, `vls_cyc`, `fetch_stall_cyc`, `itlb_cyc`, `dtlb_cyc`, `mem_stall_cyc` |
@@ -371,7 +371,7 @@ Two items of the #56 counter list have no counter of their own:
   cycles (§8).
 - **There are no CSR flushes.** On this core a CSR instruction never
   flushes the pipeline: `flush` in `slop_core.sv` covers only taken
-  branches, `jal`, `jalr`, xRET, FENCE.I and SFENCE/HFENCE. CSR
+  branches, `jal`, `jalr`, xRET, FENCE.I and SFENCE. CSR
   instructions are counted by `ret_csr`, the serializing flushes by
   `xret_flush`, `fencei_flush` and `sfence_flush`, and traps by
   `trap_exc` and `trap_irq`.
@@ -1252,7 +1252,7 @@ were dropped.
   - It has the same 1.053x bound today.
   - After #1–2, two threads could give at most about 1.6x aggregate
     throughput on a single-issue pipe. That costs +22% area, plus a
-    per-thread copy of the privilege and H-extension state.
+    per-thread copy of the privilege state.
   - Dual core is a better route to throughput.
 - **Multicore: the only roadmap item that scales throughput.**
   - About 2.0x on independent, cache-resident work, for +85% area and

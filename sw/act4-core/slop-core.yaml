@@ -24,7 +24,7 @@ description: Slopcore in-house RV64IM core (5-stage, Sv39) in the C++ Verilator 
 implemented_extensions:
   # misa is a read mux constant (writes WARL-ignored):
   # rtl/core/slop_csr.sv "12'h301: csr_rdata =
-  # 64'h8000_0000_0034_11AF"  (MXL=2, I, M, A, F, D, C, B, H, V, S, U).
+  # 64'h8000_0000_0034_112F"  (MXL=2, I, M, A, F, D, C, B, V, S, U).
   - { name: I, version: "= 2.1" }
   - { name: M, version: "= 2.0" }
   # A via MEM-stage RMW on the combinational memory port
@@ -79,13 +79,6 @@ implemented_extensions:
   - { name: Zknh, version: "= 1.0.1" }
   - { name: Zicsr, version: "= 2.0" }
   - { name: Zifencei, version: "= 2.0.0" }
-  # H via slop_csr.sv (HS/VS CSR banks, two-level traps),
-  # slop_mmu.sv (Sv39 + Sv39x4 two-stage translation), and
-  # HLV/HSV/HLVX/HFENCE in the decoder/core. GEILEN=0. The
-  # pinned ACT tree ships no H suite yet, so H evidence comes
-  # from the first-party CSR/MMU TBs, hyp_directed.S, and the
-  # Linux KVM smoke (issue #22).
-  - { name: H, version: "= 1.0.0" }
 
   # cycle/time/instret all readable; time mirrors cycle
   # (slop_csr.sv read cases 0xC00/0xC01/0xC02), gated by
@@ -122,7 +115,7 @@ implemented_extensions:
   # UXL is hardwired 2 (64-bit) in mstatus assembly.
   - { name: Ssu64xl, version: "= 1.0.0" }
 
-  # Not implemented and deliberately absent: full V (the
+  # Not implemented and deliberately absent: H, full V (the
   # Zve*f/d subsets above are implemented; full V awaits
   # its own evidence), Zihpm
   # (mhpmcounter3..31 decode as zero in M, their unprivileged
@@ -306,85 +299,12 @@ params:
   VLEN: 512
   ELEN: 64
   SEW_MIN: 8
-  # mstatus.VS is a plain 2-bit state register in each of the
-  # M/HS/VS views (mstatus_vs_q / vs_vs_q in slop_csr.sv),
-  # software-writable to all encodings; a committing vector
-  # register write or vset raises it to Dirty in EX.
+  # mstatus.VS is a plain 2-bit state register (mstatus_vs_q in
+  # slop_csr.sv), software-writable to all encodings; a committing
+  # vector register write or vset raises it to Dirty in EX.
   HW_MSTATUS_VS_DIRTY_UPDATE: precise
-  # vsstatus exists (H extension, stage 7) with its own VS.
-  VSSTATUS_VS_EXISTS: true
-  VSXLEN: [64]
-  VUXLEN: [64]
-  VSTVEC_MODES: [0, 1]
-
-  # ---------------------------------- H params (required since VSXLEN)
-  # hgatp/vsatp Bare modes are supported (slop_mmu.sv
-  # mode decode); invalid vsatp MODE writes when V=0 are
-  # WARL-ignored like other satp writes.
-  GSTAGE_MODE_BARE: true
-  VSSTAGE_MODE_BARE: true
-  IGNORE_INVALID_VSATP_MODE_WRITES_WHEN_V_EQ_ZERO: true
-  MUTABLE_MISA_H: false
-  # GEILEN = 0 (hgeie/hgeip reads zero, slop_csr.sv).
-  NUM_EXTERNAL_GUEST_INTERRUPTS: 0
-  VMID_WIDTH: 14
-  # htinst is always written 0 (trap_tinst_i tied to 0 in
-  # slop_core.sv, a legal choice).
-  TINST_VALUE_ON_MCALL: "always zero"
-  TINST_VALUE_ON_SCALL: "always zero"
-  TINST_VALUE_ON_STORE_AMO_ACCESS_FAULT: "always zero"
-  TINST_VALUE_ON_STORE_AMO_ADDRESS_MISALIGNED: "always zero"
-  TINST_VALUE_ON_STORE_AMO_PAGE_FAULT: "always zero"
-  TINST_VALUE_ON_UCALL: "always zero"
-  TINST_VALUE_ON_VIRTUAL_INSTRUCTION: "always zero"
-  TINST_VALUE_ON_VSCALL: "always zero"
-  TRAP_ON_ECALL_FROM_VS: true
-  # hvip-injected VS interrupts (stage 7d); no guest
-  # external interrupt files (GEILEN = 0).
-  VSEI_INTR_IMPL: false
-  VSSI_INTR_IMPL: false
-  VSTI_INTR_IMPL: true
-  VS_MODE_ENDIANNESS: little
-  VU_MODE_ENDIANNESS: little
-  # Trap reporting: VA in vstval, GPA in htval (stage 7
-  # two-stage fault path in slop_core/mmu), Sv39-only.
-  REPORT_GPA_IN_TVAL_ON_LOAD_GUEST_PAGE_FAULT: true
-  REPORT_GPA_IN_TVAL_ON_STORE_AMO_GUEST_PAGE_FAULT: true
-  REPORT_VA_IN_VSTVAL_ON_BREAKPOINT: true
-  REPORT_VA_IN_VSTVAL_ON_INSTRUCTION_ACCESS_FAULT: true
-  REPORT_VA_IN_VSTVAL_ON_INSTRUCTION_MISALIGNED: true
-  REPORT_VA_IN_VSTVAL_ON_INSTRUCTION_PAGE_FAULT: true
-  REPORT_ENCODING_IN_VSTVAL_ON_ILLEGAL_INSTRUCTION: true
-  REPORT_ENCODING_IN_VSTVAL_ON_VIRTUAL_INSTRUCTION: true
-  REPORT_GPA_IN_HTVAL_ON_GUEST_PAGE_FAULT: true
-  REPORT_GPA_IN_TVAL_ON_INSTRUCTION_GUEST_PAGE_FAULT: true
-  REPORT_GPA_IN_TVAL_ON_INTERMEDIATE_GUEST_PAGE_FAULT: true
-  REPORT_VA_IN_VSTVAL_ON_LOAD_ACCESS_FAULT: true
-  REPORT_VA_IN_VSTVAL_ON_LOAD_MISALIGNED: true
-  REPORT_VA_IN_VSTVAL_ON_LOAD_PAGE_FAULT: true
-  REPORT_VA_IN_VSTVAL_ON_STORE_AMO_ACCESS_FAULT: true
-  REPORT_VA_IN_VSTVAL_ON_STORE_AMO_MISALIGNED: true
-  REPORT_VA_IN_VSTVAL_ON_STORE_AMO_PAGE_FAULT: true
-  SV39X4_TRANSLATION: true
-  SV39_VSMODE_TRANSLATION: true
-  SV48X4_TRANSLATION: false
-  SV48_VSMODE_TRANSLATION: false
-  SV57X4_TRANSLATION: false
-  SV57_VSMODE_TRANSLATION: false
-  TINST_VALUE_ON_BREAKPOINT: "always zero"
-  TINST_VALUE_ON_FINAL_INSTRUCTION_GUEST_PAGE_FAULT: "always zero"
-  TINST_VALUE_ON_FINAL_LOAD_GUEST_PAGE_FAULT: "always zero"
-  TINST_VALUE_ON_FINAL_STORE_AMO_GUEST_PAGE_FAULT: "always zero"
-  TINST_VALUE_ON_INSTRUCTION_ADDRESS_MISALIGNED: "always zero"
-  TINST_VALUE_ON_LOAD_ACCESS_FAULT: "always zero"
-  TINST_VALUE_ON_LOAD_ADDRESS_MISALIGNED: "always zero"
-  TINST_VALUE_ON_LOAD_PAGE_FAULT: "always zero"
-  # hcounteren writable bits are CY/TM/IR only (12'h606).
-  HCOUNTENABLE_EN:
-    [true, true, true, false, false, false, false, false,
-     false, false, false, false, false, false, false, false,
-     false, false, false, false, false, false, false, false,
-     false, false, false, false, false, false, false, false]
+  # No hypervisor extension, so there is no vsstatus CSR.
+  VSSTATUS_VS_EXISTS: false
   # FP vector reductions fold sequentially from the vs1
   # seed in slop_vec.sv; node behavior values mirror the
   # Sail reference configuration.

@@ -45,16 +45,15 @@
 ## Current state (verified 2026-10-20 — do not redo)
 
 - In-house 5-stage RV64 core (`rtl/core/`) is functionally complete:
-  IMABC + F/D + B/Zicond/scalar-crypto + H hypervisor + integer and
-  FP vector (RVV 1.0, VLEN 512). Stages 1–9 in `docs/CORE.md` are
+  IMABC + F/D + B/Zicond/scalar-crypto + integer and FP vector (RVV
+  1.0, VLEN 512); the H hypervisor was removed on 2026-12-26 (#206). Stages 1–9 in `docs/CORE.md` are
   done. CVA6/Ara are historical references only, not the product.
 - Gates on record: riscv-tests 123/123; ACT 2577/2578 (one
   documented waiver, `PMPSm_cfg_A_tor_zero-00`, a harness/platform
   mismatch at PA 0 — see `docs/evidence/README.md`); ACT integer
   vector 1872/1872; ACT FP vector 162/162; OpenSBI v1.9 + Linux 6.6
   boot to initramfs `/init` (`SLOP_LINUX_BOOT_OK`, ~509M cycles);
-  Linux KVM smoke (VM/vCPU + 4-instruction guest MMIO exit — not a
-  guest-OS boot); crypto KATs pass (`make test`).
+  crypto KATs pass (`make test`).
 - Synthesizable SoC exists (`rtl/soc/`): core + L1 I$/D$ behind one
   memory bus, boot ROM, CLINT, PLIC, UART16550, crypto attached at
   `0x2000_0000` via an AXI-Lite bridge. On-core test
@@ -395,8 +394,8 @@ a new issue for it:
   the 43 ACT vector tests Sail/ACT did not generate.
 - Sv48, Zfa, Zicbo, Svadu, Svinval, Svpbmt, misaligned-access
   emulation (core traps; `Zicclsm` not claimed).
-- SMP/multi-hart, block/network devices, distro Linux, guest-OS
-  boot under KVM (current KVM result is an MMIO-exit smoke).
+- SMP/multi-hart, block/network devices, distro Linux, the hypervisor
+  extension and KVM.
 - IPC/performance work (prefetch, store buffer, pipelined
   cache hits — listed as ideas in `docs/CORE.md` only).
 - Key storage, TRNG, secure boot (W4 documents requirements).

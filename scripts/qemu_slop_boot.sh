@@ -61,7 +61,7 @@ fi
 [ "$(stat -c %s "$DISK")" -le $((16 << 30)) ] || { echo "error: $DISK > 16 GiB" >&2; exit 1; }
 truncate -s "$PMEM" "$DISK"
 
-CPU=rv64,v=false,zve32f=true,zve64f=true,zve64d=true,vlen=512,elen=64,h=true
+CPU=rv64,v=false,zve32f=true,zve64f=true,zve64d=true,vlen=512,elen=64,h=false
 CPU+=,zba=true,zbb=true,zbc=true,zbs=true,zbkb=true,zbkc=true,zbkx=true
 CPU+=,zkne=true,zknd=true,zknh=true,zicond=true,zcb=true
 CPU+=,sstc=false,svpbmt=false,svinval=false,svnapot=false,zicbom=false,zicboz=false

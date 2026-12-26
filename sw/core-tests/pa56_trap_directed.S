@@ -13,13 +13,11 @@
 //  6: vse64 base 2^56-16 -> 7 at element 2; elements 0-1 stored.
 //  7: vle64ff base 2^56-16 -> no trap, vl 2.
 //  8: MPRV = 1, MPP = S, satp Bare: ld 2^56 -> 5.
-//  9: HLV.D 2^56 (vsatp, hgatp Bare) -> 5, mtval 2^56, mtval2 0,
-//     mstatus.GVA = 1.
-// 10: a 32-bit instruction at 2^56-2 (second parcel at 2^56) -> 1,
+//  9: a 32-bit instruction at 2^56-2 (second parcel at 2^56) -> 1,
 //     mtval 2^56, mepc 2^56-2.
-// 11: jump to 2^56 -> 1, mtval = mepc = 2^56.
+// 10: jump to 2^56 -> 1, mtval = mepc = 2^56.
 // Exit value: bit i set = case i failed (0 = pass); 99 = unexpected trap.
-    .option arch, +v, +h
+    .option arch, +v
     .text
     .globl _start
 .equ EXIT, 0x10000000
@@ -157,25 +155,7 @@ _start:
     LOG1 5, s1, 0, 8
     li t3, 0x77
     FAILIF bne, a0, t3, 8
-    // 9: HLV.D, vsatp and hgatp Bare
-    LOGCLR
-    csrw 0x280, x0
-    csrw 0x680, x0
-    li t1, (1 << 7)              // hstatus.SPVP = 1
-    csrs 0x600, t1
-    li a0, 0x77
-    hlv.d a0, (s1)
-    LOG1 5, s1, 0, 9
-    li t3, 0x77
-    FAILIF bne, a0, t3, 9
-    la t2, tlog
-    ld t1, 24(t2)                // mtval2
-    FAILIF bne, t1, x0, 9
-    ld t1, 32(t2)                // mstatus at entry
-    srli t1, t1, 38
-    andi t1, t1, 1               // GVA
-    FAILIF beq, t1, x0, 9
-    // 10: straddling fetch into 2^56
+    // 9: straddling fetch into 2^56
     LOGCLR
     li t1, 0x0505                // low parcel of addi a0, a0, 0x50 (0x05050513)
     addi t2, s1, -2
@@ -185,19 +165,19 @@ _start:
     la ra, 1f
     jr t2
 1:  addi t2, s1, -2
-    LOG1 1, s1, 0, 10
+    LOG1 1, s1, 0, 9
     la t2, tlog
-    ld t1, 40(t2)                // mepc
+    ld t1, 24(t2)                // mepc
     addi t3, s1, -2
-    FAILIF bne, t1, t3, 10
-    // 11: jump to 2^56
+    FAILIF bne, t1, t3, 9
+    // 10: jump to 2^56
     LOGCLR
     la ra, 1f
     jr s1
-1:  LOG1 1, s1, 0, 11
+1:  LOG1 1, s1, 0, 10
     la t2, tlog
-    ld t1, 40(t2)
-    FAILIF bne, t1, s1, 11
+    ld t1, 24(t2)
+    FAILIF bne, t1, s1, 10
     li t1, EXIT
     sd s11, 0(t1)
 1:  j 1b
@@ -226,12 +206,8 @@ handler:
     sd t3, 8(t2)
     csrr t3, vstart
     sd t3, 16(t2)
-    csrr t3, 0x34B               // mtval2
-    sd t3, 24(t2)
-    csrr t3, mstatus
-    sd t3, 32(t2)
     csrr t3, mepc
-    sd t3, 40(t2)
+    sd t3, 24(t2)
     li t2, 1
     bne t1, t2, 5f
     csrw mepc, ra                // fetch fault: back to the caller

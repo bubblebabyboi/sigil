@@ -92,7 +92,7 @@ echo Etc/UTC > "$ROOT/etc/timezone"
 # default: yescrypt costs tens of seconds per login at 62.5 MHz.
 HASH=$(openssl passwd -6 -salt slopslop "$PASSWORD")
 ch useradd -m -s /bin/bash -u 1000 -c "Slopcore user" \
-  -G "$(for g in sudo adm systemd-journal kvm dialout; do
+  -G "$(for g in sudo adm systemd-journal dialout; do
           ch getent group $g >/dev/null && printf '%s,' $g; done | sed 's/,$//')" slop
 ch usermod -p "$HASH" slop
 ch usermod -p "$HASH" root

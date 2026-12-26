@@ -17,7 +17,7 @@ take far longer — are stage gates, not per-commit checks.
   committed tests is reported in evidence, never asserted by eye.
 - **CSR description** ([CSRS.md](CSRS.md)): `csr_desc_tb` compares
   `slop_csr.sv` with `regs/slop_csrs.rdl` for every CSR number, in every
-  privilege mode, including guests.
+  privilege mode.
 - **Directed self-checking assembly** (`sw/core-tests/`, riscv-tests
   style: nonzero exit = failing test number) runs on the core harness
   for end-to-end ISA semantics per stage.
@@ -35,14 +35,13 @@ take far longer — are stage gates, not per-commit checks.
 | 4 | A, F/D (IEEE-754, all rounding modes), Zba/Zbb/Zbc/Zbs, Zcb, Zicond, Zkn | ACT suites per extension, TestFloat vectors (flow exists) | **Done**: A + F/D + B/Zicond/Zkn (ACT 494/495). Zcb needs C (stage 5) |
 | 5 | C (Zca/Zcb/Zcd) — fetch realignment | ACT C suites, misaligned-fetch probes | **Done**: decompressor + fetch realignment/page-straddle, IALIGN=16 (riscv-tests 123/123, ACT 543/544 with the same 1 waiver) |
 | 6 | Linux/OpenSBI boot bring-up — harness CLINT/PLIC/UART/DTB models, OpenSBI + kernel boot (no new CPU extension; S-mode/Sv39 already verified) [#21](https://github.com/bubblebabyboi/slopcore/issues/21) | Boot log to init/shell recorded in `docs/evidence/`; riscv-tests + ACT gates stay green | **Done**: OpenSBI v1.9 + Linux 6.6 to embedded `/init` (`SOC TB PASS`, 508,905,040 cycles); riscv-tests 123/123 and ACT 543/544 stay green |
-| 7 | H hypervisor — VS-mode, hypervisor CSRs, two-stage Sv39x4 translation (needed for KVM, **not** for single-level Linux) [#22](https://github.com/bubblebabyboi/slopcore/issues/22) | Own Verilator TBs + directed guest tests; KVM guest smoke (no ACT H suite exists in the pinned tree) | **Done**: 7a CSR/trap skeleton, 7b two-stage translation, 7c HLV/HSV/HLVX/HFENCE, 7d VS interrupts; Linux KVM creates a VM/vCPU and a 4-instruction guest exits via MMIO (`SOC TB PASS`, 502,972,620 cycles); riscv-tests 123/123 and ACT 543/544 stay green |
+| 7 | H hypervisor — VS-mode, hypervisor CSRs, two-stage Sv39x4 translation [#22](https://github.com/bubblebabyboi/slopcore/issues/22) | Own Verilator TBs + directed guest tests; KVM guest smoke | Done on 2026-10-14, **removed** on 2026-12-26 ([#206](https://github.com/bubblebabyboi/slopcore/issues/206)): single-level Linux does not need it. The tag `last-with-hypervisor` has it |
 | 8 | Integer V (RVV 1.0 Zve32x/Zve64x), VLEN 512, ELEN 64 [#23](https://github.com/bubblebabyboi/slopcore/issues/23) | ACT vector suites via `sw/act4-core` (`scripts/build_act4_core.sh`) | **Done** (integer subset): ACT Vx/Vls 1872/1872 self-checking ELFs pass (43 tests not generated/selected, documented in evidence); FP vector (Zve32f/64f/64d) added in stage 9 (#29, Vf32/Vf64 162/162). Reworked element-serial for synthesis/timing (#32, see "Vector unit" below) |
 
-Priority order set 2026-10-14: Linux boot first, then H,
-then V. Note on terminology: **V is the Vector (SIMD)
-extension; H is the Hypervisor extension.** A normal OS
-needs neither — it needs S-mode + Sv39, which stages 3–5
-already provide with ACT evidence. The CLINT/PLIC/UART/DTB
+Note on terminology: **V is the Vector (SIMD) extension; H
+is the Hypervisor extension.** A normal OS needs neither —
+it needs S-mode + Sv39, which stages 3–5 provide with ACT
+evidence. The CLINT/PLIC/UART/DTB
 + OpenSBI work is part of stage 6 (the platform Linux boots
 on), not a step after it.
 
@@ -212,7 +211,7 @@ Pipeline behaviour:
   do not depend on what was prefetched. A 32-bit instruction that
   crosses a word boundary takes one cycle when both halves are
   buffered and allowed, else two. A flush or trap, and a CSR
-  write to `satp`, `vsatp`, `hgatp` or the PMP, empties the
+  write to `satp` or the PMP, empties the
   buffer and marks an outstanding fetch stale (`ifq_drop_q`).
 - **Branch prediction** (#57). When IF hands an instruction to ID, it
   also picks the next `pc_q`:
@@ -231,10 +230,9 @@ Pipeline behaviour:
   first cycle, while the I$ fetches the doubleword after it. Only
   cacheable doublewords in pages that the PMP allows as a whole are stored. The
   word consumed is still translated and PMP-checked, and a trap, any
-  flush not caused by a jump or branch (xRET, `sfence`, `hfence`,
-  `fence.i`), I$ invalidation, or a CSR write to `satp`, `vsatp`,
-  `hgatp` or the PMP empties the target buffer
-  (`target_buffer_directed.S`).
+  flush not caused by a jump or branch (xRET, `sfence`, `fence.i`),
+  I$ invalidation, or a CSR write to `satp` or the PMP empties the
+  target buffer (`target_buffer_directed.S`).
 
   EX compares the guess with the outcome (`ex_mispredict`) and flushes
   IF/ID and ID/EX if it was wrong, the same two slots as before. The
@@ -325,15 +323,13 @@ Pipeline behaviour:
   flush/abort (SFENCE.VMA, trap) while a walker request is out
   drops its response, and so does a walk the MMU abandons
   itself (`walk_abandon_o`: a data-TLB miss preempting a fetch
-  walk, a G-stage GPA-width fault), including a read issued in
-  the abandoning cycle (issue #73; `ptw_preempt*_directed.S`,
-  `ptw_gwidth*_directed.S`). The A/D update is atomic: from
+  walk), including a read issued in the abandoning cycle (issue
+  #73; `ptw_preempt*_directed.S`). The A/D update is atomic: from
   the read of a leaf PTE that needs A/D to its write-back the
-  walker keeps the port (`walk_lock_o`; for a VS leaf under
-  two-stage translation this spans the G-stage walk of the
-  PTE's GPA), so an older store to that PTE cannot land in
-  between and be overwritten by the stale PTE with A set
-  (`ptw_ad_store_race_directed.S`, `ptw_svadu_race*_directed.S`).
+  walker keeps the port (`walk_lock_o`), so an older store to
+  that PTE cannot land in between and be overwritten by the
+  stale PTE with A set (`ptw_ad_store_race_directed.S`,
+  `ptw_svadu_race_directed.S`).
   PMP-denied PTE accesses complete without a memory access.
   Simulation checks: the walker takes only its own response
   (`a_walk_rsp`), and a live walker request always belongs to

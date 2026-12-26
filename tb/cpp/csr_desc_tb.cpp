@@ -2,14 +2,13 @@
 // table csr_desc.h). The rules for access and shared storage below are
 // written from the specification, not from the RTL.
 //   1 reset     every register reads its reset value
-//   2 access    all 4096 numbers, read and write, in M, S, U and the two
-//               guest modes, under random FS, VS, TVM, VTVM and counteren
-//               settings: allowed, illegal or virtual instruction
+//   2 access    all 4096 numbers, read and write, in M, S and U mode,
+//               under random FS, VS, TVM and counteren settings: allowed
+//               or illegal
 //   3 writes    which bits stick, what an illegal field value does, and
 //               that nothing else changes
 //   4 views     registers that share storage agree in both directions,
 //               under random delegation
-//   5 guests    in VS-mode an S-mode number reaches the guest's register
 #include <cinttypes>
 #include <cstdio>
 #include <cstdlib>
@@ -33,11 +32,10 @@ uint64_t g_checks = 0;
 int g_errors = 0;
 std::map<std::string, int> g_seen;  // register: differences in this section
 
-enum { kOk, kIllegal, kVirtual };
-const char* const kResult[] = {"allowed", "illegal instruction", "virtual instruction"};
-enum Mode { kM, kS, kU, kVS, kVU, kNumModes };
-const char* const kMode[] = {"M", "S", "U", "VS", "VU"};
-constexpr int kMstatus = 0x300, kMideleg = 0x303, kMcountinhibit = 0x320, kHideleg = 0x603;
+const char* const kResult[] = {"allowed", "illegal instruction"};
+enum Mode { kM, kS, kU, kNumModes };
+const char* const kMode[] = {"M", "S", "U"};
+constexpr int kMstatus = 0x300, kMcountinhibit = 0x320;
 
 // Prints the first two differences of each register in each section.
 #define ERR(reg, ...)                              \
@@ -75,33 +73,25 @@ void Wr(int addr, uint64_t v) {
   d->wr_en_i = d->wr_intent_i = 0;
   d->eval();
 }
-int Access(int addr, bool write) {
+bool Illegal(int addr, bool write) {
   d->addr_i = addr;
   d->wr_en_i = d->wr_intent_i = write;
   d->eval();
-  const int r = !d->illegal_o ? kOk : d->virt_inst_o ? kVirtual : kIllegal;
+  const bool r = d->illegal_o;
   d->wr_en_i = d->wr_intent_i = 0;
   return r;
 }
-// From M-mode, by mret. Changes mstatus.MPP, MPV, MIE, MPIE, MPRV only.
+// From M-mode, by mret. Changes mstatus.MPP, MIE, MPIE, MPRV only.
 void Enter(Mode m) {
   if (m == kM) return;
-  uint64_t s = Rd(kMstatus) & ~((3ull << 11) | (1ull << 39));
-  if (m == kS || m == kVS) s |= 1ull << 11;
-  if (m == kVS || m == kVU) s |= 1ull << 39;
+  uint64_t s = Rd(kMstatus) & ~(3ull << 11);
+  if (m == kS) s |= 1ull << 11;
   Wr(kMstatus, s);
   d->sys_op_i = 1;
   d->ret_en_i = 1;
   Tick();
   d->ret_en_i = 0;
   d->sys_op_i = 0;
-  d->eval();
-}
-void TrapToM() {  // machine external interrupt: never delegated
-  d->trap_take_i = 1;
-  d->trap_cause_i = (1ull << 63) | 11;
-  Tick();
-  d->trap_take_i = 0;
   d->eval();
 }
 
@@ -173,30 +163,19 @@ void CheckReset() {
 
 // ---- 2 ----
 struct Setup {
-  uint64_t mstatus, vsstatus, hstatus, mcounteren, scounteren, hcounteren;
+  uint64_t mstatus, mcounteren, scounteren;
 };
-int Expected(int addr, Mode m, bool write, const Setup& s) {
+bool ExpectIllegal(int addr, Mode m, bool write, const Setup& s) {
   const CsrReg* r = Find(addr);
-  if (r == nullptr) return kIllegal;
-  const bool v = m == kVS || m == kVU;
-  const int need = (addr >> 8) & 3;                          // 0 U, 1 S, 2 HS, 3 M
-  const int have = m == kM ? 3 : m == kS ? 2 : m == kVS ? 1 : 0;
-  if (write && (addr >> 10) == 3) return kIllegal;
-  if (have < need) return v && need < 3 ? kVirtual : kIllegal;
+  if (r == nullptr) return true;
+  const int have = m == kM ? 3 : m == kS ? 1 : 0;
+  if (have < ((addr >> 8) & 3) || (write && (addr >> 10) == 3)) return true;
   const int unit = r->needs == 'F' ? 13 : r->needs == 'V' ? 9 : 0;
-  if (unit != 0 && (((s.mstatus >> unit) & 3) == 0 || (v && ((s.vsstatus >> unit) & 3) == 0)))
-    return kIllegal;
-  if (r->needs == 'T') {
-    if (m == kS && ((s.mstatus >> 20) & 1)) return kIllegal;
-    if (m == kVS && ((s.hstatus >> 20) & 1)) return kVirtual;
-  }
-  if (r->counter_bit >= 0 && m != kM) {
-    if (!((s.mcounteren >> r->counter_bit) & 1)) return kIllegal;
-    if (v && !((s.hcounteren >> r->counter_bit) & 1)) return kVirtual;
-    if ((m == kU || m == kVU) && !((s.scounteren >> r->counter_bit) & 1))
-      return v ? kVirtual : kIllegal;
-  }
-  return kOk;
+  if (unit != 0 && ((s.mstatus >> unit) & 3) == 0) return true;
+  if (r->needs == 'T' && m == kS && ((s.mstatus >> 20) & 1)) return true;
+  if (r->counter_bit < 0 || m == kM) return false;
+  return !((s.mcounteren >> r->counter_bit) & 1) ||
+         (m == kU && !((s.scounteren >> r->counter_bit) & 1));
 }
 void CheckAccess() {
   for (int round = 0; round < 24; round++) {
@@ -208,23 +187,17 @@ void CheckAccess() {
       };
       Setup s;
       s.mstatus = pick((1ull << 13) | (1ull << 9), (3ull << 13) | (3ull << 9) | (1ull << 20));
-      s.vsstatus = pick((1ull << 13) | (1ull << 9), (3ull << 13) | (3ull << 9));
-      if (round == 1) s.mstatus &= 1ull << 20, s.vsstatus = 0;
-      s.hstatus = pick(0, 1ull << 20);
+      if (round == 1) s.mstatus &= 1ull << 20;
       s.mcounteren = pick(0x7FF, 0x7FF);
       s.scounteren = pick(0x7FF, 0x7FF);
-      s.hcounteren = pick(0x7FF, 0x7FF);
       Reset();
-      Wr(0x200, s.vsstatus);
-      Wr(0x600, s.hstatus);
       Wr(0x306, s.mcounteren);
       Wr(0x106, s.scounteren);
-      Wr(0x606, s.hcounteren);
       Wr(kMstatus, s.mstatus);
       Enter(m);
       for (int addr = 0; addr < 4096; addr++) {
         for (int write = 0; write < 2; write++) {
-          const int got = Access(addr, write != 0), want = Expected(addr, m, write != 0, s);
+          const bool got = Illegal(addr, write != 0), want = ExpectIllegal(addr, m, write != 0, s);
           g_checks++;
           if (got != want) {
             const CsrReg* r = Find(addr);
@@ -288,7 +261,7 @@ void CheckWrites() {
 }
 // SD summarises FS and VS.
 void CheckSd() {
-  for (int addr : {0x300, 0x100, 0x200}) {
+  for (int addr : {0x300, 0x100}) {
     for (uint64_t x = 0; x < 16; x++) {
       Reset();
       Wr(addr, ((x & 3) << 9) | ((x >> 2) << 13));
@@ -308,7 +281,7 @@ void CheckViews() {
       uint64_t on = ~0ull;
       if (r.delegated_by >= 0) {
         Wr(kCsrs[r.delegated_by].addr, g_rng());
-        on = Rd(kCsrs[r.delegated_by].addr) >> r.delegated_shift;
+        on = Rd(kCsrs[r.delegated_by].addr);
       }
       Wr(root.addr, RandomLegal(root));
       const uint64_t before = Rd(root.addr), view = Rd(r.addr);
@@ -328,33 +301,6 @@ void CheckViews() {
     }
   }
 }
-
-// ---- 5 ----
-void CheckGuests() {
-  for (const CsrReg& r : kCsrs) {
-    if (r.guest < 0) continue;
-    const CsrReg& g = kCsrs[r.guest];
-    for (int k = 0; k < 50; k++) {
-      Reset();
-      Wr(kMideleg, ~0ull);
-      Wr(kHideleg, ~0ull);
-      Wr(r.addr, RandomLegal(r));
-      Wr(g.addr, RandomLegal(g));
-      const uint64_t own = Rd(r.addr), guest = Rd(g.addr), w = RandomLegal(g);
-      Enter(kVS);
-      const uint64_t seen = Rd(r.addr);
-      Wr(r.addr, w);
-      const uint64_t now = Rd(r.addr);
-      TrapToM();
-      g_checks += 3;
-      if (seen != guest)
-        ERR(r.name, "%s in a guest reads 0x%" PRIx64 ", but %s holds 0x%" PRIx64, r.name, seen, g.name, guest);
-      if (((Rd(g.addr) ^ Written(g, guest, w)) & ~Mask(g, kHwOnly)) || Rd(g.addr) != now)
-        ERR(r.name, "%s written in a guest does not reach %s", r.name, g.name);
-      if (Rd(r.addr) != own) ERR(r.name, "%s written in a guest changes the host's register", r.name);
-    }
-  }
-}
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -364,7 +310,7 @@ int main(int argc, char** argv) {
   Reset();
   const struct { const char* name; void (*run)(); } parts[] = {
       {"reset values", CheckReset}, {"access", CheckAccess}, {"writes", CheckWrites},
-      {"SD", CheckSd},              {"views", CheckViews},   {"guests", CheckGuests}};
+      {"SD", CheckSd},              {"views", CheckViews}};
   for (const auto& p : parts) {
     const int before = g_errors;
     g_seen.clear();

@@ -344,15 +344,14 @@
     PMP matching (priority, NA4/NAPOT/TOR boundaries, partial matches of
     8-byte accesses, L in M) with every access kind in M, M+MPRV (MPP S
     and U), S and U: scalar loads/stores of 1-8 bytes incl. compressed and
-    misaligned, AMO .w/.d, LR/SC, lone SC, FP, HLV/HLVX/HSV, vector
-    unit-stride/strided/indexed/segment/fault-only-first/masked/whole-
+    misaligned, AMO .w/.d, LR/SC, lone SC, FP, vector unit-stride/strided/indexed/segment/fault-only-first/masked/whole-
     register (EEW 8 and 32) loads and stores, fetches of 16/32-bit
     parcels straddling PMP words; Sv39 PTE reads and A/D write-backs under
     NA4/TOR/NAPOT entries; a sweep of fixed configurations, then 24
     random iterations (odd seeds end with locked entries). Fails on the
     RTL before 3ae351d (8-byte accesses judged by their first word).
   asm: directed/slop_pmp_test.S
-  march: rv64gcvh_zcb
+  march: rv64gcv_zcb
   # About 8,000 traps per run; Spike charges up to 5,000 per trap.
   spike_max_instr: 100000000
 
@@ -366,7 +365,7 @@
     of each such element as the whole element (9bdd552).
   asm: directed/slop_pmp_test.S
   asm_defs: [PMP_WHOLE64]
-  march: rv64gcvh_zcb
+  march: rv64gcv_zcb
   spike_max_instr: 100000000
 
 - test: slop_vf_nanbox_test

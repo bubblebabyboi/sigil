@@ -6,14 +6,10 @@ property spec { type = string; component = reg; };
 // Same storage as another register: bit i here is bit i + view_shift there.
 property view_of { type = string; component = reg; };
 property view_shift { type = longint unsigned; component = reg; default = 0; };
-// Bit i reads 0 and ignores writes unless bit i + delegated_shift of that
-// register is 1.
+// Bit i reads 0 and ignores writes unless bit i of that register is 1.
 property delegated_by { type = string; component = reg; };
-property delegated_shift { type = longint unsigned; component = reg; default = 0; };
-// In a guest (V = 1) this address accesses that register instead.
-property guest { type = string; component = reg; };
 // Extra condition for access: "FS" or "VS" (mstatus field not Off), "TVM"
-// (mstatus.TVM = 0 in S-mode, hstatus.VTVM = 0 in VS-mode).
+// (mstatus.TVM = 0 in S-mode).
 property needs { type = string; component = reg; };
 // Below M-mode, needs this bit of the counteren registers.
 property counter_bit { type = longint unsigned; component = reg; };

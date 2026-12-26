@@ -6,6 +6,7 @@
 #include "verilated.h"
 #include "verilated_cov.h"
 
+#include <array>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -76,9 +77,6 @@ int main(int argc, char** argv) {
   d->trap_cause_i = 0;
   d->trap_pc_i = 0;
   d->trap_tval_i = 0;
-  d->trap_gpa_i = 0;
-  d->trap_gva_i = 0;
-  d->trap_tinst_i = 0;
   d->vset_en_i = 0;
   d->vset_avl_i = 0;
   d->vset_vtype_i = 0;
@@ -108,7 +106,7 @@ int main(int argc, char** argv) {
 
   // Reset state: M-mode, everything zero, misa constant.
   CHECK(d->priv_o == 3);
-  CHECK(rd(0x301) == 0x80000000003411AFULL);  // misa RV64 IMABC FDHV SU
+  CHECK(rd(0x301) == 0x800000000034112FULL);  // misa RV64 IMABC FDV SU
   CHECK(rd(0x300) == ((2ull << 34) | (2ull << 32)));  // mstatus: SXL/UXL only
   CHECK(rd(0xF14) == 0);                     // mhartid
   CHECK(illegal(0x7c0, false));              // nonexistent CSR
@@ -116,7 +114,9 @@ int main(int argc, char** argv) {
   CHECK(!illegal(0xF11, false));
   CHECK(!illegal(0x301, true));              // misa writes are WARL-ignored
   wr(0x301, 0);
-  CHECK(rd(0x301) == 0x80000000003411AFULL);
+  CHECK(rd(0x301) == 0x800000000034112FULL);
+  wr(0x301, ~0ull);
+  CHECK(rd(0x301) == 0x800000000034112FULL);
   CHECK(!illegal(0x340, true));              // mscratch rw
 
   // Plain storage CSRs round-trip.
@@ -135,11 +135,11 @@ int main(int argc, char** argv) {
 
   // Masked CSRs: medeleg/mideleg/mie keep only implemented bits.
   wr(0x302, ~0ull);
-  CHECK(rd(0x302) == 0xF0B75DULL);  // + VS-ecall/guest/virtual bits
+  CHECK(rd(0x302) == 0xB35DULL);
   wr(0x303, ~0ull);
-  CHECK(rd(0x303) == 0x666ULL);  // 222 writable + VS bits always delegated
+  CHECK(rd(0x303) == 0x222ULL);
   wr(0x304, ~0ull);
-  CHECK(rd(0x304) == 0xEEEULL);  // + hie aliases (VSSIE/VSTIE/VSEIE)
+  CHECK(rd(0x304) == 0xAAAULL);
   wr(0x302, 0);
   wr(0x303, 0);
   wr(0x304, 0);
@@ -166,6 +166,8 @@ int main(int argc, char** argv) {
   CHECK(((rd(0x300) >> 1) & 1) == 1);   // SIE set via sstatus
   CHECK(((rd(0x300) >> 18) & 1) == 1);  // SUM set via sstatus
   CHECK(((rd(0x300) >> 3) & 1) == 0);   // MIE not writable via sstatus
+  wr(0x300, 3ull << 38);  // GVA and MPV belong to the hypervisor extension
+  CHECK((rd(0x300) & (3ull << 38)) == 0);
   wr(0x300, 0);
   CHECK((rd(0x100) & ~(3ull << 32)) == 0);
 
@@ -656,217 +658,107 @@ int main(int argc, char** argv) {
   CHECK((rd(0x300) >> 63) == 1);               // SD
   CHECK(((rd(0x100) >> 13) & 3) == 3);         // sstatus sees FS
 
-  // Hypervisor stage 7a: CSR banks, V transitions and
-  // M -> HS -> VS trap delegation with hgatp storage only.
-  CHECK(d->virt_o == 0);
-  wr(0x600, ~0ull);
-  CHECK(rd(0x600) == ((2ull << 32) | 0x7003c0ull));  // hstatus WARL
-  wr(0x602, ~0ull);
-  CHECK(rd(0x602) == 0xCB1FEull);                    // hedeleg
-  wr(0x603, ~0ull);
-  CHECK(rd(0x603) == 0x444ull);                      // hideleg
-  wr(0x602, (1ull << 8));                            // delegate VU ecall
-  wr(0x603, (1ull << 10));                           // delegate VSEI
-  wr(0x302, (1ull << 8) | (1ull << 10));             // medeleg U/VS ecalls
-  wr(0x303, 0x222ull);                               // mideleg HS ints
-  wr(0x304, (1ull << 9) | 0x444ull);                 // mie SEI + VS ints
-  wr(0x306, 7);
-  wr(0x606, 7);
-  wr(0x106, 7);
-  wr(0x105, 0x3000);                                 // HS stvec
-  wr(0x205, 0x4000);                                 // vstvec
-  wr(0x200, (1ull << 8) | (1ull << 18));             // vsstatus SPP|SUM
-  wr(0x280, (8ull << 60) | 0x12345ull);              // vsatp Sv39
-  wr(0x680, (8ull << 60) | 0x4567ull);               // hgatp Sv39x4 value
-  CHECK(d->hgatp_o == ((8ull << 60) | 0x4567ull));
-  wr(0x600, (1ull << 7));                            // hstatus.SPV = 1
-  wr(0x100, (1ull << 8));                            // sstatus.SPP = VS
-  wr(0x141, 0x880);                                  // sepc
-  // Enter HS by MRET, then VS by SRET from HS.
-  wr(0x341, 0x800);
-  wr(0x300, (1ull << 11) | (1ull << 8) | (1ull << 7));  // MPP=S, SPP=VS
-  d->sys_op_i = 1;
-  d->ret_en_i = 1;
-  tick();
-  d->ret_en_i = 0;
-  d->sys_op_i = 0;
-  d->eval();
-  CHECK(d->priv_o == 1 && d->virt_o == 0);
-  CHECK(!illegal(0x600, false));                     // H CSR from HS
-  CHECK(!illegal(0x200, false));                     // VS CSR from HS
-  for (int op = 5; op <= 7; ++op) {                  // HFENCE/HLV in HS
-    d->sys_op_i = op;
+  // From M-mode to S or U by mret, and back by a trap that is not delegated.
+  auto enter = [&](int mode) {
+    if (mode == 3) return;
+    wr(0x300, (rd(0x300) & ~(3ull << 11)) | (static_cast<uint64_t>(mode) << 11));
+    d->sys_op_i = 1;
+    d->ret_en_i = 1;
+    tick();
+    d->ret_en_i = 0;
+    d->sys_op_i = 0;
     d->eval();
-    CHECK(!d->sys_illegal_o && !d->virt_inst_o);
-  }
-  d->sys_op_i = 2;
-  d->eval();
-  CHECK(d->xret_pc_o == 0x880);
-  d->ret_en_i = 1;
-  tick();
-  d->ret_en_i = 0;
-  d->sys_op_i = 0;
-  d->eval();
-  CHECK(d->priv_o == 1 && d->virt_o == 1);           // now VS
-  CHECK(d->satp_o == ((8ull << 60) | 0x12345ull));
-  CHECK(rd(0x180) == ((8ull << 60) | 0x12345ull));   // satp substitutes
-  CHECK(((rd(0x100) >> 18) & 1) == 1);               // vsstatus.SUM
-  wr(0x140, 0xfeedfaceull);                          // -> vsscratch
-  d->addr_i = 0x600; d->eval();
-  CHECK(d->illegal_o && d->virt_inst_o);             // hstatus from VS
-  d->addr_i = 0x200; d->eval();
-  CHECK(d->illegal_o && d->virt_inst_o);             // vsstatus direct
-  for (int op = 5; op <= 7; ++op) {                  // HFENCE/HLV in VS
-    d->sys_op_i = op;
+  };
+  auto leave = [&]() {
+    d->trap_take_i = 1;
+    d->trap_cause_i = 0x800000000000000BULL;
+    tick();
+    d->trap_take_i = 0;
     d->eval();
-    CHECK(d->sys_illegal_o && d->virt_inst_o);
+  };
+  // MRET, SRET, WFI and SFENCE.VMA in every mode, for every TVM/TW/TSR.
+  for (uint64_t traps = 0; traps < 8; ++traps) {
+    for (int mode : {0, 1, 3}) {
+      const bool tvm = traps & 1, tw = traps & 2, tsr = traps & 4;
+      wr(0x300, traps << 20);
+      enter(mode);
+      CHECK(d->priv_o == mode);
+      const bool want[] = {false, mode != 3, mode == 0 || (mode == 1 && tsr),
+                           mode != 3 && tw, mode == 0 || (mode == 1 && tvm)};
+      for (int op = 0; op < 5; ++op) {
+        d->sys_op_i = static_cast<uint8_t>(op);
+        d->eval();
+        CHECK((d->sys_illegal_o != 0) == want[op]);
+      }
+      d->sys_op_i = 0;
+      leave();
+    }
   }
-  d->sys_op_i = 0;
-  d->eval();
-  // Ecall-from-VS (cause 10) is medeleg-delegated to HS.
-  d->trap_take_i = 1;
-  d->trap_cause_i = 10;
-  d->trap_pc_i = 0x884;
-  d->eval();
-  CHECK(d->trap_priv_o == 1 && d->trap_target_o == 0x3000);
-  tick();
-  d->trap_take_i = 0;
-  d->eval();
-  CHECK(d->priv_o == 1 && d->virt_o == 0);
-  CHECK(rd(0x141) == 0x884 && rd(0x142) == 10);
-  CHECK(((rd(0x600) >> 7) & 1) == 1);                // SPV
-  CHECK(((rd(0x600) >> 8) & 1) == 1);                // SPVP
-  CHECK(rd(0x240) == 0xfeedfaceull);                 // guest scratch
-  // Return to VS, then a hedeleg-delegated U-ecall stays in VS.
-  d->sys_op_i = 2;
-  d->ret_en_i = 1;
-  tick();
-  d->ret_en_i = 0;
-  d->sys_op_i = 0;
-  d->eval();
-  CHECK(d->priv_o == 1 && d->virt_o == 1);
-  wr(0x100, 0);                                      // vsstatus.SPP = VU
-  wr(0x141, 0x900);                                  // -> vsepc
-  d->sys_op_i = 2;
-  d->ret_en_i = 1;
-  tick();
-  d->ret_en_i = 0;
-  d->sys_op_i = 0;
-  d->eval();
-  CHECK(d->priv_o == 0 && d->virt_o == 1);           // now VU
-  d->addr_i = 0x100; d->eval();
-  CHECK(d->illegal_o && d->virt_inst_o);             // S CSR from VU
-  d->trap_take_i = 1;
-  d->trap_cause_i = 8;
-  d->trap_pc_i = 0x904;
-  d->eval();
-  CHECK(d->trap_priv_o == 1 && d->trap_target_o == 0x4000);
-  tick();
-  d->trap_take_i = 0;
-  d->eval();
-  CHECK(d->priv_o == 1 && d->virt_o == 1);           // delivered to VS
-  CHECK(rd(0x141) == 0x904 && rd(0x142) == 8);       // via substitution
-
-  // Interrupt virtualization: hvip injection, hideleg
-  // routing, translated vscause, and HS priority in a guest.
-  d->trap_take_i = 1;
-  d->trap_cause_i = 10;
-  d->trap_pc_i = 0x908;
-  tick();
-  d->trap_take_i = 0;
-  d->eval();
-  CHECK(d->priv_o == 1 && d->virt_o == 0);           // back in HS
-  wr(0x603, 0x444ull);                               // hideleg all VS
-  wr(0x604, 0x444ull);                               // hie all VS
-  wr(0x200, (1ull << 8) | (1ull << 1));              // vsstatus SPP|SIE
-  wr(0x645, (1ull << 2));                            // hvip.VSSIP
-  d->eval();
-  CHECK(!d->irq_valid_o);                            // delegated: no HS trap
-  CHECK(rd(0x244) == (1ull << 1));                   // vsip.SSIP alias
-  // A pending HS external interrupt wins over the VS one.
-  wr(0x100, (1ull << 8) | (1ull << 1));              // sstatus SPP|SIE
-  d->irq_s_ext_i = 1;
-  d->eval();
-  CHECK(d->irq_valid_o &&
-        d->irq_cause_o == (0x8000000000000000ULL | 9));
-  d->irq_s_ext_i = 0;
-  d->eval();
-  CHECK(!d->irq_valid_o);
-  // Enter VS: VSSI is selected and lands translated as SSI.
-  d->sys_op_i = 2;
-  d->ret_en_i = 1;
-  tick();
-  d->ret_en_i = 0;
-  d->sys_op_i = 0;
-  d->eval();
-  CHECK(d->priv_o == 1 && d->virt_o == 1);
-  CHECK(d->irq_valid_o &&
-        d->irq_cause_o == (0x8000000000000000ULL | 2));
-  d->trap_cause_i = d->irq_cause_o;
-  d->trap_pc_i = 0x908;
-  d->eval();
-  CHECK(d->trap_target_o == 0x4000);                 // vstvec
-  d->trap_take_i = 1;
-  tick();
-  d->trap_take_i = 0;
-  d->eval();
-  CHECK(d->priv_o == 1 && d->virt_o == 1);
-  CHECK(rd(0x142) == (0x8000000000000000ULL | 1));   // vscause SSI
-  wr(0x144, 0);                                      // vsip clears VSSIP
-  d->eval();
-  CHECK(!d->irq_valid_o);
-  // All three VS interrupts pending: VSEI has top priority.
-  d->trap_take_i = 1;
-  d->trap_cause_i = 10;
-  d->trap_pc_i = 0x90c;
-  tick();
-  d->trap_take_i = 0;
-  d->eval();
-  wr(0x200, (1ull << 8) | (1ull << 1));
-  wr(0x645, 0x444ull);
-  d->sys_op_i = 2;
-  d->ret_en_i = 1;
-  tick();
-  d->ret_en_i = 0;
-  d->sys_op_i = 0;
-  d->eval();
-  CHECK(d->irq_valid_o &&
-        d->irq_cause_o == (0x8000000000000000ULL | 10));
-  // With hideleg clear for VSTI, it traps to HS as cause 6.
-  d->trap_take_i = 1;
-  d->trap_cause_i = 10;
-  d->trap_pc_i = 0x910;
-  tick();
-  d->trap_take_i = 0;
-  d->eval();
-  wr(0x603, (1ull << 2));                            // only VSSI delegated
-  wr(0x645, (1ull << 6));                            // hvip.VSTIP only
-  d->sys_op_i = 2;
-  d->ret_en_i = 1;
-  tick();
-  d->ret_en_i = 0;
-  d->sys_op_i = 0;
-  d->eval();
-  CHECK(d->priv_o == 1 && d->virt_o == 1);
-  CHECK(d->irq_valid_o &&
-        d->irq_cause_o == (0x8000000000000000ULL | 6));
-  d->trap_cause_i = d->irq_cause_o;
-  d->trap_pc_i = 0x910;
-  d->eval();
-  CHECK(d->trap_target_o == 0x3000);                 // HS stvec
-  d->trap_take_i = 1;
-  tick();
-  d->trap_take_i = 0;
-  d->eval();
-  CHECK(d->priv_o == 1 && d->virt_o == 0);
-  CHECK(rd(0x142) == (0x8000000000000000ULL | 6));   // HS scause VSTI
-  wr(0x645, 0);
+  // Interrupt choice and destination against a model written from the
+  // specification: random pending, enabled and delegated interrupts.
+  {
+    uint64_t seed = 0x206;
+    auto rnd = [&]() {
+      seed ^= seed << 13; seed ^= seed >> 7; seed ^= seed << 17;
+      return seed;
+    };
+    wr(0x305, 0x2001);
+    wr(0x105, 0x3001);
+    for (int round = 0; round < 4000; ++round) {
+      const uint64_t mie = rnd() & 0xAAA, deleg = rnd() & 0x222, soft = rnd() & 0x222;
+      const uint64_t pins = rnd() & 0xAA8, st = rnd() & 0xA, pend = soft | pins;
+      const int mode = std::array<int, 3>{0, 1, 3}[rnd() % 3];
+      wr(0x304, mie);
+      wr(0x303, deleg);
+      wr(0x344, soft);
+      wr(0x300, (st & 2) | ((st & 8) << 4));  // SIE; mret takes MIE from MPIE
+      enter(mode);
+      if (mode == 3) wr(0x300, st);
+      d->irq_m_soft_i = (pins >> 3) & 1;
+      d->irq_s_timer_i = (pins >> 5) & 1;
+      d->irq_m_timer_i = (pins >> 7) & 1;
+      d->irq_s_ext_i = (pins >> 9) & 1;
+      d->irq_m_ext_i = (pins >> 11) & 1;
+      d->eval();
+      int want = -1;
+      bool to_s = false;
+      const bool m_on = mode != 3 || (st & 8), s_on = mode == 0 || (mode == 1 && (st & 2));
+      for (int pass = 0; pass < 2 && want < 0; ++pass)
+        for (int c : {11, 3, 7, 9, 1, 5}) {
+          const bool here = ((pend & mie) >> c) & 1, dg = (deleg >> c) & 1;
+          if (want < 0 && here && dg == (pass == 1) && (dg ? s_on : m_on)) want = c, to_s = dg;
+        }
+      CHECK((d->irq_valid_o != 0) == (want >= 0));
+      if (want >= 0) {
+        CHECK(d->irq_cause_o == ((1ull << 63) | static_cast<uint64_t>(want)));
+        d->trap_cause_i = d->irq_cause_o;
+        d->trap_pc_i = rnd() & ~1ull;
+        d->eval();
+        CHECK(d->trap_priv_o == (to_s ? 1 : 3));
+        CHECK(d->trap_target_o == (to_s ? 0x3000u : 0x2000u) + 4u * static_cast<unsigned>(want));
+        d->trap_take_i = 1;
+        tick();
+        d->trap_take_i = 0;
+        d->eval();
+        CHECK(d->priv_o == (to_s ? 1 : 3));
+        CHECK(rd(to_s ? 0x142 : 0x342) == d->trap_cause_i && rd(to_s ? 0x141 : 0x341) == d->trap_pc_i);
+        if (to_s) CHECK(((rd(0x100) >> 8) & 1) == static_cast<uint64_t>(mode));  // SPP
+        else CHECK(((rd(0x300) >> 11) & 3) == static_cast<uint64_t>(mode));      // MPP
+      }
+      d->irq_m_soft_i = d->irq_s_timer_i = d->irq_m_timer_i = d->irq_s_ext_i = d->irq_m_ext_i = 0;
+      if (d->priv_o != 3) leave();
+    }
+    wr(0x344, 0);
+    wr(0x304, 0);
+    wr(0x303, 0);
+    wr(0x300, 0);
+  }
 
   // Vector stage 8a: VS state, vset computation, vill.
   CHECK(d->vec_vs_o == 0);
   d->addr_i = 0xC21; d->eval();
   CHECK(d->illegal_o);                               // vtype while VS=Off
-  wr(0x100, (1ull << 9));                            // sstatus.VS=Initial
+  wr(0x300, (1ull << 9));                            // mstatus.VS=Initial
   CHECK(d->vec_vs_o == 1);
   CHECK(rd(0xC22) == 64);                            // vlenb
   d->vset_vtype_i = 0xDB;                            // e64, m8, ta, ma
@@ -928,7 +820,7 @@ int main(int argc, char** argv) {
         if (h0 != h1) return false;
         if (m && !(cfg[i] & 0x80)) return true;
         const bool r = cfg[i] & 1, w = cfg[i] & 2, x = cfg[i] & 4;
-        return acc == 0 ? r : acc == 1 ? w : acc == 2 ? x : r && x;
+        return acc == 0 ? r : acc == 1 ? w : x;
       }
       return m;
     };
@@ -974,7 +866,7 @@ int main(int argc, char** argv) {
         // 8-byte accesses are aligned: misaligned ones trap before this.
         const bool keep = k == 0 && rnd(4) != 0;  // the access that was waiting
         const uint64_t pa = keep ? d->pmp_addr_a_i : near() * 4 + rnd(4), pc = (near() * 4) & ~7ull;
-        const int aa = static_cast<int>(rnd(3)), ab = static_cast<int>(rnd(4)), ac = static_cast<int>(rnd(2));
+        const int aa = static_cast<int>(rnd(3)), ab = static_cast<int>(rnd(3)), ac = static_cast<int>(rnd(2));
         const bool ma = rnd(3) == 0, mb = rnd(3) == 0, wb = !keep && rnd(2);
         const uint64_t pb = keep ? d->pmp_addr_b_i : wb ? (near() * 4) & ~7ull : near() * 4 + rnd(4);
         d->pmp_addr_a_i = pa; d->pmp_acc_a_i = static_cast<uint8_t>(aa); d->pmp_priv_a_i = ma ? 3 : rnd(2);

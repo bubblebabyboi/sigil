@@ -1,5 +1,8 @@
 # #53 FPGA timing closure: implementation plan
 
+- The core had the hypervisor extension (H) when this was written. It was
+  removed on 2026-12-26 (#206), and with it the two-stage walks, the guest
+  signals and the `hyp_*`, `hlv_*` and `ptw_gwidth*` tests named below.
 - Date: 2026-10-22 (UTC). Branch `53-mem-stage-pipeline`. RTL base:
   `main` `eeaa332`.
 - Status: steps 1–3 (iteration 1) and 5–7 (iteration 2) implemented

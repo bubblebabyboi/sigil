@@ -2,9 +2,8 @@
 """Generate pipe53_page_rand_<seed>_directed.S (#53 review, pipeline lens).
 
 Random instruction blocks cut by a code-page boundary, run in M (bare,
-the reference), S (Sv39) and VS (vsatp Sv39 under hgatp Sv39x4), all
-identity-mapped 4K pages, and compared register for register. Each
-block is a random mix of ALU/Zb*/Zicond, M (multi-cycle), loads and
+the reference) and S (Sv39, identity-mapped 4K pages), and compared
+register for register. Each block is a random mix of ALU/Zb*/Zicond, M (multi-cycle), loads and
 stores (two data pages per block), pointer chases (an address from a
 load), AMOs, LR/SC, FP (multi-cycle, dynamic rounding, flags), CSR
 (sscratch, fflags, frm), vector (arithmetic, loads/stores, indexed,
@@ -19,21 +18,17 @@ bubbles land at random points of random dependence chains.
 Data: 16 pages from 0x300000, the first 2 KiB of each initialized; every
 8th doubleword is a pointer to another such doubleword, the others are
 values (stores never hit pointers). Each block stores x11-x17, x28-x31, f1-f4, its instret delta (drained
-reads, exact) and v1, v2; S and VS must equal M (the instret delta is
+reads, exact) and v1, v2; S must equal M (the instret delta is
 not compared for the block an interrupt landed in: the test is
 interrupt-transparent and also runs with --irq-timer-after sweeps).
 Exit store 0 = pass; else (mode << 16) | (block + 1) (+ 0x8000 when
-only the instret delta differs), mode 1 = S, 2 = VS; 0xE000 | mcause
+only the instret delta differs), mode 1 = S, 2 = U; 0xE000 | mcause
 on an unexpected trap; 0xF000 | mode if a run stored too few results.
 
-With --hlv the modes are M, HS (Sv39) and U (Sv39, U pages, hstatus.HU)
-and the blocks add HLV/HSV/HLVX (vsatp Sv39 + hgatp Sv39x4 identity,
-hstatus.SPVP = 1), without sscratch, SFENCE.VMA, WFI or cold blocks.
+With --user the modes are M, S and U (its own table, with U pages), and
+the blocks have no sscratch, SFENCE.VMA, WFI or cold start.
 
-With --vu the modes are M, VS and VU (vsatp: a U-page table for VU),
-with the same user-safe vocabulary (no HLV).
-
-Usage: gen_page_rand.py SEED [NBLOCKS] [--hlv | --vu]
+Usage: gen_page_rand.py SEED [NBLOCKS] [--user]
 """
 import random
 import sys
@@ -51,11 +46,10 @@ VSRC = ["v1", "v2", "v3", "v4", "v5"]
 
 
 class Gen:
-    def __init__(self, seed, hlv=False, vu=False):
+    def __init__(self, seed, user=False):
         self.r = random.Random(seed)
         self.lab = 0
-        self.hlv_mode = hlv or vu     # user-mode safe vocabulary
-        self.hlv_ops = hlv
+        self.user = user              # user-mode safe vocabulary
 
     def label(self):
         self.lab += 1
@@ -189,7 +183,7 @@ class Gen:
 
     def csr(self):
         r = self.r
-        k = r.randrange(3, 6) if self.hlv_mode else r.randrange(6)
+        k = r.randrange(3, 6) if self.user else r.randrange(6)
         if k == 0:
             return [(f"csrw sscratch, {self.reg()}", 4)]
         if k == 1:
@@ -240,29 +234,10 @@ class Gen:
         return [("jalr ra, 0(s6)", 4)]
 
     def misc(self):
-        if self.hlv_mode:   # also runs in U: no SFENCE.VMA/WFI
+        if self.user:   # also runs in U: no SFENCE.VMA/WFI
             return [(self.r.choice(["fence", "fence.i", "nop"]), 4)]
         return [(self.r.choice(["fence", "fence.i", "sfence.vma x0, x0",
                                 "wfi", "nop"]), 4)]
-
-    def hlv(self):
-        r = self.r
-        a = self.reg()
-        k = r.randrange(5)
-        if k < 2:
-            op, sz = r.choice([("hlv.b", 1), ("hlv.bu", 1), ("hlv.h", 2),
-                               ("hlv.hu", 2), ("hlv.w", 4), ("hlv.wu", 4),
-                               ("hlv.d", 8)])
-            return [(f"addi {a}, {self.base()}, {self.doff(sz, False)}", 4),
-                    (f"{op} {self.reg()}, ({a})", 4)]
-        if k < 4:
-            op, sz = r.choice([("hsv.b", 1), ("hsv.h", 2), ("hsv.w", 4),
-                               ("hsv.d", 8)])
-            return [(f"addi {a}, {self.base()}, {self.doff(sz, True)}", 4),
-                    (f"{op} {self.reg()}, ({a})", 4)]
-        op, sz = r.choice([("hlvx.hu", 2), ("hlvx.wu", 4)])
-        return [(f"addi {a}, {self.base()}, {self.doff(sz, False)}", 4),
-                (f"{op} {self.reg()}, ({a})", 4)]
 
     def rvc(self):
         r = self.r
@@ -300,8 +275,6 @@ class Gen:
                  (self.lrsc, 2), (self.fp, 10), (self.csr, 5), (self.vec, 7),
                  (self.branch, 4), (self.call, 2), (self.misc, 1),
                  (self.rvc, 10)]
-        if self.hlv_ops:
-            kinds.append((self.hlv, 10))
         fns = [k for k, _ in kinds]
         wts = [w for _, w in kinds]
         out = []
@@ -310,12 +283,12 @@ class Gen:
         return out
 
 
-def driver(w, n, hlv=False, vu=False):
+def driver(w, n, user=False):
     w(f".equ NVAR, {n}")
     w(f".equ DATA, {DATA:#x}")
     w(f".equ RES, {RES:#x}")
     w(f".equ STRIDE, {STRIDE}")
-    if hlv:
+    if user:
         utable = """    // U-mode table (ROOTU): identity 4K with U, VA 0..4M
     li t1, ROOTU
     li t2, L1U + 0x1000
@@ -339,11 +312,9 @@ def driver(w, n, hlv=False, vu=False):
     addi t2, t2, 8
     addi a0, a0, -1
     bnez a0, 1b
-    li t1, (1 << 9) | (1 << 8)     // hstatus.HU, SPVP: HLV/HSV from U, as VS
-    csrs hstatus, t1
     li t1, 7
     csrw scounteren, t1"""
-        modesel = """    li t1, (3 << 11) | (1 << 39)
+        modesel = """    li t1, (3 << 11)
     csrc mstatus, t1
     li t1, (8 << 60) | (ROOT >> 12)
     li t2, 2
@@ -351,74 +322,26 @@ def driver(w, n, hlv=False, vu=False):
     li t1, (8 << 60) | (ROOTU >> 12)
 1:  csrw satp, t1
     sfence.vma
-    li t1, (3 << 11)               // 0: M, 1: HS (Sv39), 2: U (Sv39, U pages)
+    li t1, (3 << 11)               // 0: M, 1: S, 2: U (U pages)
     beqz s9, 2f
     li t1, (1 << 11)
     li t2, 1
     beq s9, t2, 2f
     li t1, 0
 2:  csrs mstatus, t1"""
-    elif vu:
-        utable = """    // VU table (ROOTU, as vsatp in mode 2): identity 4K with U
-    li t1, ROOTU
-    li t2, L1U + 0x1000
-1:  sd x0, 0(t1)
-    addi t1, t1, 8
-    blt t1, t2, 1b
-    li t1, (L1U >> 2) | 1
-    li t2, ROOTU
-    sd t1, 0(t2)
-    li t2, L1U
-    li t1, (L0U >> 2) | 1
-    sd t1, 0(t2)
-    li t1, ((L0U + 0x1000) >> 2) | 1
-    sd t1, 8(t2)
-    li t1, 0xDF                 // V R W X U A D
-    li t2, L0U
-    li a0, 1024
-1:  sd t1, 0(t2)
-    li a1, (0x1000 >> 2)
-    add t1, t1, a1
-    addi t2, t2, 8
-    addi a0, a0, -1
-    bnez a0, 1b
-    li t1, 7
-    csrw scounteren, t1"""
-        modesel = """    li t1, (3 << 11) | (1 << 39)
-    csrc mstatus, t1
-    li t1, (8 << 60) | (ROOT >> 12)
-    li t2, 2
-    bne s9, t2, 1f
-    li t1, (8 << 60) | (ROOTU >> 12)
-1:  csrw vsatp, t1
-    hfence.vvma
-    li t1, (3 << 11)               // 0: M, 1: VS (two-stage), 2: VU (U pages)
-    beqz s9, 2f
-    li t1, (1 << 11) | (1 << 39)
-    li t2, 1
-    beq s9, t2, 2f
-    li t1, (1 << 39)
-2:  csrs mstatus, t1"""
     else:
         utable = ""
-        modesel = """    li t1, (3 << 11) | (1 << 39)
+        modesel = """    li t1, (3 << 11)               // 0: M, 1: S
     csrc mstatus, t1
-    li t1, (3 << 11)               // 0: M, 1: S (Sv39), 2: VS (two-stage)
     beqz s9, 2f
     li t1, (1 << 11)
-    li t2, 1
-    beq s9, t2, 2f
-    li t1, (1 << 11) | (1 << 39)
 2:  csrs mstatus, t1"""
     w("""
 .equ EXIT,   0x10000000
-.equ ROOT,   0x390000           // Sv39 (satp and vsatp): identity 4K, VA 0..4M
+.equ ROOT,   0x390000           // Sv39: identity 4K, VA 0..4M
 .equ L1,     0x391000
 .equ L0A,    0x392000
-.equ GROOT,  0x3A0000           // Sv39x4 (16 KiB): identity 4K, GPA 0..4M
-.equ GL1,    0x3A4000
-.equ GL0A,   0x3A5000
-.equ ROOTU,  0x398000           // U-mode table (--hlv)
+.equ ROOTU,  0x398000           // U-mode table (--user)
 .equ L1U,    0x399000
 .equ L0U,    0x39A000
 .equ MSTACK, 0x3FC000
@@ -437,11 +360,6 @@ _start:
     csrw pmpcfg2, t1
     li t1, ROOT
     li t2, L1 + 0x1000
-1:  sd x0, 0(t1)
-    addi t1, t1, 8
-    blt t1, t2, 1b
-    li t1, GROOT
-    li t2, GL1 + 0x1000
 1:  sd x0, 0(t1)
     addi t1, t1, 8
     blt t1, t2, 1b
@@ -464,50 +382,23 @@ _start:
     addi t2, t2, 8
     addi a0, a0, -1
     bnez a0, 1b
-    li t1, (GL1 >> 2) | 1
-    li t2, GROOT
-    sd t1, 0(t2)
-    li t2, GL1
-    li t1, (GL0A >> 2) | 1
-    sd t1, 0(t2)
-    li t1, ((GL0A + 0x1000) >> 2) | 1
-    sd t1, 8(t2)
-    li t1, (EXIT >> 2) | 0xD7
-    sd t1, 128 * 8(t2)
-    li t1, 0xDF                 // V R W X U A D
-    li t2, GL0A
-    li a0, 1024
-1:  sd t1, 0(t2)
-    li a1, (0x1000 >> 2)
-    add t1, t1, a1
-    addi t2, t2, 8
-    addi a0, a0, -1
-    bnez a0, 1b
     li t1, (8 << 60) | (ROOT >> 12)
     csrw satp, t1
-    csrw vsatp, t1
 @UTABLE@
-    li t1, (8 << 60) | (GROOT >> 12)
-    csrw hgatp, t1
     sfence.vma
-    hfence.gvma
-    hfence.vvma
     li t1, (1 << 13) | (1 << 9)    // FS, VS = Initial
     csrs mstatus, t1
-    csrs vsstatus, t1
     csrw medeleg, x0
     csrw mideleg, x0
     li t1, (1 << 7)
-    csrw mie, t1                   // MTIE (taken in S/VS)
+    csrw mie, t1                   // MTIE (taken in S/U)
     li t1, 7
     csrw mcounteren, t1
-    csrw hcounteren, t1
-    li s9, 0                       // mode 0 = M, 1 = S, 2 = VS
+    li s9, 0                       // mode 0 = M, 1 = S, 2 = U
 run_mode:
     call init_data
     csrw fcsr, x0
     csrw sscratch, x0
-    csrw vsscratch, x0
     li s10, RES
     slli t1, s9, 16
     add s10, s10, t1
@@ -530,7 +421,7 @@ after_run:
     sd t1, 0(t2)
 2:  j 2b
 1:  addi s9, s9, 1
-    li t1, 3
+    li t1, @NMODES@
     blt s9, t1, run_mode
     li s9, 1
 cmp_mode:
@@ -566,7 +457,7 @@ cmp_mode:
     li t1, NVAR
     blt a2, t1, 1b
     addi s9, s9, 1
-    li t1, 3
+    li t1, @NMODES@
     blt s9, t1, cmp_mode
     li t1, EXIT
     sd x0, 0(t1)
@@ -634,7 +525,8 @@ irq_rec: .dword -1, 0
 chain_start:
     la s6, farfn
     j page_0
-""".replace("@UTABLE@", utable).replace("@MODESEL@", modesel))
+""".replace("@UTABLE@", utable).replace("@MODESEL@", modesel)
+      .replace("@NMODES@", "3" if user else "2"))
 
 
 def emit(w, t, s, k):
@@ -666,26 +558,24 @@ def emit_tail(w, post, k):
 
 def main():
     args = [a for a in sys.argv[1:] if not a.startswith("--")]
-    hlv = "--hlv" in sys.argv[1:]
-    vu = "--vu" in sys.argv[1:]
+    user = "--user" in sys.argv[1:]
     seed = int(args[0])
     nblk = int(args[1]) if len(args) > 1 else 250
-    g = Gen(seed, hlv, vu)
+    g = Gen(seed, user)
     out = []
     w = out.append
     w(f"// GENERATED by sw/core-tests/gen_page_rand.py {seed} {nblk}"
-      f"{' --hlv' if hlv else ''}{' --vu' if vu else ''} (#53 review,")
+      f"{' --user' if user else ''} (#53 review,")
     w("// pipeline lens). Do not edit; regenerate.")
     for line in __doc__.strip().splitlines():
         w("// " + line if line else "//")
     w("    .option arch, +v")
-    w("    .option arch, +h")
     w("    .option arch, +zba, +zbb, +zbc, +zbs, +zicond")
     w("    .option norvc")
     w("    .option norelax")
     w("    .text")
     w("    .globl _start")
-    driver(w, nblk, hlv, vu)
+    driver(w, nblk, user)
     prev_post = None
     for k in range(nblk):
         r = g.r
@@ -705,7 +595,7 @@ def main():
         w(f"page_{k}:")
         if prev_post is not None:
             emit_tail(w, prev_post, k - 1)
-        cold = (k % 3 == 2) and not (hlv or vu)
+        cold = (k % 3 == 2) and not user
         w(f"    // block {k}{' (cold)' if cold else ''}")
         if cold:
             w("    sfence.vma x0, x0")

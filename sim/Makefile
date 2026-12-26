@@ -72,7 +72,7 @@ CACHE_RTL := $(RTL)/slop_cache_pkg.sv $(RTL)/slop_sram_sp.sv \
              $(RTL)/slop_bus_arb.sv
 CPU_RTL  := $(CORE_RTL) $(filter-out $(RTL)/slop_cache_pkg.sv,$(CACHE_RTL)) \
             $(RTL)/slop_cpu.sv
-TESTS    := rv64i_directed rv64m_directed md_directed md_irq_directed md_kill_directed irq_exc_race_directed amo_directed fp_directed fp_stall_directed fp_irq_directed bext_directed rvc_directed pipeline_directed priv_directed counter_time_directed hyp_directed vec_directed fpvec_directed fpvec_nanbox_directed vfcvt_sew16_directed vec_trap_directed viota_directed viota_cases_directed \
+TESTS    := rv64i_directed rv64m_directed md_directed md_irq_directed md_kill_directed irq_exc_race_directed amo_directed fp_directed fp_stall_directed fp_irq_directed bext_directed rvc_directed pipeline_directed priv_directed counter_time_directed no_hyp_directed vec_directed fpvec_directed fpvec_nanbox_directed vfcvt_sew16_directed vec_trap_directed viota_directed viota_cases_directed \
             viota_vstart_directed viota_overlap_directed vstart_illegal_directed \
             vm_directed \
             trap_illegal trap_misalign trap_ecall trap_ebreak \
@@ -81,15 +81,13 @@ TESTS    := rv64i_directed rv64m_directed md_directed md_irq_directed md_kill_di
             smc_fencei_directed amo_cache_directed mmio_bypass_directed \
             vm_sfence_cache_directed fp_hold_cache_directed ptw_drop_directed \
             ptw_preempt_directed ptw_preempt_cached_directed ptw_preempt_pmp_directed ptw_preempt_twoload_directed \
-            ptw_preempt_b2b_directed ptw_preempt_trapdrop_directed ptw_preempt_hyp_directed \
-            ptw_preempt_guest_directed ptw_gwidth_directed ptw_gwidth_load_directed \
-            ptw_gwidth_redirect_directed ptw_ad_store_race_directed ptw_svadu_race_directed \
-            ptw_svadu_race_hyp_directed ptw_lock_fencei_directed \
+            ptw_preempt_b2b_directed ptw_preempt_trapdrop_directed ptw_preempt_sled_directed \
+            ptw_ad_store_race_directed ptw_svadu_race_directed ptw_lock_fencei_directed \
             vm_ctx_directed vm_fetch_directed vm_vec_directed vm_satp_fetch_directed \
-            vm_irq_directed hlv_ctx_directed hlv_wf_directed \
-            mem53_wf_sum_directed mem53_wf_hlv_directed mem53_ifault_gpa_directed \
+            vm_irq_directed vm_fetch_fill_directed \
+            mem53_wf_sum_directed mem53_wf_ctx_directed mem53_ifault_kind_directed \
             mem53_itlb_remap_directed mem53_ctx_directed mem53_walk_contend_directed \
-            vm_ctx_switch_directed fetch_page_directed hyp_ctx_directed hyp_fetch_directed \
+            vm_ctx_switch_directed fetch_page_directed \
             vec_vm_directed vm_walk_overlap_directed csr_intent_directed vm_stale_fetch_directed \
             pmp_partial_directed pmp_modes_directed pmp_whole64_directed \
             mem53r_vmisal_fault_directed mem53r_vmisal_dbit_directed \
@@ -98,7 +96,7 @@ TESTS    := rv64i_directed rv64m_directed md_directed md_irq_directed md_kill_di
             mem53r_pmpvec_directed mem53r_pmpwalk_directed mem53r_vmisal_directed \
             mem53r_tlbthrash_directed mem53r_vst_ad_directed mem53r_race_directed \
             pipe53_page_hazard_directed pipe53_page_rand_1_directed pipe53_page_rand_2_directed \
-            pipe53_page_rand_hlv_1_directed pipe53_page_rand_vu_1_directed \
+            pipe53_page_rand_user_1_directed \
             irq_mie_io_sweep_directed fs_dirty_load_directed spec_fetch_io_directed \
             store_buffer_directed
 
@@ -698,12 +696,11 @@ GEN_mem53r_race_directed            := gen_mem53r_race.py
 GEN_pipe53_page_hazard_directed     := gen_page_hazard.py
 GEN_pipe53_page_rand_1_directed     := gen_page_rand.py 1 250
 GEN_pipe53_page_rand_2_directed     := gen_page_rand.py 2 250
-GEN_pipe53_page_rand_hlv_1_directed := gen_page_rand.py 1 200 --hlv
-GEN_pipe53_page_rand_vu_1_directed  := gen_page_rand.py 1 200 --vu
+GEN_pipe53_page_rand_user_1_directed := gen_page_rand.py 1 200 --user
 GEN_vm_walk_overlap_directed        := gen_walk_race.py root0
 GEN_TESTS := mem53r_race_directed pipe53_page_hazard_directed \
              pipe53_page_rand_1_directed pipe53_page_rand_2_directed \
-             pipe53_page_rand_hlv_1_directed pipe53_page_rand_vu_1_directed \
+             pipe53_page_rand_user_1_directed \
              vm_walk_overlap_directed
 $(addprefix $(GEN_S)/,$(addsuffix .S,$(GEN_TESTS))): $(GEN_S)/%.S: $(wildcard $(ROOT)/sw/core-tests/gen_*.py)
 	@mkdir -p $(GEN_S)
@@ -753,7 +750,7 @@ MDCOMB_RUNS := rv64i_directed.bin rv64m_directed.bin md_directed.bin md_kill_dir
   "trap_ebreak.bin 100000 --expect-trap 3" "trap_store_misalign.bin 100000 --expect-trap 6" \
   "trap_younger_store.bin 100000 --expect-trap 4" trap_younger_csr.bin \
   irq_seip_rmw.bin irq_mip_rmw_variants.bin \
-  counter_time_directed.bin hyp_directed.bin vec_directed.bin \
+  counter_time_directed.bin no_hyp_directed.bin vec_directed.bin \
   fpvec_directed.bin "vec_trap_directed.bin --irq-timer-after 2000" \
   "trap_pa_fetch.bin 100000 --expect-trap 1" "trap_pa_load.bin 100000 --expect-trap 5"
 $(BUILD)/core_tb_mdcomb: $(ROOT)/tb/cpp/core_tb.cpp $(ROOT)/tb/cpp/mbus_model.h $(CPU_RTL) $(CPU_INC) | $(BUILD) $(OBJ)

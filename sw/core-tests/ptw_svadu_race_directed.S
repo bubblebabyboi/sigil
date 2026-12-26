@@ -1,8 +1,8 @@
 // Hardware A/D update (Svadu) atomicity against an older store to
 // the same PTE (issue #73 oops review, svadu-atomicity lens).
 //
-// The walker's A/D update is a read (W_VS_READ, leaf latched into
-// pte_q) followed by a separate write of pte_q | A (W_VS_UPD). MEM
+// The walker's A/D update is a read (W_READ, leaf latched into
+// pte_q) followed by a separate write of pte_q | A (W_UPD). MEM
 // has priority on the shared data port, so for a FETCH walk an
 // older MEM store that reaches the port between the two lands in
 // memory and is then overwritten by the stale pte_q | A. The
@@ -23,20 +23,8 @@
 // store's (VA_T, the L0A table page mapped RW) are pre-loaded by
 // MPRV loads, so only page B walks after MRET.
 //
-// PTW_SVADU_HYP (ptw_svadu_race_hyp_directed.S) runs the same
-// sweep as a VS-mode guest (vsatp = these tables, hgatp Sv39x4 with
-// one 1 GiB identity leaf). There the VS leaf's A/D write-back
-// comes after a G-stage walk of the PTE's own GPA (W_G_READ, g
-// purpose 2), so the store must also be kept out of that walk.
-//
 // Exit 0 = pass; otherwise 0x100 | mcause (0x1FF = marker lost),
 // plus (delay index << 12), (op << 18), (phase << 20), (iter << 21).
-#ifdef PTW_SVADU_HYP
-    .option arch, +h
-#define ECALL_CAUSE 10
-#else
-#define ECALL_CAUSE 9
-#endif
     .option norvc
     .text
     .globl _start
@@ -44,7 +32,6 @@
 .equ PT_ROOT, 0x100000
 .equ PT_L1A,  0x101000
 .equ PT_L0A,  0x102000
-.equ G_ROOT,  0x104000       // PTW_SVADU_HYP: Sv39x4 root, 16 KiB
 .equ EVICT0,  0x110000       // conflict lines: same D$ set, 4 KiB stride
 .equ VA_BASE, 0x200000       // L1A[1] -> L0A
 .equ IDX_T,   60             // L0A[60]: VA_T -> PT_L0A (RW A D)
@@ -100,30 +87,11 @@ _start:
     li t2, PT_L0A + IDX_T*8
     sd t1, 0(t2)                  // VA_T -> L0A table page
     fence.i
-#ifdef PTW_SVADU_HYP
-    // G stage: GPA 0..1G -> PA 0..1G (1 GiB leaf, V R W X U A D).
-    li t1, G_ROOT
-    li t2, G_ROOT + 0x4000
-1:  sd x0, 0(t1)
-    addi t1, t1, 8
-    bltu t1, t2, 1b
-    li t1, 0xDF
-    li t2, G_ROOT
-    sd t1, 0(t2)
-    li t1, 0x8001000000000000     // hgatp Sv39x4, VMID 1
-    li t2, G_ROOT >> 12
-    or t1, t1, t2
-    csrw hgatp, t1
-#endif
     li t1, 8
     slli t1, t1, 60
     li t2, PT_ROOT >> 12
     or t1, t1, t2
-#ifdef PTW_SVADU_HYP
-    csrw vsatp, t1
-#else
     csrw satp, t1
-#endif
     li s2, 0                      // iteration
     li s3, 0                      // delay index
     li s4, 0                      // op
@@ -131,14 +99,13 @@ _start:
     li s11, 0                     // per-op fail bitmask (0 = all pass)
     j enter
 
-// ECALL from S, or VS under PTW_SVADU_HYP (page B): a0 = PTE read
-// back, t3 = SC result.
+// ECALL from S (page B): a0 = PTE read back, t3 = SC result.
 // The sweep does not halt on the first lost store; it records the
 // failing op in s11 and runs on, so one run shows which op kinds
 // (bit s4) ever lose the committed store. Exit value = s11.
 m_handler:
     csrr t1, mcause
-    li t2, ECALL_CAUSE
+    li t2, 9
     bne t1, t2, m_fail
     bnez t3, 3f                   // SC failed: no store, no check
     andi t2, a0, MARK
@@ -226,11 +193,6 @@ enter:
     csrc mstatus, t2
     li t2, (1 << 11)              // MPP = S
     csrs mstatus, t2
-#ifdef PTW_SVADU_HYP
-    li t2, 1
-    slli t2, t2, 39               // MPV = 1: mret enters VS, MPRV is VS
-    csrs mstatus, t2
-#endif
     // Pre-load page A and VA_T translations (MPRV, MPP = S). The
     // VA_T load reads a line away from page B's PTE line.
     li t2, (1 << 17)

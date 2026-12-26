@@ -114,12 +114,12 @@ Output:
 
 ```text
 Hello from Slopcore!
-misa = 0x80000000003411af: RV64ABCDFHIMSUV
-loop of 1000 iterations: 2002 instructions, 8037 cycles
-5000-cycle delay: mtime +5035, mcycle +5034, time CSR 34290
-total: 44391 cycles, 11755 instructions retired
+misa = 0x800000000034112f: RV64ABCDFIMSUV
+loop of 1000 iterations: 2002 instructions, 2012 cycles
+5000-cycle delay: mtime +5019, mcycle +5019, time CSR 27126
+total: 36745 cycles, 19519 instructions retired
 SLOP TEST PASS hello
-SOC RTL TB PASS (exit string at 55920 cycles)
+SOC RTL TB PASS (exit string at 47954 cycles)
 ```
 
 To write your own program, copy the template:
@@ -732,10 +732,9 @@ benchmarks in `sw/bench/`) runs and validates such programs; see
   Cycle counts on F2 differ from simulation, because DDR latency is
   real: a line fill takes ~8–40 bus cycles in `fpga_top_tb`, but about
   54 core cycles from DDR4 and 66 from HBM on the F2.
-- **One hart, M-mode only** in the SDK. Supervisor and user mode, Sv39
-  and the hypervisor extension exist in the core, but using them means
-  writing your own trap and page-table setup (as OpenSBI and Linux do;
-  see `docs/CORE.md`).
+- **One hart, M-mode only** in the SDK. Supervisor and user mode and
+  Sv39 exist in the core, but using them means writing your own trap and
+  page-table setup (as OpenSBI and Linux do; see `docs/CORE.md`).
 - **Timeouts:** the simulators stop at the cycle limit (default 100M
   for `soc_rtl_tb`, 200M with `make run`) and `slop_host` at
   `--timeout` seconds. Raise them for long programs.

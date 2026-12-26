@@ -76,7 +76,9 @@ run trap_ycsr trap_younger_csr.bin
 run irq_seip_rmw irq_seip_rmw.bin
 run irq_mip_rmw_variants irq_mip_rmw_variants.bin
 run counter_time counter_time_directed.bin
-run hyp hyp_directed.bin
+# No hypervisor extension: its instructions and CSRs are illegal in
+# every mode, its bits read 0.
+run no_hyp no_hyp_directed.bin 4000000
 run vecsw vec_directed.bin 4000000
 run fpvecsw fpvec_directed.bin 4000000
 # .vf scalar NaN-boxing in every .vf class (issue #8).
@@ -125,47 +127,35 @@ run ptw_preempt_pmp ptw_preempt_pmp_directed.bin
 run ptw_preempt_twoload ptw_preempt_twoload_directed.bin
 # Review of that fix (issue #73): back-to-back preemptions, a
 # preemption with a trap in the same cycle (dropped read still in
-# flight), and preemption of two-stage (V=1) fetch walks in
-# W_G_READ / W_VS_READ, also with HLV.
+# flight), and preemption at every read of the fetch walk.
 run ptw_preempt_b2b ptw_preempt_b2b_directed.bin 4000000
 run ptw_preempt_trapdrop ptw_preempt_trapdrop_directed.bin 4000000
-run ptw_preempt_hyp ptw_preempt_hyp_directed.bin 4000000
-run ptw_preempt_guest ptw_preempt_guest_directed.bin 4000000
-# A G-stage GPA-width fault ends a walk in the W_G_READ cycle that
-# may issue its read; a later fetch, data or redirect walk must
-# not take it.
-run ptw_gwidth ptw_gwidth_directed.bin 4000000
-run ptw_gwidth_load ptw_gwidth_load_directed.bin 4000000
-run ptw_gwidth_redirect ptw_gwidth_redirect_directed.bin 4000000
+run ptw_preempt_sled ptw_preempt_sled_directed.bin 4000000
 # Svadu: the walker's A/D read-modify-write is atomic against an
-# older store / AMO / SC to the same PTE (S and VS guest).
+# older store / AMO / SC to the same PTE.
 run ptw_ad_store_race ptw_ad_store_race_directed.bin 4000000
 run ptw_svadu_race ptw_svadu_race_directed.bin 4000000
-run ptw_svadu_race_hyp ptw_svadu_race_hyp_directed.bin 4000000
 # A FENCE.I in MEM while a fetch walk holds the A/D lock (#53 merge:
 # with FPGA_TIMING the walker must still get the port).
 run ptw_lock_fencei ptw_lock_fencei_directed.bin 4000000
 # #53 review: translation context, fetch translation and vector LS
-# faults under Sv39, H-extension HLV/HSV/HLVX context, the walk-fault
-# record, walker contention, CSR write intent (FPGA_TIMING registers
-# the data translation and the fetch page).
+# faults under Sv39, demand-paged code, the walk-fault record, walker
+# contention, CSR write intent (FPGA_TIMING registers the data
+# translation and the fetch page).
 run vm_ctx vm_ctx_directed.bin
 run vm_fetch vm_fetch_directed.bin
+run vm_fetch_fill vm_fetch_fill_directed.bin
 run vm_vec vm_vec_directed.bin 4000000
 run vm_satp_fetch vm_satp_fetch_directed.bin
-run hlv_ctx hlv_ctx_directed.bin
-run hlv_wf hlv_wf_directed.bin
 run mem53_wf_sum mem53_wf_sum_directed.bin
-run mem53_wf_hlv mem53_wf_hlv_directed.bin
-run mem53_ifault_gpa mem53_ifault_gpa_directed.bin
+run mem53_wf_ctx mem53_wf_ctx_directed.bin
+run mem53_ifault_kind mem53_ifault_kind_directed.bin
 run mem53_itlb_remap mem53_itlb_remap_directed.bin
 run mem53_ctx mem53_ctx_directed.bin
 run mem53_walk_contend mem53_walk_contend_directed.bin
 run vm_ctx_switch vm_ctx_switch_directed.bin
 run vm_ctx_switch_irq vm_ctx_switch_directed.bin 2000000 --irq-timer-after 20000
 run fetch_page fetch_page_directed.bin
-run hyp_ctx hyp_ctx_directed.bin
-run hyp_fetch hyp_fetch_directed.bin
 run vec_vm vec_vm_directed.bin 4000000
 run vec_vm_irq vec_vm_directed.bin 4000000 --irq-timer-after 150000
 run vm_walk_overlap vm_walk_overlap_directed.bin 3000000
@@ -193,8 +183,8 @@ run mem53r_vmisal_dbit mem53r_vmisal_dbit_directed.bin 4000000
 # by one CSR write and disabled by the next (M and S), the IRQ pin
 # raised by a store right before the disabling CSR write, 2^56 PA
 # access faults (scalar, AMO, LR/SC, vector element and ff trim, MPRV,
-# HLV, fetch), Sv39 non-canonical VA and Sv39x4 GPA-width faults
-# (scalar, vector element, fetch parcel).
+# fetch), Sv39 non-canonical VA faults (scalar, vector element, fetch
+# parcel).
 run irq_csr_window irq_csr_window_directed.bin
 run irq_csr_window_stall irq_csr_window_stall_directed.bin
 run irq_ctl_window irq_ctl_window_directed.bin
@@ -240,14 +230,12 @@ run mem53r_race mem53r_race_directed.bin 4000000
 # #53 review round 3 (pipeline): hazards cut by a code-page boundary
 # (every boundary position of every kernel; gen_page_hazard.py) and
 # random blocks across page boundaries (gen_page_rand.py), run in M
-# (reference) and in S/VS (and HS/U with HLV/HSV, VS/VU), compared
-# register for register.
+# (reference), S and U, compared register for register.
 run pipe53_page_hazard pipe53_page_hazard_directed.bin 3000000
 run pipe53_page_hazard_irq pipe53_page_hazard_directed.bin 3000000 --irq-timer-after 250000
 run pipe53_page_rand_1 pipe53_page_rand_1_directed.bin 8000000
 run pipe53_page_rand_2 pipe53_page_rand_2_directed.bin 8000000
-run pipe53_page_rand_hlv_1 pipe53_page_rand_hlv_1_directed.bin 8000000
-run pipe53_page_rand_vu_1 pipe53_page_rand_vu_1_directed.bin 8000000
+run pipe53_page_rand_user_1 pipe53_page_rand_user_1_directed.bin 8000000
 # An interrupt is not taken after the CSR write that disables it, with
 # an uncached load stalling MEM inside the MIE window (issue #81).
 for o in $(seq 300 380); do
