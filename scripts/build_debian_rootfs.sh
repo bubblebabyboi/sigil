@@ -112,7 +112,8 @@ grep -q 'pam_systemd.so class=background-light' "$ROOT/etc/pam.d/common-session"
 
 # Examples for the board's own gcc.
 install -d -o 1000 -g 1000 "$ROOT/home/slop/examples"
-install -o 1000 -g 1000 -m 644 sw/linux/debian/examples/* "$ROOT/home/slop/examples/"
+install -o 1000 -g 1000 -m 644 sw/linux/debian/examples/* \
+  sw/sdk/include/slop_time.h "$ROOT/home/slop/examples/"
 
 # Kernel modules + the boot payloads for reference (the host loads its
 # own copies; these document what the image was built for).

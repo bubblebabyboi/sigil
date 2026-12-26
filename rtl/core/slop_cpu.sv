@@ -73,6 +73,7 @@ module slop_cpu import slop_cache_pkg::*; #(
     output wire [63:0] trap_cause_o,
     output wire [63:0] trap_pc_o,
     input  wire        trap_halt_i,
+    input  wire [63:0] time_i,          // platform time (CLINT mtime)
     input  wire        irq_m_timer_i,
     input  wire        irq_m_soft_i,
     input  wire        irq_m_ext_i,
@@ -129,6 +130,7 @@ module slop_cpu import slop_cache_pkg::*; #(
       .trap_cause_o   (trap_cause_o),
       .trap_pc_o      (trap_pc_o),
       .trap_halt_i    (trap_halt_i),
+      .time_i         (time_i),
       .irq_m_timer_i  (irq_m_timer_i),
       .irq_m_soft_i   (irq_m_soft_i),
       .irq_m_ext_i    (irq_m_ext_i),

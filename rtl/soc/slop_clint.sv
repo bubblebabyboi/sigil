@@ -13,6 +13,7 @@ module slop_clint (
     input  wire [7:0]  be_i,
     input  wire [63:0] wdata_i,
     output wire [63:0] rdata_o,
+    output wire [63:0] mtime_o,
     output wire        irq_m_timer_o,
     output wire        irq_m_soft_o
 );
@@ -26,6 +27,7 @@ module slop_clint (
                    (align_off == 16'hBFF8) ? mtime_q : 64'd0;
   assign irq_m_timer_o = (mtime_q >= mtimecmp_q);
   assign irq_m_soft_o = msip_q[0];
+  assign mtime_o = mtime_q;
 
   // Byte-wise merge of a store over the next register value
   // (mtime write overrides this cycle's increment).

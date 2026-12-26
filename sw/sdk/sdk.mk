@@ -40,7 +40,7 @@ OPT  ?= -O2
 SRCS ?= $(wildcard *.c *.S)
 
 SDK_SRCS := $(SLOP_SDK)/lib/crt0.S $(SLOP_SDK)/lib/runtime.c
-SDK_DEPS := $(SDK_SRCS) $(SLOP_SDK)/include/slop.h \
+SDK_DEPS := $(SDK_SRCS) $(SLOP_SDK)/include/slop.h $(SLOP_SDK)/include/slop_time.h \
             $(SLOP_SDK)/link.ld $(SLOP_SDK)/sdk.mk
 
 # -mstrict-align: misaligned loads/stores trap on this core.

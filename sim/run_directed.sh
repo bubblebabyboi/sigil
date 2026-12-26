@@ -211,6 +211,7 @@ run vls_pack vls_pack_directed.bin 20000000
 # Jump targets at look-alike addresses, across a trap and an MRET.
 run target_buffer target_buffer_directed.bin
 run pair pair_directed.bin
+run block_timer block_timer_directed.bin
 # Machine timer interrupt across a short csrsi/csrci MIE window (every
 # offset).
 for o in $(seq 300 380); do

@@ -1,6 +1,9 @@
 Slopcore Linux examples (docs/LINUX.md in the Slopcore repository)
 
   hello.c        the classic, built with the board's gcc
+  block_timer.c  times blocks of code with the core's hardware timer
+                 (slop_time.h) and checks it against clock_gettime; not on
+                 QEMU or on FPGA images without the timer registers
   malloc_test.c  glibc malloc/realloc/free, small (brk) and large (mmap)
   numa_hbm.c     DDR4 (node 0) vs HBM (node 1) with libnuma: placement
                  check and a write / dependent-load timing per node

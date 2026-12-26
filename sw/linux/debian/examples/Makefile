@@ -2,7 +2,7 @@
 # gcc:  make && make run
 CC      ?= gcc
 CFLAGS  ?= -O2 -Wall
-PROGS   = hello malloc_test numa_hbm memwhere rvv_vadd autovec
+PROGS   = hello block_timer malloc_test numa_hbm memwhere rvv_vadd autovec
 
 all: $(PROGS)
 
