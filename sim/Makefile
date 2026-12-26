@@ -178,7 +178,7 @@ $(BUILD)/regfile_tb: $(ROOT)/tb/cpp/regfile_tb.cpp $(RTL)/slop_regfile.sv | $(BU
 	  $(abspath $(ROOT)/tb/cpp/regfile_tb.cpp)
 
 $(BUILD)/regfile_lvt_tb: $(ROOT)/tb/cpp/regfile_tb.cpp $(RTL)/slop_regfile.sv | $(BUILD) $(OBJ)
-	$(VERILATOR) $(VFLAGS) $(OBJ)/regfile_lvt --top-module slop_regfile -GLVT=1 \
+	$(VERILATOR) $(VFLAGS) $(OBJ)/regfile_lvt --top-module slop_regfile "-GLVT=1'b1" \
 	  -o $(abspath $(BUILD)/regfile_lvt_tb) $(RTL)/slop_regfile.sv \
 	  $(abspath $(ROOT)/tb/cpp/regfile_tb.cpp)
 
