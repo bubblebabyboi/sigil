@@ -169,7 +169,9 @@ now sit behind the caches (#32 F2 gap 2, #11, #4).
 
 Instruction port: `ireq_valid_o`, `ireq_ready_i`, `ireq_addr_o`
 (PA of an aligned 32-bit word), `irsp_valid_i`,
-`irsp_rdata_i[31:0]`, plus `icache_inval_o` (FENCE.I pulse).
+`irsp_rdata_i[63:0]` (the aligned doubleword around it),
+`irsp_wide_i` (both words are valid; an uncached fetch returns
+only the requested one), plus `icache_inval_o` (FENCE.I pulse).
 Data port: `dreq_valid_o`, `dreq_ready_i`, `dreq_addr_o` (exact
 byte PA), `dreq_op_o` (`DOP_LOAD`/`DOP_STORE`/`DOP_CLEAN`,
 `slop_cache_pkg`), `dreq_wdata_o` (lane-replicated store
@@ -186,12 +188,18 @@ whenever idle).
 
 Pipeline behaviour:
 
-- **IF** holds `pc_q` until its fetch word arrives
-  (`fetch_stall`), buffering a word that arrives while ID is
-  stalled (`ifw_q`). A flush, trap, or a consumed fetch fault
-  marks an outstanding fetch stale (`ifq_drop_q`) and its
-  response is dropped. Translation and its faults are
-  unchanged (combinational TLB in IF; walker on a miss).
+- **IF** holds `pc_q` until its fetch word is in the fetch buffer
+  (`fetch_stall`). The buffer (`fb_q`) has two doubleword slots:
+  the one `pc_q` is in and the next one. While IF has its word,
+  the next doubleword is prefetched if it is in the same page,
+  the current one came from cacheable memory, and the PMP allows
+  all of it. The buffer only supplies data: every word IF
+  consumes is translated and PMP-checked in that cycle, so faults
+  do not depend on what was prefetched. A 32-bit instruction that
+  crosses a word boundary takes one cycle when both halves are
+  buffered and allowed, else two. A flush or trap, and a CSR
+  write to `satp`, `vsatp`, `hgatp` or the PMP, empties the
+  buffer and marks an outstanding fetch stale (`ifq_drop_q`).
 - **MEM** issues its access only when no older instruction is
   trapping (`!trap_fire`), so a MEM access is never abandoned;
   the whole pipeline holds (`mem_stall`) until the final
@@ -339,14 +347,14 @@ beats); see `docs/FPGA_F2.md` (F1).
 
 Correctness first: both caches are blocking and the core issues
 a new request only after the previous response, so a hitting
-fetch or load/store costs two cycles (request, response; three
-with `SRAM_OREG`, i.e. on sky130) —
-roughly half the IPC of the old combinational model with a
-perfect memory. Misses add the bus latency plus a 8-beat burst
-(and a write-back burst for dirty victims). Obvious next steps:
-accept a new request in the response cycle (pipelined hits),
-next-word fetch prefetch, a store buffer, critical-word-first
-refills. Recorded cycle counts are in `docs/evidence/`.
+request costs two cycles (request, response; three with
+`SRAM_OREG`, i.e. on sky130). A fetch returns 64 bits, so
+straight-line 32-bit code can run at one instruction per cycle
+(two per three cycles on sky130). A load/store holds the pipeline
+for its two or three cycles. Misses add the bus latency plus an
+8-beat burst (and a write-back burst for dirty victims). Obvious
+next steps: accept a new request in the response cycle (pipelined
+hits), a store buffer, critical-word-first refills. Recorded cycle counts are in `docs/evidence/`.
 
 ### Test harness
 

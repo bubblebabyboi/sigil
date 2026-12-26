@@ -202,8 +202,8 @@ single-issue and in order, so the slot is read at WB:
 
    | Category | The bubble was created because |
    |---|---|
-   | `stk_fetch_lat` | IF waited for an I$ hit. This is the fetch request/response latency plus the issue gap: the core issues the next fetch only after the previous response, so one word every two cycles, three with `SRAM_OREG`. |
-   | `stk_fetch_straddle` | a 32-bit instruction straddled a fetch word (two fetches) |
+   | `stk_fetch_lat` | IF waited for an I$ hit. This is the fetch request/response latency plus the issue gap: the core issues the next fetch only after the previous response, so one doubleword every two cycles, three with `SRAM_OREG`. (One word, not a doubleword, in the measurements of §11 to §14, which predate the 64-bit fetch, #109.) |
+   | `stk_fetch_straddle` | a 32-bit instruction straddled a fetch word and its second half was not buffered yet |
    | `stk_fetch_miss` | IF waited for an I$ refill |
    | `stk_fetch_unc` | IF waited for an uncached fetch (boot ROM) |
    | `stk_fetch_itlb` | IF waited for the page-table walker |
