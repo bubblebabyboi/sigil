@@ -16,14 +16,23 @@ OBJ    := $(BUILD)/obj
 VERILATOR ?= verilator
 # Verilator build/verilation jobs; 0 = all cores. CI sets VJOBS=1: Ubuntu's
 # Verilator 5.020 intermittently aborts with "attempted to destroy locked
-# Thread Pool" when verilating multi-threaded.
+# Thread Pool" when verilating multi-threaded. BJOBS=N keeps that safe and
+# still compiles the generated C++ on N cores.
 VJOBS     ?= 0
-VFLAGS    := --cc --exe --build -j $(VJOBS) -Wall -Wno-DECLFILENAME \
-             --coverage-line --coverage-toggle --assert -I$(RTL) \
+BJOBS     ?=
+VJFLAGS   := $(if $(BJOBS),--verilate-jobs 1 --build-jobs $(BJOBS),-j $(VJOBS))
+# COV=0 builds the testbenches without line and toggle coverage: the same
+# checks, many times faster (CI; `make coverage` needs the default COV=1).
+# --coverage-user only links the coverage library the testbenches call.
+COV       ?= 1
+COVFLAGS_1 := --coverage-line --coverage-toggle
+COVFLAGS_0 := --coverage-user -O3
+VFLAGS    := --cc --exe --build $(VJFLAGS) -Wall -Wno-DECLFILENAME \
+             $(COVFLAGS_$(COV)) --assert -I$(RTL) \
              -CFLAGS "-std=c++17 -O2" --Mdir
 # The platform harness writes no coverage; build it without the
 # (expensive) coverage instrumentation for long OS boots.
-VFLAGS_FAST := --cc --exe --build -j $(VJOBS) -Wall -Wno-DECLFILENAME --assert -O3 -I$(RTL) \
+VFLAGS_FAST := --cc --exe --build $(VJFLAGS) -Wall -Wno-DECLFILENAME --assert -O3 -I$(RTL) \
                -CFLAGS "-std=c++17 -O2" --Mdir
 PKG       := $(RTL)/slop_pkg.sv
 # `included by slop_fpu_pkg.sv and slop_fpu.sv (dependency only)
@@ -88,7 +97,7 @@ TESTS    := rv64i_directed rv64m_directed md_directed md_irq_directed md_kill_di
             irq_mie_io_sweep_directed fs_dirty_load_directed spec_fetch_io_directed \
             store_buffer_directed
 
-.PHONY: all alu muldiv muldiv_mc decoder regfile csr plic mmu fpu fpu-ds1 bext rvc vec vec-xinit icache dcache core core-ds1 core-xinit sw coverage clean riscv-tests riscv-dv \
+.PHONY: all alu muldiv muldiv_mc decoder regfile csr plic mmu fpu fpu-ds1 bext rvc vec vec-xinit icache dcache core core-par core-quick core-ds1 core-xinit sw coverage clean riscv-tests riscv-dv \
         core-mdcomb srammacro directed-bins \
         axibridge fpgatop-quick fpgatop-f2-quick fpgatop fpgatop-rvtests fpgatop-hello \
         fpgaocl-quick fpgaocl examples examples-bins fpgatop-examples fpgatop-f2-examples
@@ -311,7 +320,7 @@ $(BUILD)/vec_tb_xinit: $(ROOT)/tb/cpp/vec_tb.cpp $(PKG) $(RTL)/slop_cache_pkg.sv
                  $(RTL)/slop_fpu.sv \
                  $(RTL)/slop_vregfile.sv $(RTL)/slop_vec.sv \
                  $(ROOT)/tb/sv/slop_vec_harness.sv | $(BUILD) $(OBJ)
-	$(VERILATOR) --cc --exe --build -j $(VJOBS) -Wall -Wno-DECLFILENAME --assert --coverage-line \
+	$(VERILATOR) --cc --exe --build $(VJFLAGS) -Wall -Wno-DECLFILENAME --assert --coverage-line \
 	  --x-initial unique -I$(RTL) -CFLAGS "-std=c++17 -O2" \
 	  --Mdir $(OBJ)/vec_xinit --top-module slop_vec_harness \
 	  -o $(abspath $(BUILD)/vec_tb_xinit) $(PKG) $(RTL)/slop_cache_pkg.sv \
@@ -689,6 +698,11 @@ core: $(BUILD)/core_tb $(addprefix $(BUILD)/,$(addsuffix .bin,$(TESTS)))
 core-par: $(BUILD)/core_tb $(addprefix $(BUILD)/,$(addsuffix .bin,$(TESTS)))
 	JOBS=$(CORE_JOBS) bash $(ROOT)/sim/run_directed_par.sh rand $(CORE_RAND_ARGS)
 	JOBS=$(CORE_JOBS) bash $(ROOT)/sim/run_directed_par.sh nocache --no-cache
+
+# Pull-request subset: every directed test program, with six offsets of
+# each interrupt-timing sweep instead of all of them.
+core-quick: $(BUILD)/core_tb $(addprefix $(BUILD)/,$(addsuffix .bin,$(TESTS)))
+	QUICK=1 JOBS=$(CORE_JOBS) bash $(ROOT)/sim/run_directed_par.sh rand $(CORE_RAND_ARGS)
 
 ## ---- M unit in COMB=1 (legacy single-cycle) mode: whole directed suite --
 # Proves the core still elaborates and runs with the combinational M
