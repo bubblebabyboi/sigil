@@ -73,7 +73,8 @@ runs the regression on a GitHub-hosted `ubuntu-24.04` runner (4 vCPUs,
 16 GB): nightly (03:41 UTC) every supported test with seed 1 (the same
 programs every night, so a red run after a change is a regression) and
 seed 1000 + the run number (new programs every night), and on demand
-(`workflow_dispatch`: tests, seeds, instruction count). It never runs
+(`workflow_dispatch`: tests, seeds, instruction count). Each seed gets
+its own runner. It never runs
 on push or pull_request and is not a required check: one program takes
 minutes to generate. It installs apt Verilator 5.020 and the pinned
 GCC toolchain of `compliance.yml`, builds Spike with

@@ -47,8 +47,44 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  seeds:
+    name: List the seeds
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      seeds: ${{ steps.list.outputs.seeds }}
+    steps:
+      - name: One job per seed
+        id: list
+        env:
+          EVENT: ${{ github.event_name }}
+          IN_SEEDS: ${{ inputs.seeds }}
+        run: |
+          if [ "$EVENT" != workflow_dispatch ]; then
+            IN_SEEDS="1,$((1000 + GITHUB_RUN_NUMBER))"
+          fi
+          export IN_SEEDS
+          python3 - >> "$GITHUB_OUTPUT" <<'EOF'
+          import json, os, re, sys
+          text, seeds = os.environ["IN_SEEDS"], []
+          for part in text.split(","):
+              m = re.fullmatch(r"(\d+)(?:-(\d+))?", part)
+              if not m:
+                  sys.exit("bad seeds: %s" % text)
+              seeds += range(int(m[1]), int(m[2] or m[1]) + 1)
+          seeds = list(dict.fromkeys(seeds))
+          if not 1 <= len(seeds) <= 256:
+              sys.exit("%d seeds; one run takes 1 to 256" % len(seeds))
+          print("seeds=" + json.dumps(seeds))
+          EOF
+
   riscv-dv:
-    name: riscv-dv programs vs Spike on the core
+    name: riscv-dv programs vs Spike on the core (seed ${{ matrix.seed }})
+    needs: seeds
+    strategy:
+      fail-fast: false
+      matrix:
+        seed: ${{ fromJSON(needs.seeds.outputs.seeds) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 240
     steps:
@@ -123,22 +159,21 @@ jobs:
         env:
           EVENT: ${{ github.event_name }}
           IN_TESTS: ${{ inputs.tests }}
-          IN_SEEDS: ${{ inputs.seeds }}
+          seeds: ${{ matrix.seed }}
           IN_INSTR_CNT: ${{ inputs.instr_cnt }}
         run: |
           set -euo pipefail
           if [ "$EVENT" = "workflow_dispatch" ]; then
-            tests=$IN_TESTS seeds=$IN_SEEDS instr_cnt=$IN_INSTR_CNT
+            tests=$IN_TESTS instr_cnt=$IN_INSTR_CNT
           else
-            tests=all seeds="1,$((1000 + GITHUB_RUN_NUMBER))" instr_cnt=0
+            tests=all instr_cnt=0
           fi
           [[ "$tests" =~ ^[A-Za-z0-9_,]+$ ]] || { echo "bad tests: $tests" >&2; exit 2; }
-          [[ "$seeds" =~ ^[0-9,-]+$ ]] || { echo "bad seeds: $seeds" >&2; exit 2; }
           [[ "$instr_cnt" =~ ^[0-9]+$ ]] || { echo "bad instr_cnt: $instr_cnt" >&2; exit 2; }
           {
             echo "## riscv-dv vs Spike"
             echo
-            echo "tests \`$tests\`, seeds \`$seeds\`, instr_cnt \`$instr_cnt\` (0 = test list), $(verilator --version)"
+            echo "tests \`$tests\`, seed \`$seeds\`, instr_cnt \`$instr_cnt\` (0 = test list), $(verilator --version)"
             echo
           } >> "$GITHUB_STEP_SUMMARY"
           args=(--tests "$tests" --seeds "$seeds" --jobs "$(nproc)" --out build/riscv-dv/ci)
@@ -177,7 +212,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: riscv-dv-${{ github.run_number }}-${{ github.sha }}
+          name: riscv-dv-${{ github.run_number }}-seed${{ matrix.seed }}-${{ github.sha }}
           path: |
             build-ci-riscv-dv.log
             build/riscv-dv/ci/results.csv
