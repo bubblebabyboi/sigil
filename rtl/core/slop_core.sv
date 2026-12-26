@@ -49,6 +49,7 @@ module slop_core import slop_pkg::*, slop_cache_pkg::*; (
     output logic       ireq_valid_o,
     input  wire        ireq_ready_i,
     output wire [63:0] ireq_addr_o,
+    output wire        ireq_spec_o,     // behind an unconfirmed prediction
     input  wire        irsp_valid_i,
     input  wire [63:0] irsp_rdata_i,    // aligned doubleword around it
     input  wire        irsp_wide_i,     // both words valid (else the requested one)
@@ -257,7 +258,7 @@ module slop_core import slop_pkg::*, slop_cache_pkg::*; (
   assign ifq_demand = mmu_if_ok && !fetch_fault && !need_held;
   assign ifq_ahead = mmu_if_ok && !fetch_fault && need_held && !straddle_q &&
                      (fb_v_q[1] == 2'b00) && fb_wide_q && same_page &&
-                     fp_known[1] && fp_ok[1];
+                     fp_known[1] && fp_ok[1] && !(fetch_word_ok && bp_taken);
   assign ireq_valid_o = (ifq_demand || ifq_ahead) && !ifq_pend_q && !fencei_block;
   assign ireq_addr_o = need_held ? {mmu_if_pa[63:12], pc_q[11:3] + 9'd1, 3'b000}
                                  : mmu_if_pa;
@@ -300,6 +301,37 @@ module slop_core import slop_pkg::*, slop_cache_pkg::*; (
   end
   assign fetch_tval = straddle_q ? (pc_q + 64'd2) : pc_q;
 
+  // Branch prediction (#57), on the instruction IF is about to hand to
+  // ID: a conditional branch by a table of 64 two-bit counters, a JAL
+  // always, both to the target in the instruction itself, and a
+  // return (JALR through x1/x5) by a 4-entry return stack. EX checks
+  // every prediction (flush), so the state here is only a hint and
+  // needs no invalidation. Other JALRs are not predicted.
+  localparam int unsigned RAS = 4;
+  logic [1:0]  bht_q [64];
+  logic [63:0] ras_q [RAS];
+  logic [1:0]  ras_sp_q, ras_arch_q;    // next free entry: IF's, EX's
+  logic        bp_jal, bp_br, bp_jalr, bp_link_rd, bp_link_rs1;
+  logic        bp_call, bp_ret, bp_taken;
+  logic [63:0] bp_seq, bp_target, bp_imm;
+  logic [5:0]  bp_idx;
+  assign bp_jal  = (fetch_instr[6:0] == 7'b1101111);
+  assign bp_br   = (fetch_instr[6:0] == 7'b1100011) && (fetch_instr[14:13] != 2'b01);
+  assign bp_jalr = (fetch_instr[6:0] == 7'b1100111) && (fetch_instr[14:12] == 3'b000);
+  assign bp_link_rd  = (fetch_instr[11:7] == 5'd1) || (fetch_instr[11:7] == 5'd5);
+  assign bp_link_rs1 = (fetch_instr[19:15] == 5'd1) || (fetch_instr[19:15] == 5'd5);
+  assign bp_call = (bp_jal || bp_jalr) && bp_link_rd;
+  assign bp_ret  = bp_jalr && bp_link_rs1 && !bp_link_rd;
+  assign bp_idx = pc_q[6:1];
+  assign bp_taken = !fetch_fault && (bp_jal || (bp_br && bht_q[bp_idx][1]) || bp_ret);
+  assign bp_seq = pc_q + (fetch_rvc ? 64'd2 : 64'd4);
+  assign bp_imm = bp_jal ?
+      {{43{fetch_instr[31]}}, fetch_instr[31], fetch_instr[19:12], fetch_instr[20],
+       fetch_instr[30:21], 1'b0} :
+      {{51{fetch_instr[31]}}, fetch_instr[31], fetch_instr[7], fetch_instr[30:25],
+       fetch_instr[11:8], 1'b0};
+  assign bp_target = bp_ret ? ras_q[ras_sp_q - 2'd1] : (pc_q + bp_imm);
+
   // IF/ID register
   logic        ifid_valid_q;
   logic [63:0] ifid_pc_q;
@@ -310,6 +342,8 @@ module slop_core import slop_pkg::*, slop_cache_pkg::*; (
   logic [15:0] ifid_parcel_q;   // raw parcel (illegal tval)
   logic [63:0] ifid_tval_q;     // fetch-fault address
   logic [63:0] ifid_gpa_q;      // faulting GPA (guest faults)
+  logic        ifid_pred_q;     // predicted taken
+  logic [63:0] ifid_ptgt_q;     // to here
 
   // ------------------------------------------------------------
   // ID stage
@@ -399,6 +433,8 @@ module slop_core import slop_pkg::*, slop_cache_pkg::*; (
   logic        idex_exc_q;
   logic [63:0] idex_cause_q, idex_tval_q, idex_gpa_q;
   logic        idex_rvc_q;
+  logic        idex_pred_q;
+  logic [63:0] idex_ptgt_q;
 
   // FP sources of the ID instruction (from the decoder ctrl).
   logic [4:0] id_rs3;
@@ -1319,19 +1355,28 @@ module slop_core import slop_pkg::*, slop_cache_pkg::*; (
   // and JAL immediates are even, JALR clears bit 0); the
   // check is retained in that form for completeness.
   logic jump_misalign;
+  logic [63:0] jalr_target;
   assign jump_misalign = idex_valid_q && !idex_exc_q && !ex_illegal &&
       (idex_ctrl_q.jal || idex_ctrl_q.jalr ||
        (idex_ctrl_q.branch && branch_taken)) && redirect_pc[0];
 
+  // IF went on at idex_ptgt_q (idex_pred_q) or at the next
+  // instruction. A direct target cannot differ; a return's can.
+  logic ex_taken, ex_mispredict;
+  assign ex_taken = idex_ctrl_q.jal || idex_ctrl_q.jalr ||
+                    (idex_ctrl_q.branch && branch_taken);
+  assign ex_mispredict = (ex_taken != idex_pred_q) ||
+                         (idex_ctrl_q.jalr && (jalr_target != idex_ptgt_q));
+  assign jalr_target = (ex_rs1 + idex_imm_q) & ~64'd1;
   assign flush = idex_valid_q && !idex_exc_q && !ex_illegal &&
-                 !jump_misalign &&
-                 (idex_ctrl_q.jal || idex_ctrl_q.jalr ||
-                  (idex_ctrl_q.branch && branch_taken) || ex_serialize);
+                 !jump_misalign && (ex_mispredict || ex_serialize);
   always_comb begin
     if (ex_ret)                  redirect_pc = xret_pc;
     else if (idex_ctrl_q.sfence || idex_ctrl_q.hfence || ex_fencei)
                                  redirect_pc = idex_pc_q + (idex_rvc_q ? 64'd2 : 64'd4);
-    else if (idex_ctrl_q.jalr)   redirect_pc = (ex_rs1 + idex_imm_q) & ~64'd1;
+    else if (idex_ctrl_q.jalr)   redirect_pc = jalr_target;
+    else if (idex_ctrl_q.branch && !branch_taken)   // predicted taken
+                                 redirect_pc = idex_pc_q + (idex_rvc_q ? 64'd2 : 64'd4);
     else                         redirect_pc = idex_pc_q + idex_imm_q;
   end
 
@@ -2321,9 +2366,48 @@ module slop_core import slop_pkg::*, slop_cache_pkg::*; (
              ex_hold)
                                            pc_d = pc_q;
     else if (fetch_fault)                  pc_d = pc_q + 64'd4;
-    else                                   pc_d = pc_q +
-                                                 (fetch_rvc ? 64'd2
-                                                            : 64'd4);
+    else                                   pc_d = bp_taken ? bp_target : bp_seq;
+  end
+
+  // Predictor state. The counters learn when a branch leaves EX. IF
+  // pushes and pops the return stack ahead of EX; after a flush or a
+  // trap its pointer restarts from EX's, which only counts calls and
+  // returns that were really executed.
+  logic       ex_done, ex_link_rd, ex_link_rs1, ex_call, ex_ret_jalr;
+  logic [1:0] ras_arch_d;
+  assign ex_done = idex_valid_q && !idex_exc_q && !ex_illegal && !trap_take &&
+                   !freeze && !mem_stall && !ex_hold;
+  assign ex_link_rd  = (idex_rd_q == 5'd1) || (idex_rd_q == 5'd5);
+  assign ex_link_rs1 = (idex_rs1_addr_q == 5'd1) || (idex_rs1_addr_q == 5'd5);
+  assign ex_call = ex_done && (idex_ctrl_q.jal || idex_ctrl_q.jalr) && ex_link_rd;
+  assign ex_ret_jalr = ex_done && idex_ctrl_q.jalr && ex_link_rs1 && !ex_link_rd;
+  assign ras_arch_d = ras_arch_q + 2'(ex_call) - 2'(ex_ret_jalr);
+  always_ff @(posedge clk_i or negedge rst_ni) begin
+    if (!rst_ni) begin
+      for (int i = 0; i < 64; i++) bht_q[i] <= 2'b01;
+      for (int i = 0; i < int'(RAS); i++) ras_q[i] <= 64'd0;
+      ras_sp_q <= 2'd0;
+      ras_arch_q <= 2'd0;
+    end else begin
+      if (ex_done && idex_ctrl_q.branch) begin
+        if (branch_taken) begin
+          if (bht_q[idex_pc_q[6:1]] != 2'b11) bht_q[idex_pc_q[6:1]] <= bht_q[idex_pc_q[6:1]] + 2'd1;
+        end else begin
+          if (bht_q[idex_pc_q[6:1]] != 2'b00) bht_q[idex_pc_q[6:1]] <= bht_q[idex_pc_q[6:1]] - 2'd1;
+        end
+      end
+      ras_arch_q <= ras_arch_d;
+      if (if_redirect) begin
+        ras_sp_q <= ras_arch_d;
+      end else if (if_consume && !straddle_enter && !fetch_fault) begin
+        if (bp_call) begin
+          ras_q[ras_sp_q] <= bp_seq;
+          ras_sp_q <= ras_sp_q + 2'd1;
+        end else if (bp_ret) begin
+          ras_sp_q <= ras_sp_q - 2'd1;
+        end
+      end
+    end
   end
 
   // FENCE.I marker travelling with EX/MEM (qualified by
@@ -2343,16 +2427,24 @@ module slop_core import slop_pkg::*, slop_cache_pkg::*; (
   // buffer, and so does a CSR write that can change the translation
   // or the PMP (no flush follows it): the buffer holds data fetched,
   // and verdicts reached, under the old state.
-  logic if_redirect, if_consume, ifq_issue, ifq_left, csr_fetch_ctx;
+  logic if_redirect, if_consume, if_jump, ifq_issue, ifq_left, csr_fetch_ctx;
   assign if_redirect = trap_take || (flush && !freeze && !mem_stall);
   assign if_consume = !trap_take && !freeze && !mem_stall && !flush &&
                       !stall && !fetch_stall && !ex_hold;
-  assign if_shift = if_consume && !straddle_enter && (pc_d[3] != pc_q[3]);
+  assign if_shift = if_consume && !straddle_enter && !bp_taken && (pc_d[3] != pc_q[3]);
+  // A predicted jump leaves the buffer like a flush does.
+  assign if_jump = if_consume && !straddle_enter && bp_taken;
+  // An uncacheable fetch may have side effects: it waits
+  // (slop_icache) until the prediction it follows has left EX, and
+  // while an instruction that will trap is in the pipeline.
+  assign ireq_spec_o = (ifid_valid_q && ifid_pred_q) ||
+                       (idex_valid_q && (idex_pred_q || idex_exc_q)) ||
+                       (exmem_valid_q && exmem_exc_q) || (memwb_valid_q && memwb_exc_q);
   assign csr_fetch_ctx = (idex_imm_q[11:0] == 12'h180) ||       // satp
                          (idex_imm_q[11:0] == 12'h280) ||       // vsatp
                          (idex_imm_q[11:0] == 12'h680) ||       // hgatp
                          (idex_imm_q[11:7] == 5'b00111);        // 380-3FF: PMP
-  assign fb_kill = if_redirect || (csr_we && csr_fetch_ctx);
+  assign fb_kill = if_redirect || if_jump || (csr_we && csr_fetch_ctx);
   assign ifq_issue = ireq_valid_o && ireq_ready_i;
   assign ifq_left = ifq_pend_q && !irsp_valid_i;  // stays outstanding
   always_ff @(posedge clk_i or negedge rst_ni) begin
@@ -2423,6 +2515,8 @@ module slop_core import slop_pkg::*, slop_cache_pkg::*; (
       exmem_valid_q <= 1'b0;
       memwb_valid_q <= 1'b0;
       ifid_pc_q <= 64'd0;
+      ifid_pred_q <= 1'b0;
+      ifid_ptgt_q <= 64'd0;
       ifid_instr_q <= 32'd0;
       ifid_exc_q <= 1'b0;
       ifid_cause_q <= 64'd0;
@@ -2434,6 +2528,8 @@ module slop_core import slop_pkg::*, slop_cache_pkg::*; (
       straddle_lo_q <= 16'd0;
       idex_rvc_q <= 1'b0;
       idex_pc_q <= 64'd0;
+      idex_pred_q <= 1'b0;
+      idex_ptgt_q <= 64'd0;
       idex_ctrl_q <= '0;
       idex_imm_q <= 64'd0;
       idex_instr_q <= 32'd0;
@@ -2534,6 +2630,7 @@ module slop_core import slop_pkg::*, slop_cache_pkg::*; (
         idex_imm_q <= 64'd0;
         idex_instr_q <= 32'd0;
         idex_rvc_q <= 1'b0;
+        idex_pred_q <= 1'b0;
         idex_rs1_q <= 64'd0;
         idex_rs2_q <= 64'd0;
         idex_rs1_addr_q <= 5'd0;
@@ -2551,6 +2648,8 @@ module slop_core import slop_pkg::*, slop_cache_pkg::*; (
         idex_instr_q <= ifid_rvc_q ? {16'b0, ifid_parcel_q}
                                    : ifid_instr_q;
         idex_rvc_q <= ifid_rvc_q;
+        idex_pred_q <= ifid_pred_q;
+        idex_ptgt_q <= ifid_ptgt_q;
         idex_rs1_q <= id_rs1_val;
         idex_rs2_q <= id_rs2_val;
         idex_frs1_q <= id_frs1_val;
@@ -2584,6 +2683,8 @@ module slop_core import slop_pkg::*, slop_cache_pkg::*; (
           ifid_exc_q <= fetch_fault;
           ifid_cause_q <= fetch_cause;
           ifid_rvc_q <= fetch_rvc && !fetch_fault;
+          ifid_pred_q <= bp_taken;
+          ifid_ptgt_q <= bp_target;
           ifid_parcel_q <= parcel16;
           ifid_tval_q <= fetch_tval;
           ifid_gpa_q <= mmu_if_fault_guest ? mmu_if_fault_gpa : 64'd0;
