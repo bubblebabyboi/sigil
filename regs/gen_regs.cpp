@@ -139,7 +139,10 @@ struct Reg {
 
   string str(const string& p) const { auto i = props.find(p); return i == props.end() ? "" : i->second.s; }
   uint64_t val(const string& p) const { auto i = props.find(p); return i == props.end() ? 0 : i->second.n; }
-  string name(int i) const { return count == 1 ? inst : inst + num(val("first_index") + static_cast<uint64_t>(i)); }
+  string name(int i) const {
+    if (count == 1) return inst;
+    return (str("base_name").empty() ? inst : str("base_name")) + num(val("first_index") + static_cast<uint64_t>(i));
+  }
   string level() const { static const char* const k[] = {"U", "S", "HS", "M"}; return k[addr >> 8 & 3]; }
   bool read_only() const { return addr >> 10 == 3; }
 };
@@ -358,6 +361,8 @@ class Parser {
       for (const char* p : {"view_of", "delegated_by", "guest"})
         if (!r.str(p).empty() && !known.count(r.str(p)))
           fail(r.inst + ": " + p + " names unknown register " + r.str(p));
+      if (!r.str("view_of").empty() && find(r.str("view_of"))->count != r.count)
+        fail(r.inst + ": view_of needs as many elements on both sides");
       const string needs = r.str("needs");
       if (!needs.empty() && needs != "FS" && needs != "VS" && needs != "TVM")
         fail(r.inst + ": unknown needs = " + needs);
@@ -393,7 +398,7 @@ class Parser {
     const string e = str("encode");
     if (e.empty()) return;
     if (!enums_.count(e)) fail(where + ": unknown enum " + e);
-    if (f.width > 4) fail(where + ": encoded fields are at most 4 bits wide");
+    if (f.width > 5) fail(where + ": encoded fields are at most 5 bits wide");
     f.values = enums_.at(e);
     for (const EnumValue& v : f.values) {
       if (v.value > max) fail(where + ": " + v.name + " does not fit");
@@ -461,7 +466,8 @@ string tb_table(const vector<Reg>& regs) {
   std::map<string, int> index;
   int n = 0;
   for (const Reg& r : regs) { index[r.inst] = n; n += r.count; }
-  auto ref = [&](const string& x) { return x.empty() ? string("-1") : std::to_string(index.at(x)); };
+  // Element i of an array that views another array views its element i.
+  auto ref = [&](const string& x, int i = 0) { return x.empty() ? string("-1") : std::to_string(index.at(x) + i); };
   auto yes = [](bool x) { return string(x ? "true" : "false"); };
   auto letter = [](const string& x) { return x.empty() ? string("0") : string("'") + x[0] + "'"; };
   string o = "// " + kNote + R"(
@@ -505,9 +511,9 @@ struct CsrReg {
     const bool counts = std::any_of(r.fields.begin(), r.fields.end(), [](const Field& f) { return f.counts; });
     for (int i = 0; i < r.count; ++i)
       o += "    {\"" + r.name(i) + "\", 0x" + hex(static_cast<uint64_t>(r.addr + i), 3) + ", 0x" + hex(r.reset) +
-           "ULL, " + yes(counts) + ", " + ref(r.str("view_of")) + ", " + num(r.val("view_shift")) + ", " +
+           "ULL, " + yes(counts) + ", " + ref(r.str("view_of"), i) + ", " + num(r.val("view_shift")) + ", " +
            ref(r.str("delegated_by")) + ", " + num(r.val("delegated_shift")) + ", " + ref(r.str("guest")) + ", " +
-           letter(r.str("needs")) + ", " + (r.props.count("counter_bit") ? num(r.val("counter_bit")) : "-1") +
+           letter(r.str("needs")) + ", " + (r.props.count("counter_bit") ? num(r.val("counter_bit") + static_cast<uint64_t>(i)) : "-1") +
            ", kF_" + r.inst + ", " + num(r.fields.size()) + "},\n";
   }
   return o + "};\ninline constexpr int kNumCsrs = " + std::to_string(n) + ";\n";
@@ -547,7 +553,7 @@ string markdown(const vector<Reg>& regs, const string& intro) {
     else if (!needs.empty())
       o += " Traps while `mstatus." + needs + "` is Off.";
     if (r.props.count("counter_bit"))
-      o += " Below M-mode it needs bit " + num(r.val("counter_bit")) +
+      o += " Below M-mode it needs bit " + (r.count == 1 ? num(r.val("counter_bit")) : "i") +
            " of `mcounteren`, in U-mode of `scounteren` too, in a guest of `hcounteren` too.";
     if (!r.str("view_of").empty())
       o += " Same storage as " + link(r.str("view_of")) +

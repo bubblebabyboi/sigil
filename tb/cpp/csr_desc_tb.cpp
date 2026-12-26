@@ -211,9 +211,9 @@ void CheckAccess() {
       s.vsstatus = pick((1ull << 13) | (1ull << 9), (3ull << 13) | (3ull << 9));
       if (round == 1) s.mstatus &= 1ull << 20, s.vsstatus = 0;
       s.hstatus = pick(0, 1ull << 20);
-      s.mcounteren = pick(7, 7);
-      s.scounteren = pick(7, 7);
-      s.hcounteren = pick(7, 7);
+      s.mcounteren = pick(0x7FF, 0x7FF);
+      s.scounteren = pick(0x7FF, 0x7FF);
+      s.hcounteren = pick(0x7FF, 0x7FF);
       Reset();
       Wr(0x200, s.vsstatus);
       Wr(0x600, s.hstatus);
@@ -242,7 +242,7 @@ void CheckAccess() {
 void Prepare() {
   Reset();
   Wr(kMstatus, (1ull << 13) | (1ull << 9));
-  Wr(kMcountinhibit, 5);
+  Wr(kMcountinhibit, 0x7FD);
 }
 void CheckWrite(int index, uint64_t w, bool others) {
   const CsrReg& r = kCsrs[index];

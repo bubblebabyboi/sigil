@@ -79,6 +79,7 @@ module slop_csr #(
     output logic [63:0] mstatus_o,
     output logic [63:0] xret_pc_o,    // mepc or sepc per sys_op_i
     input  wire [1:0]  retire_i,      // instructions retiring in WB, one bit per lane
+    input  wire [24:0] ev_i,          // events for mhpmcounter3-10, by mhpmevent value
     output logic [2:0] frm_o,
     output logic [1:0] fs_o,
     input  wire        fflags_we_i,   // OR flags from the FPU
@@ -346,6 +347,43 @@ module slop_csr #(
     end
   end
 
+  // ---- event counters: mhpmcounter3-10, mhpmevent3-10 (#161) ----
+  // The chosen event is registered per counter, so a count is up to
+  // three cycles old when it is read. Counters 11-31 read 0.
+  localparam logic [4:0] HPM_LAST_EV = 5'd24;
+  logic [7:0][63:0] hpm_cnt_q;
+  logic [7:0][4:0]  hpm_sel_q;
+  logic [7:0]       hpm_ev_q;
+  for (genvar g = 0; g < 8; g++) begin : g_hpm
+    logic cnt_we, sel_we;
+    assign cnt_we = wr_en_i && (addr_i == 12'hB03 + 12'(g));
+    assign sel_we = wr_en_i && (addr_i == 12'h323 + 12'(g));
+    always_ff @(posedge clk_i or negedge rst_ni) begin
+      if (!rst_ni) begin
+        hpm_cnt_q[g] <= 64'd0;
+        hpm_sel_q[g] <= 5'd0;
+        hpm_ev_q[g] <= 1'b0;
+      end else begin
+        hpm_ev_q[g] <= (hpm_sel_q[g] <= HPM_LAST_EV) && ev_i[hpm_sel_q[g]];
+        if (sel_we) begin
+          hpm_sel_q[g] <= (wdata_i[4:0] <= HPM_LAST_EV) ? wdata_i[4:0] : 5'd0;
+        end
+        if (cnt_we) hpm_cnt_q[g] <= wdata_i;
+        else if (hpm_ev_q[g] && !mcountinhibit_q[3 + g]) hpm_cnt_q[g] <= hpm_cnt_q[g] + 64'd1;
+      end
+    end
+  end
+  // Bits 4:0 of a counter's or a selector's number: 3 to 10 exist.
+  function automatic logic hpm_exists(input logic [4:0] n);
+    return (n >= 5'd3) && (n <= 5'd10);
+  endfunction
+  logic [2:0]  hpm_idx;
+  logic [63:0] hpm_cnt;
+  logic [4:0]  hpm_sel;
+  assign hpm_idx = addr_i[2:0] - 3'd3;
+  assign hpm_cnt = hpm_exists(addr_i[4:0]) ? hpm_cnt_q[hpm_idx] : 64'd0;
+  assign hpm_sel = hpm_exists(addr_i[4:0]) ? hpm_sel_q[hpm_idx] : 5'd0;
+
   // FS = Dirty and SD, ORed into the status reads below (#82).
   logic [63:0] fs_pend;
   assign fs_pend = fp_load_pend_i ? ((64'd3 << 13) | (64'd1 << 63)) : 64'd0;
@@ -435,9 +473,11 @@ module slop_csr #(
         if ((addr_i >= 12'h3B0) && (addr_i <= 12'h3BF)) begin
           csr_rdata = pmpaddr_q[addr_i[3:0]];
         end else if ((addr_i >= 12'hB03) && (addr_i <= 12'hB1F)) begin
-          csr_rdata = 64'd0;                                      // mhpmcounter3-31
+          csr_rdata = hpm_cnt;                                    // mhpmcounter3-31
+        end else if ((addr_i >= 12'hC03) && (addr_i <= 12'hC1F)) begin
+          csr_rdata = hpm_cnt;                                    // hpmcounter3-31
         end else if ((addr_i >= 12'h323) && (addr_i <= 12'h33F)) begin
-          csr_rdata = 64'd0;                                      // mhpmevent3-31
+          csr_rdata = {59'd0, hpm_sel};                           // mhpmevent3-31
         end else if (((addr_i >= 12'h7A0) && (addr_i <= 12'h7A5)) ||
                      (addr_i == 12'h7A8) || (addr_i == 12'h7AA) ||
                      (addr_i == 12'h5A8)) begin
@@ -476,6 +516,12 @@ module slop_csr #(
   logic counter_blocked, counter_virt;
   logic [5:0] counter_bit;
   assign counter_bit = (addr_i[11:5] == 7'h60) ? {1'b0, addr_i[4:0]} : 6'd1;
+  logic [2:0]  hpm_tr_idx;
+  logic [63:0] hpm_tr_cnt;
+  logic [4:0]  hpm_tr_sel;
+  assign hpm_tr_idx = trace_waddr_q[2:0] - 3'd3;
+  assign hpm_tr_cnt = hpm_exists(trace_waddr_q[4:0]) ? hpm_cnt_q[hpm_tr_idx] : 64'd0;
+  assign hpm_tr_sel = hpm_exists(trace_waddr_q[4:0]) ? hpm_sel_q[hpm_tr_idx] : 5'd0;
   always_comb begin
     counter_blocked = 1'b0;
     counter_virt = 1'b0;
@@ -623,9 +669,11 @@ module slop_csr #(
         if ((trace_waddr_q >= 12'h3B0) && (trace_waddr_q <= 12'h3BF)) begin
           trace_wval = pmpaddr_q[trace_waddr_q[3:0]];
         end else if ((trace_waddr_q >= 12'hB03) && (trace_waddr_q <= 12'hB1F)) begin
-          trace_wval = 64'd0;                                      // mhpmcounter3-31
+          trace_wval = hpm_tr_cnt;                                 // mhpmcounter3-31
+        end else if ((trace_waddr_q >= 12'hC03) && (trace_waddr_q <= 12'hC1F)) begin
+          trace_wval = hpm_tr_cnt;                                 // hpmcounter3-31
         end else if ((trace_waddr_q >= 12'h323) && (trace_waddr_q <= 12'h33F)) begin
-          trace_wval = 64'd0;                                      // mhpmevent3-31
+          trace_wval = {59'd0, hpm_tr_sel};                        // mhpmevent3-31
         end else if (((trace_waddr_q >= 12'h7A0) && (trace_waddr_q <= 12'h7A5)) ||
                      (trace_waddr_q == 12'h7A8) || (trace_waddr_q == 12'h7AA) ||
                      (trace_waddr_q == 12'h5A8)) begin
@@ -1289,7 +1337,7 @@ module slop_csr #(
           end else begin
             stvec_q <= {wdata_i[63:2], (wdata_i[1:0] < 2'd2) ? wdata_i[1:0] : 2'd0};
           end
-          12'h106: scounteren_q <= wdata_i & 64'h7;  // CY|TM|IR exist
+          12'h106: scounteren_q <= wdata_i & 64'h7FF;  // CY|TM|IR|HPM3-10 exist
           12'h10A: senvcfg_q <= wdata_i;
           12'h140: if (virt_q) vsscratch_q <= wdata_i;
                    else sscratch_q <= wdata_i;
@@ -1352,7 +1400,7 @@ module slop_csr #(
             mie_q[10] <= wdata_i[10];
           end
           12'h605: htimedelta_q <= wdata_i;
-          12'h606: hcounteren_q <= wdata_i & 64'h7;
+          12'h606: hcounteren_q <= wdata_i & 64'h7FF;
           12'h607: ;  // hgeie: GEILEN = 0, ignore
           12'h60A: henvcfg_q <= wdata_i;
           12'h643: htval_q <= wdata_i;
@@ -1386,9 +1434,9 @@ module slop_csr #(
           12'h303: mideleg_q <= wdata_i & 64'h222;
           12'h304: mie_q <= wdata_i & 64'hEEE;
           12'h305: mtvec_q <= {wdata_i[63:2], (wdata_i[1:0] < 2'd2) ? wdata_i[1:0] : 2'd0};
-          12'h306: mcounteren_q <= wdata_i & 64'h7;  // CY|TM|IR exist
+          12'h306: mcounteren_q <= wdata_i & 64'h7FF;  // CY|TM|IR|HPM3-10 exist
           12'h30A: menvcfg_q <= wdata_i;
-          12'h320: mcountinhibit_q <= wdata_i & 64'h5;  // CY|IR exist
+          12'h320: mcountinhibit_q <= wdata_i & 64'h7FD;  // CY|IR|HPM3-10 exist
           12'h340: mscratch_q <= wdata_i;
           12'h341: mepc_q <= {wdata_i[63:1], 1'b0};
           12'h342: mcause_q <= wdata_i;
@@ -1431,8 +1479,8 @@ module slop_csr #(
                 pmpaddr_q[addr_i[3:0]] <= {10'd0, wdata_i[53:0]};
               end
             end
-            // mhpmcounter/mhpmevent and read-only CSRs: ignored or
-            // already faulted via illegal_o.
+            // mhpmcounter/mhpmevent: below. Read-only CSRs: already
+            // faulted via illegal_o.
           end
         endcase
       end

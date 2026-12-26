@@ -74,6 +74,7 @@ module slop_dcache import slop_cache_pkg::*; #(
     input  wire [11:0] pre_addr_i,
     /* verilator lint_on UNUSEDSIGNAL */
     output logic       rsp_valid_o,
+    output logic       miss_o,      // event: a lookup missed in the last cycle
     output logic [63:0] rsp_rdata_o,
     // Bus master
     output logic       bus_req_valid_o,
@@ -557,6 +558,11 @@ module slop_dcache import slop_cache_pkg::*; #(
 
   // Protocol checks (simulation): a fill/ack beat's last flag
   // must match the burst length this cache asked for.
+  always_ff @(posedge clk_i or negedge rst_ni) begin
+    if (!rst_ni) miss_o <= 1'b0;
+    else miss_o <= lk_act && !hit;
+  end
+
 `ifndef SYNTHESIS
   // Low until reset: pre-reset state is arbitrary under
   // +verilator+rand+reset+2. A plain always, not always_ff, so the
@@ -587,11 +593,8 @@ module slop_dcache import slop_cache_pkg::*; #(
       sb_valid_q |-> !((state_q == S_FILL) || (state_q == S_REPLAY) ||
                        (state_q == S_WB_BUS) || (state_q == S_WB_ACK)))
     else $error("dcache: buffered store outlived the start of a miss");
-  // Performance-counter tap, read hierarchically by the
-  // simulation-only event counters in slop_cpu (slop_perf.svh):
-  // the lookup of the current request missed (write-back and/or
-  // refill follow).
-  // Excluded from coverage like the counters themselves.
+  // The same event a cycle early, read hierarchically by the
+  // simulation-only counters in slop_cpu (slop_perf.svh).
   /* verilator coverage_off */
   /* verilator lint_off UNUSEDSIGNAL */
   logic perf_miss;

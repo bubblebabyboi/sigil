@@ -40,6 +40,7 @@ module slop_icache import slop_cache_pkg::*; #(
     input  wire [63:0] req_addr_i,
     input  wire        req_spec_i,   // may be on a wrong path: no uncached fetch
     output logic       rsp_valid_o,
+    output logic       miss_o,      // event: a lookup missed in the last cycle
     output logic [63:0] rsp_rdata_o,
     output logic       rsp_wide_o,
     // Bus master (read-only)
@@ -287,6 +288,11 @@ module slop_icache import slop_cache_pkg::*; #(
     end
   end
 
+  always_ff @(posedge clk_i or negedge rst_ni) begin
+    if (!rst_ni) miss_o <= 1'b0;
+    else miss_o <= (state_q == S_LOOKUP) && !hit;
+  end
+
 `ifndef SYNTHESIS
   // Low until reset: pre-reset state is arbitrary under
   // +verilator+rand+reset+2. A plain always, not always_ff, so the
@@ -307,10 +313,8 @@ module slop_icache import slop_cache_pkg::*; #(
       (bus_rsp_valid_i && (state_q != S_FILL)) |->
       (bus_rsp_last_i && (state_q == S_UNC_RSP)))
     else $error("icache: unexpected bus response");
-  // Performance-counter tap, read hierarchically by the
-  // simulation-only event counters in slop_cpu (slop_perf.svh):
-  // the lookup of the current request missed (a refill follows).
-  // Excluded from coverage like the counters themselves.
+  // The same event a cycle early, read hierarchically by the
+  // simulation-only counters in slop_cpu (slop_perf.svh).
   /* verilator coverage_off */
   /* verilator lint_off UNUSEDSIGNAL */
   logic perf_miss;

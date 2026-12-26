@@ -673,9 +673,26 @@ slop_perf_t t = slop_perf_since(p);   /* t.cycles, t.instret */
 
 Reading `instret` doesn't count the reading instruction itself. In
 `hello`, a 2-instruction loop of N iterations between two reads gives
-exactly 2N + 2. Today's pipeline is in-order and single-issue with
-blocking caches. A cache hit costs 2 cycles, and a taken branch flushes
-2 slots, so a tight loop runs at about 4 cycles per instruction.
+exactly 2N + 2.
+
+**Why is it slow?** `slop_events.h` counts what the hardware does, eight
+events at a time: cache misses, wrong branch guesses, cycles spent
+waiting for memory, and so on. It works in simulation and on the F2.
+
+```c
+static const uint8_t kEvents[] = {SLOP_MHPMEVENT_EVENT_DCACHEMISS,
+                                  SLOP_MHPMEVENT_EVENT_BRANCHMISS};
+slop_events_t e;
+slop_events_start(&e, kEvents, 2);
+work();
+slop_events_stop(&e);                 /* e.count[0], e.count[1] */
+```
+
+All 24 events are listed under [`mhpmevent`](CSRS.md#mhpmevent). On
+Linux, `perf stat -e branches,branch-misses,cache-misses ./program` uses
+the same counters; `-e r14` picks an event by its number (hexadecimal:
+20, data cache misses). There is no overflow interrupt, so `perf record`
+cannot sample on them. Example: `sw/examples/event_counters`.
 
 For a benchmark, use `slop_perf_begin()` / `slop_perf_end()` instead.
 They read the same counters, print

@@ -101,6 +101,9 @@ module slop_core import slop_pkg::*, slop_cache_pkg::*; #(
     input  wire        irq_m_soft_i,
     input  wire        irq_m_ext_i,
     input  wire        irq_s_timer_i,
+    // Events for the counters, one cycle after they happen.
+    input  wire        ev_imiss_i,
+    input  wire        ev_dmiss_i,
     input  wire        irq_s_ext_i
 );
 
@@ -2610,7 +2613,67 @@ module slop_core import slop_pkg::*, slop_cache_pkg::*; #(
   // ------------------------------------------------------------
   // CSR / privileged unit
   // ------------------------------------------------------------
+  // ---- events for mhpmcounter3-10 (#161) ----
+  // Registered: a counter sees an event a few cycles late. The numbers
+  // are the mhpmevent values (regs/slop_csrs.rdl). slop_perf.svh compares
+  // the pulses with its own counters' in simulation.
+  logic [5:0]  exmem_ev, memwb_ev_q;  // what retires: vec fp store load jump branch
+  logic [24:1] ev_q, ev;
+  logic        itlb_wait, dtlb_wait, itlb_wait_q, dtlb_wait_q;
+  logic ev_ls;
+  assign ev_ls = !(exmem_ctrl_q.vec || exmem_ctrl_q.amo || exmem_ctrl_q.lr || exmem_ctrl_q.sc);
+  assign exmem_ev = {exmem_ctrl_q.vec,
+                     exmem_ctrl_q.fp_op && !exmem_ctrl_q.vec,
+                     ev_ls && exmem_ctrl_q.mem_write && !exmem_ctrl_q.mem_read,
+                     ev_ls && exmem_ctrl_q.mem_read,
+                     exmem_ctrl_q.jal || exmem_ctrl_q.jalr,
+                     exmem_ctrl_q.branch};
+  assign itlb_wait = !mmu_if_xl && !mmu_if_fault;
+  assign dtlb_wait = data_access && !mmu_d_xl && !mmu_d_fault;
+  logic ev_move;  // the pipeline moves
+  assign ev_move = !trap_fire && !mem_stall;
+  always_comb begin
+    ev = '0;
+    ev[1] = retire0 && memwb_ev_q[0];                            // branches
+    ev[2] = ev_move && flush && idex_ctrl_q.branch;              // wrong guesses
+    ev[3] = retire0 && memwb_ev_q[1];                            // jumps
+    ev[4] = ev_move && flush && (idex_ctrl_q.jal || idex_ctrl_q.jalr);
+    ev[5] = retire0 && memwb_ev_q[2];                            // loads
+    ev[6] = retire0 && memwb_ev_q[3];                            // stores
+    ev[7] = retire0 && memwb_ev_q[4];                            // FP
+    ev[8] = retire0 && memwb_ev_q[5];                            // vector
+    ev[9] = retire1;                                             // second lane
+    ev[10] = fetch_stall;
+    ev[11] = mem_stall;
+    ev[12] = ev_move && lu_stall && !ex_hold;
+    ev[13] = muldiv_req && !muldiv_done;
+    ev[14] = fpu_req && !fpu_done;
+    ev[15] = vec_ex_stall;
+    ev[16] = ireq_valid_o && ireq_ready_i;
+    ev[18] = dreq_valid_o && dreq_ready_i && (dreq_op_o == DOP_LOAD);
+    ev[19] = dreq_valid_o && dreq_ready_i && (dreq_op_o == DOP_STORE);
+    ev[21] = itlb_wait && !itlb_wait_q;                          // TLB misses
+    ev[22] = dtlb_wait && !dtlb_wait_q;
+    ev[23] = trap_take && !memwb_cause_q[63];
+    ev[24] = trap_take && memwb_cause_q[63];
+    // 17 and 20, cache misses, come registered from the caches.
+  end
+  always_ff @(posedge clk_i or negedge rst_ni) begin
+    if (!rst_ni) begin
+      ev_q <= '0;
+      itlb_wait_q <= 1'b0;
+      dtlb_wait_q <= 1'b0;
+    end else begin
+      ev_q <= ev;
+      itlb_wait_q <= itlb_wait;
+      dtlb_wait_q <= dtlb_wait;
+    end
+  end
+  logic [24:0] hw_ev;
+  assign hw_ev = {ev_q, 1'b0} | (25'(ev_imiss_i) << 17) | (25'(ev_dmiss_i) << 20);
+
   slop_csr #(.FPGA_TIMING(FPGA_TIMING)) u_csr (
+      .ev_i          (hw_ev),
       .clk_i         (clk_i),
       .rst_ni        (rst_ni),
       .addr_i        (csr_addr),
@@ -3126,6 +3189,7 @@ module slop_core import slop_pkg::*, slop_cache_pkg::*; #(
       memwb_rd_q <= exmem_rd_q;
       memwb_mulh_q <= exmem_mulh;
       memwb_reg_write_q <= exmem_ctrl_q.reg_write;
+      memwb_ev_q <= exmem_ev;
       memwb_fp_write_q <= exmem_ctrl_q.fp_rd;
       memwb_exc_q <= mem_exc;
       memwb_gva_q <= mem_gva;

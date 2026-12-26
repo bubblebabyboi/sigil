@@ -1,0 +1,36 @@
+// SPDX-License-Identifier: Apache-2.0
+/*
+ * Event counters mhpmcounter3-10 (#161) for OpenSBI's PMU driver, which
+ * gives them to Linux: perf stat -e branches,branch-misses,...
+ * Every event also has a raw number, its mhpmevent value (docs/CSRS.md):
+ * perf stat -e r14 counts data cache misses (20 = 0x14).
+ * Not part of slop.dtsi: QEMU's events have other numbers.
+ */
+/ {
+	pmu {
+		compatible = "riscv,pmu";
+		/* SBI event, mhpmevent (high and low word) */
+		riscv,event-to-mhpmevent =
+			<0x00004 0x0 20>,	/* cache-misses: D$ */
+			<0x00005 0x0 1>,	/* branches */
+			<0x00006 0x0 2>,	/* branch-misses */
+			<0x00008 0x0 10>,	/* stalled-cycles-frontend */
+			<0x00009 0x0 11>,	/* stalled-cycles-backend */
+			<0x10000 0x0 18>,	/* L1-dcache-loads */
+			<0x10002 0x0 19>,	/* L1-dcache-stores */
+			<0x10008 0x0 16>,	/* L1-icache-loads */
+			<0x10009 0x0 17>,	/* L1-icache-load-misses */
+			<0x10021 0x0 21>;	/* iTLB-load-misses */
+		/* first and last SBI event, counters */
+		riscv,event-to-mhpmcounters =
+			<0x00004 0x00006 0x7f8>,
+			<0x00008 0x00009 0x7f8>,
+			<0x10000 0x10000 0x7f8>,
+			<0x10002 0x10002 0x7f8>,
+			<0x10008 0x10009 0x7f8>,
+			<0x10021 0x10021 0x7f8>;
+		/* raw events: value, mask of the fixed bits, counters */
+		riscv,raw-event-to-mhpmcounters =
+			<0x0 0x0 0xffffffff 0xffffffe0 0x7f8>;
+	};
+};

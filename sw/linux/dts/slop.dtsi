@@ -38,10 +38,10 @@
 			status = "okay";
 			compatible = "slop,core", "riscv";
 			/* RV64IMAFDC + B + Zicond + Zbk* + Zkn* + Zve64d (VLEN 512) + H */
-			riscv,isa = "rv64imafdch_zicntr_zicsr_zifencei_zba_zbb_zbc_zbs_zbkb_zbkc_zbkx_zkne_zknd_zknh_zicond_zca_zcb_zcd_zve32x_zve32f_zve64x_zve64f_zve64d";
+			riscv,isa = "rv64imafdch_zicntr_zicsr_zifencei_zihpm_zba_zbb_zbc_zbs_zbkb_zbkc_zbkx_zkne_zknd_zknh_zicond_zca_zcb_zcd_zve32x_zve32f_zve64x_zve64f_zve64d";
 			riscv,isa-base = "rv64i";
 			riscv,isa-extensions = "i", "m", "a", "f", "d", "c", "h",
-				"zicntr", "zicsr", "zifencei",
+				"zicntr", "zicsr", "zifencei", "zihpm",
 				"zba", "zbb", "zbc", "zbs",
 				"zbkb", "zbkc", "zbkx", "zkne", "zknd", "zknh",
 				"zicond", "zca", "zcb", "zcd",

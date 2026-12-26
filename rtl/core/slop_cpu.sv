@@ -97,6 +97,7 @@ module slop_cpu import slop_cache_pkg::*; #(
   logic        dreq_may, dreq_fast, dpre_valid, dpre_load;
   logic [11:0] dpre_addr;
 
+  logic ev_imiss, ev_dmiss;
   slop_core #(
       .C0_BASE(C0_BASE), .C0_SIZE(C0_SIZE),
       .C1_BASE(C1_BASE), .C1_SIZE(C1_SIZE)
@@ -135,7 +136,9 @@ module slop_cpu import slop_cache_pkg::*; #(
       .irq_m_soft_i   (irq_m_soft_i),
       .irq_m_ext_i    (irq_m_ext_i),
       .irq_s_timer_i  (irq_s_timer_i),
-      .irq_s_ext_i    (irq_s_ext_i)
+      .irq_s_ext_i    (irq_s_ext_i),
+      .ev_imiss_i     (ev_imiss),
+      .ev_dmiss_i     (ev_dmiss)
   );
 
   assign dbg_st_valid_o = dreq_valid && dreq_ready && (dreq_op == DOP_STORE);
@@ -167,6 +170,7 @@ module slop_cpu import slop_cache_pkg::*; #(
       .req_addr_i      (ireq_addr),
       .req_spec_i      (ireq_spec),
       .rsp_valid_o     (irsp_valid),
+      .miss_o          (ev_imiss),
       .rsp_rdata_o     (irsp_rdata),
       .rsp_wide_o      (irsp_wide),
       .bus_req_valid_o (ib_valid),
@@ -199,6 +203,7 @@ module slop_cpu import slop_cache_pkg::*; #(
       .pre_load_i      (dpre_load),
       .pre_addr_i      (dpre_addr),
       .rsp_valid_o     (drsp_valid),
+      .miss_o          (ev_dmiss),
       .rsp_rdata_o     (drsp_rdata),
       .bus_req_valid_o (db_valid),
       .bus_req_ready_i (db_ready),

@@ -20,6 +20,9 @@ property counter_bit { type = longint unsigned; component = reg; };
 // Number of an array's first element (mhpmcounter3).
 property first_index { type = longint unsigned; component = reg; default = 0; };
 
+// The array's register names start with this instead of its own name.
+property base_name { type = string; component = reg; };
+
 // ---- fields ----
 // Writing a value that the field's encode list does not have: "zero" makes
 // the field 0, "drop" leaves the whole register as it was.

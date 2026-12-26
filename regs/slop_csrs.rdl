@@ -36,6 +36,35 @@ enum vxrm_e {
   Rdn = 2 { desc = "Down"; }; Rod = 3 { desc = "To odd"; };
 };
 
+// What mhpmcounter3-10 can count. Numbers as in ev[] in slop_core.sv.
+enum event_e {
+  None = 0;
+  Branch = 1 { desc = "conditional branches executed"; };
+  BranchMiss = 2 { desc = "conditional branches guessed wrong"; };
+  Jump = 3 { desc = "jumps, calls and returns executed"; };
+  JumpMiss = 4 { desc = "jumps whose target was not known in time"; };
+  Load = 5 { desc = "loads executed, without atomics and vector loads"; };
+  Store = 6 { desc = "stores executed, likewise"; };
+  Fp = 7 { desc = "floating-point instructions executed, without loads and stores"; };
+  Vector = 8 { desc = "vector instructions executed"; };
+  Dual = 9 { desc = "instructions executed as the second of a pair"; };
+  FetchWait = 10 { desc = "cycles without an instruction from memory"; };
+  MemWait = 11 { desc = "cycles the pipeline waits for a data access"; };
+  LoadUseWait = 12 { desc = "cycles an instruction waits for a load just before it"; };
+  MulDivWait = 13 { desc = "cycles the multiplier or divider is busy"; };
+  FpWait = 14 { desc = "cycles the FPU is busy"; };
+  VectorWait = 15 { desc = "cycles the pipeline waits for the vector unit"; };
+  ICacheAccess = 16 { desc = "instruction cache requests"; };
+  ICacheMiss = 17 { desc = "instruction cache misses"; };
+  DCacheLoad = 18 { desc = "data cache reads, page-table reads included"; };
+  DCacheStore = 19 { desc = "data cache writes"; };
+  DCacheMiss = 20 { desc = "data cache misses"; };
+  ITlbMiss = 21 { desc = "instruction address translations that had to wait"; };
+  DTlbMiss = 22 { desc = "data address translations that had to wait"; };
+  Exception = 23 { desc = "exceptions taken"; };
+  Interrupt = 24 { desc = "interrupts taken"; };
+};
+
 addrmap slop_csrs {
   name = "Slopcore control and status registers";
   default regwidth = 64;
@@ -64,6 +93,7 @@ addrmap slop_csrs {
     field { desc = "Allow cycle"; } CY[0:0] = 0;
     field { desc = "Allow time"; } TM[1:1] = 0;
     field { desc = "Allow instret"; } IR[2:2] = 0;
+    field { desc = "Bit i: allow hpmcounter i"; } HPM[10:3] = 0;
   };
   reg sstatus_t {
     field { desc = "Interrupts enabled in S-mode"; } SIE[1:1] = 0;
@@ -181,6 +211,16 @@ addrmap slop_csrs {
     counter_bit = 2; view_of = "minstret";
     field { sw = r; hw = w; counter; } COUNT[63:0] = 0;
   } instret @ 0xC02*8;
+
+  reg {
+    name = "Event counter"; desc = "Read-only copy of mhpmcounter."; spec = "Zihpm"; first_index = 3;
+    counter_bit = 3; view_of = "mhpmcounter";
+    field { sw = r; hw = w; counter; } COUNT[63:0] = 0;
+  } hpmcounter[8] @ 0xC03*8;
+  zero_t hpmcounter_unused[21] @ 0xC0B*8;
+  hpmcounter_unused->name = "Event counter that is not there"; hpmcounter_unused->spec = "Zihpm";
+  hpmcounter_unused->desc = "Only M-mode can read it: its counteren bits are always 0."; hpmcounter_unused->counter_bit = 11;
+  hpmcounter_unused->base_name = "hpmcounter"; hpmcounter_unused->first_index = 11;
 
   reg {
     name = "Block timer"; spec = "Slopcore custom"; counter_bit = 1;
@@ -410,11 +450,17 @@ addrmap slop_csrs {
     name = "Stop counters"; spec = "Machine: Machine Counter-Inhibit (mcountinhibit) Register";
     field { desc = "Stop mcycle"; } CY[0:0] = 0;
     field { desc = "Stop minstret"; } IR[2:2] = 0;
+    field { desc = "Bit i: stop mhpmcounter i"; } HPM[10:3] = 0;
   } mcountinhibit @ 0x320*8;
-  zero_t mhpmevent[29] @ 0x323*8;
-  mhpmevent->name = "Event selector"; mhpmevent->spec = "Machine: Hardware Performance Monitor";
-  mhpmevent->desc = "Not implemented. In simulation, writes to mhpmevent31 mark regions for the performance harness.";
-  mhpmevent->first_index = 3;
+  reg {
+    name = "Event selector"; spec = "Machine: Hardware Performance Monitor"; first_index = 3;
+    desc = "What the mhpmcounter of the same number counts.";
+    field { encode = event_e; illegal = "zero"; } EVENT[4:0] = 0;
+  } mhpmevent[8] @ 0x323*8;
+  zero_t mhpmevent_unused[21] @ 0x32B*8;
+  mhpmevent_unused->name = "Event selector without a counter"; mhpmevent_unused->spec = "Machine: Hardware Performance Monitor";
+  mhpmevent_unused->desc = "In simulation, writes to mhpmevent31 mark regions for the performance harness.";
+  mhpmevent_unused->base_name = "mhpmevent"; mhpmevent_unused->first_index = 11;
   word_t mscratch @ 0x340*8;
   mscratch->name = "Machine scratch"; mscratch->spec = "Machine: Machine Scratch (mscratch) Register";
   epc_t mepc @ 0x341*8;
@@ -474,9 +520,14 @@ addrmap slop_csrs {
     desc = "A write takes effect after the writing instruction, which is not counted on top.";
     field { hw = rw; counter; } COUNT[63:0] = 0;
   } minstret @ 0xB02*8;
-  zero_t mhpmcounter[29] @ 0xB03*8;
-  mhpmcounter->name = "Event counter"; mhpmcounter->spec = "Machine: Hardware Performance Monitor";
-  mhpmcounter->desc = "Not implemented."; mhpmcounter->first_index = 3;
+  reg {
+    name = "Event counter"; spec = "Machine: Hardware Performance Monitor"; first_index = 3;
+    desc = "Counts the event that the mhpmevent of the same number selects. A read may miss the last three cycles.";
+    field { hw = rw; counter; } COUNT[63:0] = 0;
+  } mhpmcounter[8] @ 0xB03*8;
+  zero_t mhpmcounter_unused[21] @ 0xB0B*8;
+  mhpmcounter_unused->name = "Event counter that is not there"; mhpmcounter_unused->spec = "Machine: Hardware Performance Monitor";
+  mhpmcounter_unused->base_name = "mhpmcounter"; mhpmcounter_unused->first_index = 11;
 
   // ---- identity ----
   zero_t mvendorid @ 0xF11*8;
