@@ -102,7 +102,7 @@ TESTS    := rv64i_directed rv64m_directed md_directed md_irq_directed md_kill_di
             irq_mie_io_sweep_directed fs_dirty_load_directed spec_fetch_io_directed \
             store_buffer_directed
 
-.PHONY: core-single all alu muldiv muldiv_mc decoder regfile csr csr-desc plic mmu fpu fpu-ds1 bext rvc vec vec-xinit icache dcache core core-par core-quick core-ds1 core-xinit sw coverage clean riscv-tests riscv-dv \
+.PHONY: core-single all alu muldiv muldiv_mc decoder regfile csr csr-desc plic mmu fpu fpu-ds1 bext rvc vec vec-xinit icache dcache core core-par core-quick core-quick-fpga core-par-fpga core-ds1 core-xinit sw coverage clean riscv-tests riscv-dv \
         core-mdcomb srammacro directed-bins \
         axibridge fpgatop-quick fpgatop-f2-quick fpgatop fpgatop-rvtests fpgatop-hello \
         fpgaocl-quick fpgaocl examples examples-bins fpgatop-examples fpgatop-f2-examples
@@ -734,6 +734,12 @@ core-par-rand core-par-nocache: core-par-%: $(BUILD)/core_tb $(addprefix $(BUILD
 # each interrupt-timing sweep instead of all of them.
 core-quick: $(BUILD)/core_tb $(addprefix $(BUILD)/,$(addsuffix .bin,$(TESTS)))
 	QUICK=1 JOBS=$(CORE_JOBS) bash $(ROOT)/sim/run_directed_par.sh rand $(CORE_RAND_ARGS)
+
+# The same on the FPGA version of the core, and every run of it: that
+# version has its own memory-protection table and timing registers.
+core-quick-fpga core-par-fpga: $(BUILD)/core_tb_fpga $(addprefix $(BUILD)/,$(addsuffix .bin,$(TESTS)))
+	QUICK=$(if $(filter core-quick-fpga,$@),1) JOBS=$(CORE_JOBS) CORE_TB=./core_tb_fpga COV_PREFIX=nocov \
+	  bash $(ROOT)/sim/run_directed_par.sh fpga $(CORE_RAND_ARGS)
 
 ## ---- M unit in COMB=1 (legacy single-cycle) mode: whole directed suite --
 # Proves the core still elaborates and runs with the combinational M

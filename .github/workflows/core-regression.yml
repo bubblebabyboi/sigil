@@ -97,9 +97,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Pull requests: the subset. Otherwise every run, once with the
-        # core's L1 caches on and random memory timing, once with them off.
-        suite: ${{ fromJSON(github.event_name == 'pull_request' && '["core-quick"]' || '["core-par-rand", "core-par-nocache"]') }}
+        # Pull requests: the subset, on the default core and on the FPGA
+        # version. Otherwise every run: L1 caches on and random memory
+        # timing, caches off, and the FPGA version.
+        suite: ${{ fromJSON(github.event_name == 'pull_request' && '["core-quick", "core-quick-fpga"]' || '["core-par-rand", "core-par-nocache", "core-par-fpga"]') }}
     steps:
       - name: Check out Slopcore
         uses: actions/checkout@v4
