@@ -408,20 +408,21 @@ module slop_core import slop_pkg::*, slop_cache_pkg::*; #(
   assign f2_have = {{2{fb_v[1][1] && same_page}}, {2{fb_v[1][0] && same_page}},
                     {2{fb_v[0][1]}}, {2{fb_v[0][0]}}};
   for (genvar c = 0; c < 2; c++) begin : g_f2
-    logic [2:0]  pos;
+    logic [2:0]  pos, pos1;
     logic        long_i, ill, jal, br, jalr, link_rd, link_rs1;
     logic [31:0] exp_i, ins;
     logic [63:0] imm;
     assign pos = {1'b0, pc_q[2:1]} + 3'(c + 1);
+    assign pos1 = {1'b0, pc_q[2:1]} + 3'(c + 2);
     assign f2c_parcel[c] = f2_win[pos];
     assign long_i = (f2c_parcel[c][1:0] == 2'b11);
-    assign f2c_ok[c] = f2_have[pos] && (!long_i || f2_have[pos + 3'd1]);
+    assign f2c_ok[c] = f2_have[pos] && (!long_i || f2_have[pos1]);
     slop_rvc u_rvc2 (
         .in_i      (f2c_parcel[c]),
         .out_o     (exp_i),
         .illegal_o (ill)
     );
-    assign ins = long_i ? {f2_win[pos + 3'd1], f2c_parcel[c]} : ill ? 32'd0 : exp_i;
+    assign ins = long_i ? {f2_win[pos1], f2c_parcel[c]} : ill ? 32'd0 : exp_i;
     assign f2c_instr[c] = ins;
     assign f2c_rvc[c] = !long_i;
     assign f2c_pc[c] = pc_q + 64'(2 * (c + 1));
@@ -2303,12 +2304,16 @@ module slop_core import slop_pkg::*, slop_cache_pkg::*; #(
       (!ifid1_valid_q || ifid_valid_q) && (!idex1_valid_q || idex_valid_q) &&
       (!exmem1_valid_q || exmem_valid_q) && (!memwb1_valid_q || memwb_valid_q))
     else $error("slop_core: lane 1 valid without lane 0");
+  a_lane1_hold: assert property (@(posedge clk_i) disable iff (!chk_live_q)
+      idex1_valid_q |-> !ex_hold)
+    else $error("slop_core: EX holds with a pair in it");
   a_lane1_waw: assert property (@(posedge clk_i) disable iff (!chk_live_q)
       (wb_write && wb1_write && (memwb_rd_q != 5'd0)) |-> (memwb_rd_q != memwb1_rd_q))
     else $error("slop_core: both lanes write one register");
   a_lane1_mul: assert property (@(posedge clk_i) disable iff (!chk_live_q)
       (idex1_valid_q && wb_write && memwb_mulh_q && (memwb_rd_q != 5'd0)) |->
-      (idex1_a_pc_q || (memwb_rd_q != idex1_rs1_addr_q)) &&
+      (idex1_a_pc_q || (idex1_alu_op_q == slop_pkg::ALU_COPY_B) ||
+       (memwb_rd_q != idex1_rs1_addr_q)) &&
       (idex1_src_imm_q || (memwb_rd_q != idex1_rs2_addr_q)))
     else $error("slop_core: lane 1 forwards an unready high product");
   a_page: assert property (@(posedge clk_i) disable iff (!chk_live_q)
@@ -3114,7 +3119,7 @@ module slop_core import slop_pkg::*, slop_cache_pkg::*; #(
       memwb1_result_q <= exmem1_result_q;
       memwb1_rd_q <= exmem1_rd_q;
       // A redirect by lane 0 squashes lane 1 if that is the younger.
-      exmem1_valid_q <= idex1_valid_q && !ex_hold && !(flush && !idex1_old_q);
+      exmem1_valid_q <= idex1_valid_q && !(flush && !idex1_old_q);
       exmem1_old_q <= idex1_old_q;
       exmem1_result_q <= alu1_result;
       exmem1_rd_q <= idex1_rd_q;
@@ -3144,8 +3149,6 @@ module slop_core import slop_pkg::*, slop_cache_pkg::*; #(
         // through MEM/WB and would fall out of forwarding range.
         idex_rs1_q <= ex_rs1;
         idex_rs2_q <= ex_rs2;
-        idex1_rs1_q <= ex1_rs1;
-        idex1_rs2_q <= ex1_rs2;
         idex_frs1_q <= ex_frs1;
         idex_frs2_q <= ex_frs2;
         idex_frs3_q <= ex_frs3;
