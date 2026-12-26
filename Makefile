@@ -17,6 +17,7 @@ CORE_RTL := rtl/core/slop_pkg.sv rtl/core/slop_cache_pkg.sv rtl/core/slop_regfil
             rtl/core/slop_fpregfile.sv rtl/core/slop_alu.sv \
             rtl/core/slop_muldiv.sv \
             rtl/core/slop_muldiv_mc.sv \
+            rtl/core/slop_mul_pipe.sv \
             rtl/core/slop_fpu_pkg.sv rtl/core/slop_fpu.sv \
             rtl/core/slop_bext_pkg.sv rtl/core/slop_bext.sv \
             rtl/core/slop_vregfile.sv \

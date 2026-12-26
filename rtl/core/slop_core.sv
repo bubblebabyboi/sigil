@@ -182,6 +182,7 @@ module slop_core import slop_pkg::*, slop_cache_pkg::*; #(
   logic        boot_q;
   assign pc_q = boot_q ? boot_pc_i : pc_r;
   logic        stall, lu_stall, csr_stall;  // ID waits: load-use, CSR write
+  logic        mul_stall;                   // ... or a multiply's result
   logic        flush;
   logic [63:0] redirect_pc;
   logic        freeze;
@@ -496,7 +497,24 @@ module slop_core import slop_pkg::*, slop_cache_pkg::*; #(
   // One cycle behind a write of a privileged CSR (address bits 9:8
   // are its privilege level; user CSRs cannot change an interrupt).
   assign csr_stall = ifid_valid_q && ex_csr_write && (idex_imm_q[9:8] != 2'b00);
-  assign stall = lu_stall || csr_stall;
+  assign stall = lu_stall || csr_stall || mul_stall;
+  // A multiply (#135) has the low half ready at the end of MEM, like a
+  // load, so a reader waits one cycle. The high half is ready in WB:
+  // its reader waits here until then and takes it through the WB-to-ID
+  // bypass, so it never needs forwarding to EX.
+  logic idex_mul, exmem_mul, exmem_mulh, memwb_mulh_q;
+  assign idex_mul = (MuldivComb == 0) && idex_valid_q && !idex_exc_q &&
+                    idex_ctrl_q.muldiv && !idex_ctrl_q.funct3[2];
+  assign exmem_mul = (MuldivComb == 0) && exmem_valid_q && !exmem_exc_q &&
+                     exmem_ctrl_q.muldiv && !exmem_ctrl_q.funct3[2];
+  assign exmem_mulh = exmem_mul && (exmem_ctrl_q.funct3[1:0] != 2'b00);
+  assign mul_stall = ifid_valid_q && !ifid_exc_q &&
+      ((idex_mul && (idex_rd_q != 5'd0) &&
+        ((id_uses_rs1 && (idex_rd_q == id_rs1)) ||
+         (id_uses_rs2 && (idex_rd_q == id_rs2)))) ||
+       (exmem_mulh && (exmem_rd_q != 5'd0) &&
+        ((id_uses_rs1 && (exmem_rd_q == id_rs1)) ||
+         (id_uses_rs2 && (exmem_rd_q == id_rs2)))));
   assign lu_stall = idex_valid_q && idex_ctrl_q.mem_read &&
                  !idex_exc_q && ifid_valid_q && !ifid_exc_q &&
                  ((!idex_ctrl_q.fp_rd && (idex_rd_q != 5'd0) &&
@@ -555,6 +573,8 @@ module slop_core import slop_pkg::*, slop_cache_pkg::*; #(
   // vector datapath section below (vec_ex_stall is
   // forward-declared at the top of the module).
   assign wb_write = memwb_valid_q && memwb_reg_write_q && !memwb_exc_q;
+  logic [63:0] mul_lo, mul_hi, wb_result;
+  assign wb_result = memwb_mulh_q ? mul_hi : memwb_result_q;
   logic        wb_fp_write;
   assign wb_fp_write = memwb_valid_q && memwb_fp_write_q &&
                        !memwb_exc_q;
@@ -569,7 +589,7 @@ module slop_core import slop_pkg::*, slop_cache_pkg::*; #(
       .clk_i     (clk_i),
       .we_i      (wb_write && !freeze),
       .waddr_i   (memwb_rd_q),
-      .wdata_i   (memwb_result_q),
+      .wdata_i   (wb_result),
       .raddr_a_i (id_rs1),
       .rdata_a_o (rf_rs1),
       .raddr_b_i (id_rs2),
@@ -626,9 +646,9 @@ module slop_core import slop_pkg::*, slop_cache_pkg::*; #(
   end
 
   assign id_rs1_val = (wb_write && (memwb_rd_q != 5'd0) &&
-                       (memwb_rd_q == id_rs1)) ? memwb_result_q : rf_rs1;
+                       (memwb_rd_q == id_rs1)) ? wb_result : rf_rs1;
   assign id_rs2_val = (wb_write && (memwb_rd_q != 5'd0) &&
-                       (memwb_rd_q == id_rs2)) ? memwb_result_q : rf_rs2;
+                       (memwb_rd_q == id_rs2)) ? wb_result : rf_rs2;
 
   always_comb begin
     if (exmem_valid_q && exmem_ctrl_q.reg_write && !exmem_ctrl_q.mem_read &&
@@ -679,8 +699,9 @@ module slop_core import slop_pkg::*, slop_cache_pkg::*; #(
   // the unit (kill). See docs/CORE.md "EX-stage multi-cycle
   // units". A new unit adds its req && !done term to
   // ex_mc_busy and uses the same ack/kill.
-  // M unit (slop_muldiv_mc): MUL* 3 EX cycles, DIV*/REM*
-  // 2 (x/0, overflow) or 3..35 (operand-dependent).
+  // M unit (slop_muldiv_mc): DIV*/REM* 2 EX cycles (x/0,
+  // overflow) or 3..35 (operand-dependent). MUL* do not hold EX
+  // (slop_mul_pipe).
   // FPGA_TIMING (#53): the requests drop ex_illegal. For an FP op it
   // equals fp_illegal and for an M op it is 0 (the CSR, system,
   // vector, FP and M decode classes are disjoint), but the netlist
@@ -689,12 +710,13 @@ module slop_core import slop_pkg::*, slop_cache_pkg::*; #(
   if (FPGA_TIMING) begin : g_mc_req
     assign fpu_req = idex_valid_q && idex_ctrl_q.fp_op && !idex_exc_q &&
                      !fp_illegal;
-    assign muldiv_req = idex_valid_q && idex_ctrl_q.muldiv && !idex_exc_q;
+    assign muldiv_req = idex_valid_q && idex_ctrl_q.muldiv && !idex_exc_q &&
+                        !idex_mul;
   end else begin : g_mc_req_off
     assign fpu_req = idex_valid_q && idex_ctrl_q.fp_op && !idex_exc_q &&
                      !ex_illegal;
     assign muldiv_req = idex_valid_q && idex_ctrl_q.muldiv && !idex_exc_q &&
-                        !ex_illegal;
+                        !idex_mul && !ex_illegal;
   end
   assign ex_mc_busy = (fpu_req && !fpu_done) ||
                       (muldiv_req && !muldiv_done);
@@ -887,7 +909,7 @@ module slop_core import slop_pkg::*, slop_cache_pkg::*; #(
           ((fpu_req != (idex_valid_q && idex_ctrl_q.fp_op && !idex_exc_q &&
                         !ex_illegal)) ||
            (muldiv_req != (idex_valid_q && idex_ctrl_q.muldiv &&
-                           !idex_exc_q && !ex_illegal))))
+                           !idex_exc_q && !idex_mul && !ex_illegal))))
         $error("slop_core: FP/M request differs from the ex_illegal form");
       if (chk_armed && csr_intent_only_q && !trap_fire)
         $error("slop_core: CSR op left EX on its write intent without a trap");
@@ -1325,7 +1347,7 @@ module slop_core import slop_pkg::*, slop_cache_pkg::*; #(
 
   // Multi-cycle M unit on the generic EX handshake (see
   // ex_mc_busy above); operands are sampled when it accepts.
-  slop_muldiv_mc #(.COMB(MuldivComb)) u_muldiv (
+  slop_muldiv_mc #(.COMB(MuldivComb), .MUL(0)) u_muldiv (
       .clk_i     (clk_i),
       .rst_ni    (rst_ni),
       .req_i     (muldiv_req),
@@ -1337,6 +1359,20 @@ module slop_core import slop_pkg::*, slop_cache_pkg::*; #(
       .b_i       (ex_rs2),
       .done_o    (muldiv_done),
       .result_o  (muldiv_result)
+  );
+
+  // Multiplies move with the pipeline: sampled here, low half
+  // ready in MEM, high half in WB.
+  slop_mul_pipe u_mul (
+      .clk_i     (clk_i),
+      .en_i      (!freeze && !mem_stall),
+      .mul_i     (idex_mul && !ex_hold),
+      .funct3_i  (idex_ctrl_q.funct3[1:0]),
+      .word_op_i (idex_ctrl_q.word_op),
+      .a_i       (ex_rs1),
+      .b_i       (ex_rs2),
+      .lo_o      (mul_lo),
+      .hi_o      (mul_hi)
   );
 
   // CSR execution in EX.
@@ -2024,6 +2060,11 @@ module slop_core import slop_pkg::*, slop_cache_pkg::*; #(
       tb_alloc |->
       pma_cacheable(mmu_if_pa, cache_en_i, C0_BASE, C0_SIZE, C1_BASE, C1_SIZE))
     else $error("core: uncached code in the target buffer");
+  a_mul_fwd: assert property (@(posedge clk_i) disable iff (!chk_live_q)
+      (idex_valid_q && !idex_exc_q && idex_ctrl_q.muldiv && wb_write && memwb_mulh_q &&
+       (memwb_rd_q != 5'd0)) |->
+      ((memwb_rd_q != idex_rs1_addr_q) && (memwb_rd_q != idex_rs2_addr_q)))
+    else $error("core: a multiply's result was needed in EX");
   a_vls_pack: assert property (@(posedge clk_i) disable iff (!chk_live_q)
       (mem_issue && vls_is && vls_pack_q) |->
       ((dreq_be_o != 8'd0) && dreq_be_o[mem_va[2:0]] &&
@@ -2758,6 +2799,7 @@ module slop_core import slop_pkg::*, slop_cache_pkg::*; #(
       memwb_pc_q <= 64'd0;
       memwb_result_q <= 64'd0;
       memwb_rd_q <= 5'd0;
+      memwb_mulh_q <= 1'b0;
       memwb_reg_write_q <= 1'b0;
       memwb_exc_q <= 1'b0;
       memwb_gva_q <= 1'b0;
@@ -2783,8 +2825,9 @@ module slop_core import slop_pkg::*, slop_cache_pkg::*; #(
 
       memwb_valid_q <= exmem_valid_q;
       memwb_pc_q <= exmem_pc_q;
-      memwb_result_q <= mem_result;
+      memwb_result_q <= exmem_mul ? mul_lo : mem_result;
       memwb_rd_q <= exmem_rd_q;
+      memwb_mulh_q <= exmem_mulh;
       memwb_reg_write_q <= exmem_ctrl_q.reg_write;
       memwb_fp_write_q <= exmem_ctrl_q.fp_rd;
       memwb_exc_q <= mem_exc;
@@ -3071,7 +3114,7 @@ module slop_core import slop_pkg::*, slop_cache_pkg::*; #(
                   memwb_pc_q, tr_w_instr_q);
         end
         if (memwb_reg_write_q && (memwb_rd_q != 5'd0))
-          $fwrite(tr_fd, " x%0d=%h", memwb_rd_q, memwb_result_q);
+          $fwrite(tr_fd, " x%0d=%h", memwb_rd_q, wb_result);
         if (memwb_fp_write_q)
           $fwrite(tr_fd, " f%0d=%h", memwb_rd_q, memwb_result_q);
         if (tr_w_csr_q)

@@ -72,8 +72,19 @@ same way, against #111, with the same scalar counts in `default` and
 CoreMark is now 3.03 per MHz, and `stk_fetch_lat` fell from 14.4% to
 4.2% of its cycles. None of the 153 measured regions got slower. The
 long runs of jumps in `br_taken` and `jal` did not gain: the buffer has
-16 entries, so it helps loops and hot calls. The tables in §11–14 are from before these five
-changes.
+16 entries, so it helps loops and hot calls.
+
+The pipelined multiplier (#135) is built too. Measured the same way,
+against #138, in the `default` configuration:
+
+| Cycles | Before | After | Speedup |
+|---|---:|---:|---:|
+| X25519 key exchange (`socrtl`) | 1,142,474 | 868,622 | 1.32x |
+| CoreMark, 20 iterations | 6,603,106 | 6,415,186 | 1.03x |
+| `mac_i8`, `mac_i16`, `idot_i32` in C | | | 1.12x |
+
+CoreMark is now 3.12 per MHz. None of the 61 measured regions got
+slower. The tables in §11–14 are from before these six changes.
 
 The hash and field engine ("accelerator") was removed on 2026-12-26.
 Its rows in §11–14 are kept as the record of what was measured;
@@ -93,6 +104,7 @@ memory, same binary throughout. Release notes quote this table.
 | Cache hits without a stall (#136) | 7,318,686 | 2.73 | 1.16x | 1.96x |
 | Packed vector loads and stores (#140) | 7,318,686 | 2.73 | unchanged | 1.96x |
 | Target buffer for taken branches (#141) | 6,603,106 | 3.03 | 1.11x | 2.17x |
+| Pipelined multiplier (#142) | 6,415,186 | 3.12 | 1.03x | 2.23x |
 
 ## Contents
 
