@@ -228,7 +228,7 @@ These counters are not exclusive. They count raw events or busy cycles:
 |---|---|
 | Totals | `cycles`, `instret` |
 | Retired by class | `ret_alu`, `ret_load` (incl. FP loads), `ret_store`, `ret_amo` (incl. LR/SC), `ret_branch`, `ret_jal`, `ret_jalr`, `ret_mul`, `ret_div`, `ret_fp` (FPU ops), `ret_vec`, `ret_vls`, `ret_vset`, `ret_csr`, `ret_fence` (FENCE, FENCE.I), `ret_system` (xRET, WFI, SFENCE/HFENCE); `ret_rvc` = compressed, any class |
-| Redirects | `br_taken`, `jal_redir`, `jalr_redir`, `xret_flush`, `fencei_flush`, `sfence_flush`; `squash_id`, `squash_if` = valid wrong-path instructions squashed |
+| Branches and redirects | `br_taken` (taken branches), `br_miss` (branches predicted the wrong way), `jal_redir`, `jalr_redir` (jumps that EX had to redirect: with the predictor, #57, mostly indirect jumps), `xret_flush`, `fencei_flush`, `sfence_flush`; `squash_id`, `squash_if` = valid wrong-path instructions squashed |
 | Traps | `trap_exc`, `trap_irq` |
 | Stall/busy cycles | `loaduse_cyc`, `muldiv_busy`, `fpu_busy` (scalar FP), `vec_busy`, `vec_ex_stall`, `vls_cyc`, `fetch_stall_cyc`, `itlb_cyc`, `dtlb_cyc`, `mem_stall_cyc` |
 | I$ (fetch port) | `ic_access` (requests accepted), `ic_miss`, `ic_unc` (uncached), `ic_miss_cyc` (cycles with a miss outstanding) |

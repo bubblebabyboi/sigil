@@ -327,8 +327,12 @@ def markdown(data, clocks=()):
     rows += [
         ev("compressed (RVC, % of instret)", "rvc %", lambda c: pct(c["ret_rvc"], c["instret"])),
         ev("taken branches (% of branches)", "taken %", lambda c: pct(c["br_taken"], c["ret_branch"])),
+        # Counter files from before the predictor (#57) have no br_miss:
+        # there every taken branch was a redirect.
+        ev("mispredicted branches (% of branches)", "mispred %",
+           lambda c: pct(c.get("br_miss", c["br_taken"]), c["ret_branch"])),
         ev("redirects per 1000 instr", "redir/ki",
-           lambda c: f"{1000.0 * (c['br_taken'] + c['jal_redir'] + c['jalr_redir'] + c['xret_flush'] + c['fencei_flush'] + c['sfence_flush']) / c['instret']:.1f}"),
+           lambda c: f"{1000.0 * (c.get('br_miss', c['br_taken']) + c['jal_redir'] + c['jalr_redir'] + c['xret_flush'] + c['fencei_flush'] + c['sfence_flush']) / c['instret']:.1f}"),
         ev("squashed wrong-path instr", "squashed", lambda c: f"{c['squash_id'] + c['squash_if']:,}"),
         ev("I$ fetch accesses per instr", "I$ acc/i", lambda c: f"{c['ic_access'] / c['instret']:.3f}"),
         ev("I$ misses (per 1000 instr)", "I$ miss (/ki)",

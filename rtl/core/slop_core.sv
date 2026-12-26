@@ -10,9 +10,11 @@
 //   bypass so an instruction reading a register in the cycle its
 //   producer is in WB latches the new value.
 // - One bubble on load-use (consumer in ID against a load in EX).
-// - All control transfers resolve in EX (predict not-taken):
-//   taken branches, jumps, xRET, SFENCE and FENCE.I flush
-//   IF/ID + ID/EX.
+// - IF predicts branches, direct jumps and returns (64 two-bit
+//   counters, targets from the instruction, a 4-entry return
+//   stack). All control transfers resolve in EX: a wrong or
+//   missing prediction, xRET, SFENCE and FENCE.I flush IF/ID +
+//   ID/EX.
 // - CSR writes commit on the EX->MEM edge; CSR reads in EX see
 //   all older writes. Privilege changes only via trap entry
 //   (WB) and xRET (EX), both of which flush, so priv_o always
@@ -49,7 +51,7 @@ module slop_core import slop_pkg::*, slop_cache_pkg::*; (
     output logic       ireq_valid_o,
     input  wire        ireq_ready_i,
     output wire [63:0] ireq_addr_o,
-    output wire        ireq_spec_o,     // behind an unconfirmed prediction
+    output wire        ireq_spec_o,     // older instructions still in the pipeline
     input  wire        irsp_valid_i,
     input  wire [63:0] irsp_rdata_i,    // aligned doubleword around it
     input  wire        irsp_wide_i,     // both words valid (else the requested one)
@@ -2441,12 +2443,10 @@ module slop_core import slop_pkg::*, slop_cache_pkg::*; (
   assign if_shift = if_consume && !straddle_enter && !bp_taken && (pc_d[3] != pc_q[3]);
   // A predicted jump leaves the buffer like a flush does.
   assign if_jump = if_consume && !straddle_enter && bp_taken;
-  // An uncacheable fetch may have side effects: it waits
-  // (slop_icache) until the prediction it follows has left EX, and
-  // while an instruction that will trap is in the pipeline.
-  assign ireq_spec_o = (ifid_valid_q && ifid_pred_q) ||
-                       (idex_valid_q && (idex_pred_q || idex_exc_q)) ||
-                       (exmem_valid_q && exmem_exc_q) || (memwb_valid_q && memwb_exc_q);
+  // An uncacheable fetch may have side effects, so it is only made
+  // for an instruction that will execute: it waits (slop_icache)
+  // until no older instruction is left that could redirect or trap.
+  assign ireq_spec_o = ifid_valid_q || idex_valid_q || exmem_valid_q || memwb_valid_q;
   assign csr_fetch_ctx = (idex_imm_q[11:0] == 12'h180) ||       // satp
                          (idex_imm_q[11:0] == 12'h280) ||       // vsatp
                          (idex_imm_q[11:0] == 12'h680) ||       // hgatp
