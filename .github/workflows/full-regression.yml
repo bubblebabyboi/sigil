@@ -76,7 +76,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release download "$RELEASE" -R "$GITHUB_REPOSITORY" -p SHA256SUMS -p fw_jump.bin -p Image-initramfs
-          sha256sum -c --ignore-missing --strict SHA256SUMS
+          grep -E " (fw_jump.bin|Image-initramfs)$" SHA256SUMS | sha256sum -c --strict
 
       - name: Build the SoC
         run: make -C sim BJOBS=4 ../build/sim/${{ matrix.tb }}
