@@ -439,6 +439,14 @@ $(BUILD)/soc_rtl_tb: $(ROOT)/tb/cpp/soc_rtl_tb.cpp $(ROOT)/tb/cpp/mbus_model.h $
 	  -o $(abspath $(BUILD)/soc_rtl_tb) $(SOC_RTL) \
 	  $(abspath $(ROOT)/tb/cpp/soc_rtl_tb.cpp)
 
+# The same harness with the retire trace (+slop_trace=FILE), for the core
+# model (tools/core-model, docs/CORE_MODEL.md).
+$(BUILD)/soc_trace_tb: $(ROOT)/tb/cpp/soc_rtl_tb.cpp $(ROOT)/tb/cpp/mbus_model.h $(SOC_RTL) $(CPU_INC) | $(BUILD) $(OBJ)
+	$(VERILATOR) $(VFLAGS_FAST) $(OBJ)/soctrace --top-module slop_soc_top +define+SLOP_COMMIT_TRACE \
+	  -CFLAGS -I$(abspath $(ROOT)/tb/cpp) \
+	  -o $(abspath $(BUILD)/soc_trace_tb) $(SOC_RTL) \
+	  $(abspath $(ROOT)/tb/cpp/soc_rtl_tb.cpp)
+
 # cpu_soc_test: SHA-256, AES-128 and X25519 on the CPU, known answers.
 $(SOCFW)/cpu_soc_test.bin: $(ROOT)/sw/soc-tests/cpu_soc_test.c \
 		$(ROOT)/sw/soc-tests/crt.S $(ROOT)/sw/soc-tests/link.ld
