@@ -1,9 +1,13 @@
 name: In-house core regression
 
-# Issue #28: exercise the in-house core in CI. Fast jobs run on push/PR; the ACT generation
-# job is weekly/manual only because Sail-side generation is
-# the slow part. Full ACT (1872 vector ELFs) and the Linux
-# boot remain local/manual gates.
+# Issue #28: exercise the in-house core in CI.
+#   Pull requests: unit tests, every directed test program (interrupt
+#     sweeps thinned to six offsets) and a riscv-tests subset. Minutes.
+#   Every merge to main, weekly and by hand: the whole directed suite, with
+#     random memory timing and with the caches off.
+#   Weekly and by hand: ACT I+M (Sail-side generation is slow).
+# Full ACT, random programs (riscv-dv.yml, nightly) and the Linux boot
+# stay outside pull requests.
 
 "on":
   push:
@@ -16,11 +20,13 @@ name: In-house core regression
 permissions:
   contents: read
 
-# Single-threaded Verilator builds (sim/Makefile VJOBS): apt Verilator
-# 5.020 intermittently aborts with "attempted to destroy locked Thread
-# Pool" when verilating with -j 0.
+# COV=0: no coverage counters (nothing here reads them; they made the
+# simulations many times slower). BJOBS: compile the generated C++ on every core
+# but verilate on one thread, since apt Verilator 5.020 intermittently
+# aborts with "attempted to destroy locked Thread Pool" otherwise.
 env:
-  VJOBS: "1"
+  COV: "0"
+  BJOBS: "4"
 
 concurrency:
   # PRs: one group per branch (superseded runs cancelled). main: one group
@@ -34,7 +40,7 @@ jobs:
   core-tbs:
     name: Verilator unit + directed core TBs
     runs-on: ubuntu-24.04
-    timeout-minutes: 120
+    timeout-minutes: 45
     steps:
       - name: Check out Slopcore
         uses: actions/checkout@v4
@@ -58,19 +64,22 @@ jobs:
         shell: bash
         run: |
           set -o pipefail
-          make -C sim alu muldiv muldiv_mc decoder regfile csr mmu fpu \
-            bext rvc vec icache dcache 2>&1 | tee build-ci-unit.log
+          make -C sim -j4 --output-sync=target BJOBS=1 alu muldiv muldiv_mc \
+            decoder regfile csr plic mmu fpu bext rvc vec icache dcache \
+            2>&1 | tee build-ci-unit.log
           grep -E "TB PASS" build-ci-unit.log >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Run directed-asm core harness
+      - name: Run directed core tests (PR subset, or all of them on main)
         shell: bash
+        env:
+          SUITE: ${{ github.event_name == 'pull_request' && 'core-quick' || 'core-par' }}
         run: |
           set -o pipefail
-          make -C sim core-par 2>&1 | tee build-ci-core.log
-          grep -E "CORE TB PASS" build-ci-core.log >> "$GITHUB_STEP_SUMMARY"
+          make -C sim "$SUITE" 2>&1 | tee build-ci-core.log
+          grep -E "directed suite" build-ci-core.log >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload core TB logs
-        if: always()
+        if: failure()
         uses: actions/upload-artifact@v4
         with:
           name: core-tbs-${{ github.sha }}
@@ -118,7 +127,7 @@ jobs:
           tail -1 build-ci-riscv-tests.log >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload riscv-tests logs
-        if: always()
+        if: failure()
         uses: actions/upload-artifact@v4
         with:
           name: riscv-tests-smoke-${{ github.sha }}
