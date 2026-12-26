@@ -26,3 +26,13 @@ __pycache__/
 /fpga/host/*.o
 /fpga/cl_slop/verif/fw/
 /fpga/cl_slop/verif/*.make.log
+# Test output and tool reports are not saved. FPGA images go into
+# releases, not git.
+/docs/evidence/**/*.log
+/docs/evidence/**/*.rpt
+/docs/evidence/**/*.csv
+/docs/evidence/**/*.gz
+*.jou
+*.dcp
+*.bit
+*.tar

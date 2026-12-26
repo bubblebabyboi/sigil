@@ -67,7 +67,7 @@ jobs:
         shell: bash
         run: |
           set -o pipefail
-          make -C sim core 2>&1 | tee build-ci-core.log
+          make -C sim core-par 2>&1 | tee build-ci-core.log
           grep -E "CORE TB PASS" build-ci-core.log >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload core TB logs

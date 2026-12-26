@@ -1,2 +1,0 @@
-make-test rc=0
-make-test-fpga rc=0
