@@ -24,15 +24,11 @@ void Count(int8_t* c, bool up, int low, int high) {
 
 void PredictDirection(const Predictor& p, const Inst& x, Guess* g) {
   const uint64_t pc = x.pc >> 1;
-  uint64_t index = pc;
-  if (p.kind == Predictor::kGshare) index ^= p.recent;
-  g->index[0] = index & (p.base.size() - 1);
-  g->taken = p.base[g->index[0]] >= 2;
+  g->base = (p.kind == Predictor::kGshare ? pc ^ p.recent : pc) & (p.base.size() - 1);
+  g->taken = p.base[g->base] >= 2;
   if (p.kind != Predictor::kTage) return;
   // The table with the longest history that knows this branch decides.
-  const uint32_t base_index = g->index[0];
-  const bool base_taken = g->taken;
-  g->other_taken = g->provider_taken = base_taken;
+  g->other_taken = g->provider_taken = g->taken;
   for (size_t i = 0; i < p.tables.size(); i++) {
     const int lg = Log2(p.tables[i].size());
     g->index[i] = (pc ^ pc >> lg ^ Fold(p, p.lengths[i], lg)) & (p.tables[i].size() - 1);
@@ -42,9 +38,9 @@ void PredictDirection(const Predictor& p, const Inst& x, Guess* g) {
     g->other_taken = g->provider_taken;
     g->provider_taken = e.counter >= 0;
     g->provider = int8_t(i);
+    g->fresh = e.useful == 0 && (e.counter == 0 || e.counter == -1);
   }
-  g->taken = g->provider_taken;
-  if (g->provider < 0) g->index[0] = base_index;
+  g->taken = g->fresh && p.distrust >= 0 ? g->other_taken : g->provider_taken;
 }
 
 uint64_t PredictTarget(Predictor* p, const Inst& x) {
@@ -137,23 +133,20 @@ bool LooksTaken(const Predictor& p, const Inst& x) {
 
 void Train(Predictor* p, const Inst& x, const Guess& g) {
   if (x.cls != kBranch || p->kind == Predictor::kPerfect) return;
-  if (p->kind != Predictor::kTage) {
-    Count(&p->base[g.index[0]], x.taken, 0, 3);
-    return;
-  }
   if (g.provider < 0) {
-    Count(&p->base[(x.pc >> 1) & (p->base.size() - 1)], x.taken, 0, 3);
+    Count(&p->base[g.base], x.taken, 0, 3);
   } else {
     TaggedEntry* e = &p->tables[g.provider][g.index[g.provider]];
     if (e->tag == g.tag[g.provider]) {
       Count(&e->counter, x.taken, -4, 3);
       if (g.provider_taken != g.other_taken) {
+        if (g.fresh) Count(&p->distrust, g.other_taken == x.taken, -8, 7);
         if (g.provider_taken == x.taken) e->useful += e->useful < 3;
         else e->useful -= e->useful > 0;
       }
     }
   }
-  if (!g.wrong) return;
+  if (!g.wrong || p->kind != Predictor::kTage) return;
   // A wrong guess takes an entry in a table with a longer history.
   const size_t from = g.provider + 1;
   for (size_t i = from; i < p->tables.size(); i++) {

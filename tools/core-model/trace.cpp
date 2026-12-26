@@ -3,13 +3,15 @@
 #include <cinttypes>
 #include <cstdlib>
 #include <cstring>
+#include <sstream>
 
 namespace {
 
 uint32_t Bits(uint32_t w, int hi, int lo) { return (w >> lo) & ((2u << (hi - lo)) - 1); }
 int64_t Sext(uint64_t v, int bits) { return int64_t(v << (64 - bits)) >> (64 - bits); }
-bool Link(int r) { return r == 1 || r == 5; }
+bool LinkReg(int r) { return r == 1 || r == 5; }
 
+constexpr char kMagic[] = "core-model trace: ";
 constexpr int kF = 32;  // first FP register
 
 void Mem(Inst* x, Class cls, int size, int base, int data) {
@@ -23,8 +25,8 @@ void Jalr(Inst* x, int rd, int rs1) {
   x->cls = kJalr;
   x->rd = rd;
   x->rs1 = rs1;
-  x->call = Link(rd);
-  x->ret = Link(rs1) && !Link(rd);
+  x->call = LinkReg(rd);
+  x->ret = LinkReg(rs1) && !LinkReg(rd);
 }
 
 void DecodeCompressed(uint32_t w, Inst* x) {
@@ -135,7 +137,7 @@ void DecodeFull(uint32_t w, Inst* x) {
       break;
     case 0x57: x->cls = kVector; break;
     case 0x63: x->cls = kBranch; x->rs1 = a; x->rs2 = b; break;
-    case 0x6f: x->cls = kJal; x->rd = rd; x->call = Link(rd); break;
+    case 0x6f: x->cls = kJal; x->rd = rd; x->call = LinkReg(rd); break;
     case 0x67: Jalr(x, rd, a); break;
     case 0x2f: Mem(x, kAmo, 1 << (f3 & 3), a, rd); x->rs2 = b; break;
     case 0x43: case 0x47: case 0x4b: case 0x4f:
@@ -209,7 +211,8 @@ int DivCycles(uint32_t w, uint64_t a, uint64_t b) {
   return 3 + (digits > 0 ? (digits + 1) / 2 : 0);
 }
 
-bool Pack(FILE* in, FILE* out, uint64_t skip, uint64_t count) {
+bool Pack(FILE* in, FILE* out, const std::string& names, uint64_t skip, uint64_t count) {
+  std::fprintf(out, "%s%s\n", kMagic, names.c_str());
   uint64_t reg[32] = {0}, last_cycle = 0, seen = 0, kept = 0;
   bool trap = false;
   char line[8192];
@@ -256,59 +259,87 @@ bool Pack(FILE* in, FILE* out, uint64_t skip, uint64_t count) {
   return kept > 0;
 }
 
-Trace FromRecords(const std::vector<Record>& records, size_t warm) {
+Trace LoadTrace(const std::string& path) {
+  const bool gz = path.size() > 3 && path.compare(path.size() - 3, 3, ".gz") == 0;
+  FILE* f = gz ? popen(("gzip -dc '" + path + "'").c_str(), "r") : std::fopen(path.c_str(), "rb");
+  char header[256];
+  if (!f || !std::fgets(header, sizeof header, f) ||
+      std::strncmp(header, kMagic, std::strlen(kMagic)) != 0) {
+    std::fprintf(stderr, "core-model: %s is not a trace\n", path.c_str());
+    std::exit(2);
+  }
+  std::istringstream names(header + std::strlen(kMagic));
+
   Trace t;
-  t.insts.reserve(records.size());
+  const size_t slash = path.rfind('/');
+  t.name = path.substr(slash == std::string::npos ? 0 : slash + 1);
+  t.name = t.name.substr(0, t.name.find('.'));
   uint64_t cycle = 0;
-  int open = -1;
-  size_t first = 0;
-  for (size_t i = 0; i < records.size(); i++) {
-    const Record& r = records[i];
+  bool open = false;
+  Region region;
+  for (Record r; std::fread(&r, sizeof r, 1, f) == 1;) {
     Inst x = Decode(r.pc, r.insn);
     x.aux = r.aux;
     x.rtl = cycle += r.info & 0xffffff;
     x.priv = r.info >> 24 & 3;
     x.trap = r.info >> 26 & 1;
-    x.next = i + 1 < records.size() ? records[i + 1].pc : r.pc + x.len;
-    x.taken = x.next != r.pc + x.len;
     // Machine mode sees physical addresses: below DRAM is I/O.
     const bool mem = x.cls == kLoad || x.cls == kStore || x.cls == kAmo;
     x.io = mem && x.priv == 3 && r.aux < 0x80000000u;
-    t.insts.push_back(x);
     // slop_perf_begin / _end: csrw mhpmevent31, 0x5045 << 16 | id << 8 | 1 or 2.
     if (x.cls == kCsr && r.insn >> 20 == 0x33f && r.aux >> 16 == 0x5045) {
       if ((r.aux & 0xff) == 1) {
-        open = r.aux >> 8 & 0xff;
-        first = i;
-      } else if (open >= 0) {
-        t.regions.push_back({open, first, i});
-        open = -1;
+        std::string name;
+        if (!(names >> name)) name = std::to_string(r.aux >> 8 & 0xff);
+        region = {name, t.insts.size(), 0};
+        open = true;
+      } else if (open) {
+        region.last = t.insts.size();
+        t.regions.push_back(region);
+        open = false;
       }
     }
+    t.insts.push_back(x);
   }
-  if (t.regions.empty() && records.size() > warm + 1)
-    t.regions.push_back({0, warm, records.size() - 1});
+  gz ? pclose(f) : std::fclose(f);
+  if (t.insts.size() < 2) {
+    std::fprintf(stderr, "core-model: %s holds no instructions\n", path.c_str());
+    std::exit(2);
+  }
+  t.marked = !t.regions.empty();
+  if (!t.marked) t.regions.push_back({t.name, t.insts.size() / 4, t.insts.size() - 1});
+  Link(&t);
   return t;
 }
 
-Trace LoadTrace(const std::string& path, size_t warm) {
-  const bool gz = path.size() > 3 && path.compare(path.size() - 3, 3, ".gz") == 0;
-  FILE* f = gz ? popen(("gzip -dc '" + path + "'").c_str(), "r") : std::fopen(path.c_str(), "rb");
-  std::vector<Record> records;
-  if (f) {
-    Record buf[4096];
-    size_t n;
-    while ((n = std::fread(buf, sizeof(Record), 4096, f)) > 0)
-      records.insert(records.end(), buf, buf + n);
-    gz ? pclose(f) : std::fclose(f);
+void SaveTrace(const Trace& t, size_t first, size_t count, FILE* out) {
+  std::fprintf(out, "%s\n", kMagic);
+  for (size_t i = first; i < t.insts.size() && i - first < count; i++) {
+    const Inst& x = t.insts[i];
+    const uint64_t gap = i > first ? x.rtl - t.insts[i - 1].rtl : 0;
+    const Record r{x.pc, x.aux, x.insn, uint32_t(gap) | x.priv << 24 | uint32_t(x.trap) << 26};
+    std::fwrite(&r, sizeof r, 1, out);
   }
-  if (records.empty()) {
-    std::fprintf(stderr, "core-model: no records in %s\n", path.c_str());
-    std::exit(2);
+}
+
+void Link(Trace* t) {
+  constexpr size_t kNear = 128;  // more stores than any queue holds
+  std::vector<Inst>& in = t->insts;
+  std::vector<size_t> stores;
+  for (size_t i = 0; i < in.size(); i++) {
+    Inst& x = in[i];
+    x.next = i + 1 < in.size() ? in[i + 1].pc : x.pc + x.len;
+    x.taken = x.next != x.pc + x.len;
+    // The store a load may have to wait for.
+    if (x.cls == kStore) stores.push_back(i);
+    if (x.cls != kLoad) continue;
+    const size_t oldest = stores.size() > kNear ? stores.size() - kNear : 0;
+    for (size_t k = stores.size(); k-- > oldest;) {
+      const Inst& s = in[stores[k]];
+      if (s.aux >= x.aux + x.size || x.aux >= s.aux + s.size) continue;
+      x.store = uint32_t(i - stores[k]);
+      x.covered = s.aux <= x.aux && x.aux + x.size <= s.aux + s.size;
+      break;
+    }
   }
-  Trace t = FromRecords(records, warm);
-  size_t slash = path.rfind('/');
-  t.name = path.substr(slash == std::string::npos ? 0 : slash + 1);
-  t.name = t.name.substr(0, t.name.find('.'));
-  return t;
 }

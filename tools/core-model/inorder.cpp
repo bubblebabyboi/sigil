@@ -136,9 +136,7 @@ Access WalkAccess(const Walker& w) {
   Access a;
   a.valid = w.active;
   a.walker = true;
-  // Page tables are dense: neighbours in the address space share a line.
-  a.addr = (UINT64_C(1) << 62) | uint64_t(w.level) << 56 |
-           ((w.va >> (12 + 9 * w.level)) << 3 & ((UINT64_C(1) << 56) - 1));
+  a.addr = PteAddress(w.va, w.level);
   return a;
 }
 
@@ -227,6 +225,9 @@ Result RunInOrder(const Trace& t, const InOrderConfig& cfg) {
   size_t mem_done = kNever;             // access already answered
   uint64_t io_until = 0;
 
+  Events seen = {0, 0, 0};
+  size_t region = 0;
+
   for (uint64_t now = 1; retired < n; now++) {
     // ---- MEM ----
     Access op, next;
@@ -254,8 +255,8 @@ Result RunInOrder(const Trace& t, const InOrderConfig& cfg) {
       } else if (cfg.mem.tlb && x.priv != 3 && !Find(&tlb, page)) {
         stall = true;
         if (!walk.active || walk.fetch) {
-          walk = {true, false, x.aux, 2, PageShift(x.aux) == 21 ? 1 : 0};
-          r.walks++;
+          walk = {true, false, x.aux, 2, LeafLevel(x.aux)};
+          seen.walks++;
         }
       } else {
         op.valid = true;
@@ -268,7 +269,7 @@ Result RunInOrder(const Trace& t, const InOrderConfig& cfg) {
       }
     }
     if (!op.valid && walk.active) op = WalkAccess(walk);
-    if (StepDCache(&dc, &bus, op, next, now, &r.dmiss)) {
+    if (StepDCache(&dc, &bus, op, next, now, &seen.dmiss)) {
       if (op.walker) {
         if (walk.level-- == walk.leaf) {
           Insert(&tlb, Tagged(walk.va, asid) >> PageShift(walk.va));
@@ -289,6 +290,7 @@ Result RunInOrder(const Trace& t, const InOrderConfig& cfg) {
     if (!stall) {
       while (!ex.empty() && ex.front().ex + cfg.load == p) {
         r.retire[ex.front().index] = now;
+        CountEvents(t, ex.front().index, &region, seen, &r);
         retired++;
         ex.pop_front();
       }
@@ -345,7 +347,7 @@ Result RunInOrder(const Trace& t, const InOrderConfig& cfg) {
       if (Find(&ic.tags, ic.lookup)) {
         answer = true;
       } else {
-        r.imiss++;
+        seen.imiss++;
         ic.miss = ic.lookup;
         ic.requested = false;
       }
@@ -381,8 +383,8 @@ Result RunInOrder(const Trace& t, const InOrderConfig& cfg) {
       const bool translated = !cfg.mem.tlb || x.priv == 3 ||
                               Find(&tlb, Tagged(x.pc, asid) >> PageShift(x.pc));
       if (!translated && !walk.active) {
-        walk = {true, true, x.pc, 2, PageShift(x.pc) == 21 ? 1 : 0};
-        r.walks++;
+        walk = {true, true, x.pc, 2, LeafLevel(x.pc)};
+        seen.walks++;
       }
       const bool from_target = hit && !have[0];
       const bool page_ok = hit || checked_page == page;

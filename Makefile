@@ -33,9 +33,10 @@ CACHE_RTL := rtl/core/slop_sram_sp.sv \
              rtl/core/slop_bus_arb.sv rtl/core/slop_cpu.sv
 
 .PHONY: regs regs-check test lint core-test riscv-tests openroad compliance clean
-test: ## B/Zicond/scalar-crypto unit TB + slop_host host test (needs python3, verilator, cc)
+test: ## B/Zicond/scalar-crypto unit TB, slop_host host test, core model (needs python3, verilator, cc)
 	$(MAKE) -C sim bext
 	$(MAKE) -C fpga/host test
+	$(MAKE) -C tools/core-model check
 	@echo "ALL TESTS PASS"
 
 # sky130 SoC parameter overrides (SLOP_SOC_PARAMS_SKY130).

@@ -28,6 +28,8 @@ struct Predictor {
   std::vector<int8_t> base;                       // two-bit counters, 0..3
   std::vector<std::vector<TaggedEntry>> tables;   // TAGE
   std::vector<int> lengths;                       // history bits of each table
+  int8_t distrust = 0;                            // new entries guess worse than
+                                                  // the next table if >= 0 (-8..7)
   std::vector<uint8_t> history;                   // newest last
   uint64_t recent = 0;                            // newest 64 outcomes (gshare)
   std::vector<uint64_t> stack;                    // return stack, circular
@@ -43,7 +45,9 @@ struct Guess {
   bool taken = false;
   int8_t provider = -1;
   bool provider_taken = false, other_taken = false;
-  uint32_t index[6];
+  bool fresh = false;  // the entry has not been right often enough yet
+  uint32_t base;      // index of the two-bit counter
+  uint32_t index[6];  // and of the entries in the history tables
   int16_t tag[6];
 };
 
