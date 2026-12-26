@@ -154,7 +154,7 @@ module slop_core import slop_pkg::*, slop_cache_pkg::*; (
   logic [63:0] pc_r;
   logic        boot_q;
   assign pc_q = boot_q ? boot_pc_i : pc_r;
-  logic        stall;
+  logic        stall, lu_stall, csr_stall;  // ID waits: load-use, CSR write
   logic        flush;
   logic [63:0] redirect_pc;
   logic        freeze;
@@ -295,11 +295,13 @@ module slop_core import slop_pkg::*, slop_cache_pkg::*; (
     end
   end
 
-  // Not beside a CSR write in EX: it may disable the interrupt on the
-  // edge the marker would replace the ID instruction, and irq_valid
-  // reads the registered state (#81); injection waits a cycle for it.
+  // irq_valid reads the registered CSR state. Behind a write of a
+  // privileged CSR the ID instruction waits (csr_stall), so it is
+  // judged by the state after that write: an interrupt the write
+  // disabled is not taken (#81), and one it enabled is taken before
+  // the next instruction, which could disable it again.
   assign irq_inject = irq_valid && ifid_valid_q && !stall && !flush &&
-                      !freeze && !mem_stall && !ex_hold && !ex_csr_write;
+                      !freeze && !mem_stall && !ex_hold;
 
   // Which sources the ID instruction reads (load-use interlock).
   logic [6:0] id_opcode;
@@ -336,7 +338,11 @@ module slop_core import slop_pkg::*, slop_cache_pkg::*; (
   // FP sources of the ID instruction (from the decoder ctrl).
   logic [4:0] id_rs3;
   assign id_rs3 = ifid_instr_q[31:27];
-  assign stall = idex_valid_q && idex_ctrl_q.mem_read &&
+  // One cycle behind a write of a privileged CSR (address bits 9:8
+  // are its privilege level; user CSRs cannot change an interrupt).
+  assign csr_stall = ifid_valid_q && ex_csr_write && (idex_imm_q[9:8] != 2'b00);
+  assign stall = lu_stall || csr_stall;
+  assign lu_stall = idex_valid_q && idex_ctrl_q.mem_read &&
                  !idex_exc_q && ifid_valid_q && !ifid_exc_q &&
                  ((!idex_ctrl_q.fp_rd && (idex_rd_q != 5'd0) &&
                    ((id_uses_rs1 && (idex_rd_q == id_rs1)) ||
