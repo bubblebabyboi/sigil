@@ -114,7 +114,9 @@ jobs:
         run: scripts/riscv_dv_setup.sh
 
       - name: Build the core harness with the retire trace
-        run: make -C sim ../build/sim/core_tb
+        # Without coverage counters: they made the longest programs hit
+        # the 900 s limit (#89).
+        run: make -C sim ../build/sim/core_tb COV=0 BJOBS=4
 
       - name: Run riscv-dv regression
         shell: bash
