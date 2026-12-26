@@ -28,7 +28,7 @@ The reference boot uses the host's `qemu-system-riscv64` when
 installed and otherwise QEMU inside Docker (`ubuntu:24.04`); the
 user-mode smoke runs in Docker. The captured QEMU
 system-mode log from the spike run is
-[`docs/evidence/qemu-virt-reference-boot-2026-10-14.log`](evidence/qemu-virt-reference-boot-2026-10-14.log).
+`docs/evidence/qemu-virt-reference-boot-2026-10-14.log`.
 
 ## Result
 

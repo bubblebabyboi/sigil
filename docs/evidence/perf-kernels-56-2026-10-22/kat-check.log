@@ -1,3 +1,0 @@
-$ python3 -I sw/bench/kernels/kernels_model.py --check   # at 94d9ee7, Python 3.12.3
-/home/ubuntu/wt/56-perf-kernels/sw/bench/kernels/kernels_kat.h: up to date
-exit 0

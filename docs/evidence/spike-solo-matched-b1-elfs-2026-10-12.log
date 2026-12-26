@@ -1,8 +1,0 @@
-1.1.1-dev b3149ab
-Spike profile: matched
-rv64ui-p-add: Spike solo PASS (exit 0)
-[SPIKE] Proc 0 | ISA: RV64IMAFDC_zba_zbb_zbc_zbs_zcb_zicsr_zicntr PRIV: MSU
-[SPIKE]                 PMP Regions 40
-rv64ui-p-simple: Spike solo PASS (exit 0)
-[SPIKE] Proc 0 | ISA: RV64IMAFDC_zba_zbb_zbc_zbs_zcb_zicsr_zicntr PRIV: MSU
-[SPIKE]                 PMP Regions 40

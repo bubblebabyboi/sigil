@@ -223,21 +223,21 @@ gotchas — is [`docs/PROGRAMMING.md`](docs/PROGRAMMING.md).
 | Gate | Result | Evidence |
 |---|---:|---|
 | `make core-test` (unit TBs, directed suites, SRAM-macro builds, FPGA top, examples) | PASS | `tb/cpp/`, `sw/core-tests/`, `sw/examples/` |
-| riscv-tests | 123/123 | [`linux-release-73-final-gates-2026-10-22.log`](docs/evidence/linux-release-73-final-gates-2026-10-22.log) |
-| RISC-V ACT (scalar, priv, A/F/D/B/K/Zicond/C, Vx/Vls/Vf) | 2,577/2,578, 1 waiver | [`act_summary.txt`](docs/evidence/linux-oops-fix-73-2026-10-22/act_summary.txt) |
-| On-core crypto (RTL SoC): secp256k1 + Ed25519 verify, tamper reject | PASS | [`soc-rtl-ed25519-4-2026-10-20.log`](docs/evidence/soc-rtl-ed25519-4-2026-10-20.log) |
-| Streaming hash engine (70 KATs + SoC firmware) | PASS | [`hash-stream-make-test-2026-10-20.log`](docs/evidence/hash-stream-make-test-2026-10-20.log) |
-| Linux 6.6 (Verilator) | PASS to userspace | [`core-stage6-linux-boot-2026-10-14.log`](docs/evidence/core-stage6-linux-boot-2026-10-14.log) |
-| Linux 6.12 on the RTL SoC (`soc_rtl_tb`) | PASS, 261M cycles | [`linux_boot.log`](docs/evidence/linux-oops-fix-73-2026-10-22/linux_boot.log) |
-| Debian 13 + Linux 6.12 in QEMU shaped like the F2 (gcc, NUMA/HBM, RVV, disk, power-off) | 23/23 | [`linux-debian-73-2026-10-22/`](docs/evidence/linux-debian-73-2026-10-22/qemu-check-summary.txt) |
+| riscv-tests | 123/123 | [summary](docs/evidence/README.md) |
+| RISC-V ACT (scalar, priv, A/F/D/B/K/Zicond/C, Vx/Vls/Vf) | 2,577/2,578, 1 waiver | [summary](docs/evidence/README.md) |
+| On-core crypto (RTL SoC): secp256k1 + Ed25519 verify, tamper reject | PASS | [summary](docs/evidence/README.md) |
+| Streaming hash engine (70 KATs + SoC firmware) | PASS | [summary](docs/evidence/README.md) |
+| Linux 6.6 (Verilator) | PASS to userspace | [summary](docs/evidence/README.md) |
+| Linux 6.12 on the RTL SoC (`soc_rtl_tb`) | PASS, 261M cycles | [summary](docs/evidence/README.md) |
+| Debian 13 + Linux 6.12 in QEMU shaped like the F2 (gcc, NUMA/HBM, RVV, disk, power-off) | 23/23 | [summary](docs/evidence/README.md) |
 | **AWS F2 hardware**, first AFI: crypto, OpenSBI, **Linux 6.6 to userspace**, 62.5 MHz measured | PASS | [`f2-first-boot-55-2026-10-22/`](docs/evidence/f2-first-boot-55-2026-10-22/SUMMARY.md) |
 | **AWS F2 hardware**, platform AFI `agfi-0a1fd54ef68bdc754` (same CL as the October AFI except the core's walker-race fix and atomic A/D update, #74): full-range memory test of 64 GiB DDR4 + 16 GiB HBM, core sparse test, finisher, RTC, console, firmware + SDK examples | 0 errors, PASS | [`f2-platform-73-2026-10-22/`](docs/evidence/f2-platform-73-2026-10-22/SUMMARY.md) |
 | **AWS F2 hardware**, current AFI `agfi-001832f8948ac0d11`: **100 MHz, Debian 13 to a login prompt in 3 min 58 s**, 23 hardware tests, 80 GB of memory tested | 25/25 + persistence, PASS | [`f2-100mhz-release-2026-12-26/`](docs/evidence/f2-100mhz-release-2026-12-26/README.md) |
-| **AWS F2 hardware**, October AFI `agfi-0c8aa56fde1a48495`: **Debian 13 to a login prompt in 5 min 48 s**, gcc, NUMA (DDR4 node 0, HBM node 1), RVV, sudo, python3, power-off, saved disk boots again | 22/22 + persistence, PASS | [`linux-debian-73-2026-10-22/f2-boot-fixed/`](docs/evidence/linux-debian-73-2026-10-22/f2-boot-fixed/) |
+| **AWS F2 hardware**, October AFI `agfi-0c8aa56fde1a48495`: **Debian 13 to a login prompt in 5 min 48 s**, gcc, NUMA (DDR4 node 0, HBM node 1), RVV, sudo, python3, power-off, saved disk boots again | 22/22 + persistence, PASS | [summary](docs/evidence/README.md) |
 | MMU walker race ([#74](https://github.com/bubblebabyboi/slopcore/issues/74)), the cause of the kernel oopses in the first F2 Debian boots: fixed in the core since the October AFI | race tests 0/39 → 39/39; core-test, riscv-tests, ACT rerun | [`linux-oops-fix-73-2026-10-22/`](docs/evidence/linux-oops-fix-73-2026-10-22/README.md) |
-| FPGA utilization (Vivado, VU47P), October AFI: full CL / SoC + OCL block | 131,259 (10.08%) / 82,201 LUTs | [`f2-platform-73-oopsfix-2026-10-22/vivado/`](docs/evidence/f2-platform-73-oopsfix-2026-10-22/vivado/) |
-| **Whole-SoC GDS, nangate45**: 100 MHz met, route DRC 0, antenna 0 | GDS generated | [`soc-pnr-nangate45-11-2026-10-21/`](docs/evidence/soc-pnr-nangate45-11-2026-10-21/summary.log) |
-| Whole-SoC sky130 (Caravel area) | in progress (hierarchical) | [`w7-sky130-pnr-2026-10-21.log`](docs/evidence/w7-sky130-pnr-2026-10-21.log), [#11](https://github.com/bubblebabyboi/slopcore/issues/11) |
+| FPGA utilization (Vivado, VU47P), October AFI: full CL / SoC + OCL block | 131,259 (10.08%) / 82,201 LUTs | [summary](docs/evidence/README.md) |
+| **Whole-SoC GDS, nangate45**: 100 MHz met, route DRC 0, antenna 0 | GDS generated | [summary](docs/evidence/README.md) |
+| Whole-SoC sky130 (Caravel area) | in progress (hierarchical) | [summary](docs/evidence/README.md), [#11](https://github.com/bubblebabyboi/slopcore/issues/11) |
 
 The ACT waiver (`PMPSm_cfg_A_tor_zero-00`) is a harness/platform
 mismatch at physical address 0, documented in the evidence index.

@@ -413,7 +413,7 @@ without `--ignore-mem-err`, and full-range memory tests of DDR4 and HBM
 (2026-10-22, [`evidence/f2-platform-73-2026-10-22/`](evidence/f2-platform-73-2026-10-22/SUMMARY.md)).
 The AFI `agfi-0c8aa56fde1a48495` is the same CL with the core's
 walker-race fix and atomic A/D update (#74); on it Debian passed 22/22 checks
-([`evidence/linux-debian-73-2026-10-22/f2-boot-fixed/`](evidence/linux-debian-73-2026-10-22/f2-boot-fixed/));
+(`evidence/linux-debian-73-2026-10-22/f2-boot-fixed/`);
 the first AFI ran the 7 examples too
 ([`evidence/f2-sdk-examples-2026-10-22/`](evidence/f2-sdk-examples-2026-10-22/SUMMARY.md):
 `ed25519_verify`, the slowest at 15.9M cycles, took 0.255 s). At 100
@@ -463,7 +463,7 @@ cycles per 64-byte line of each pass. It passes on `fpga_top_tb_f2`
 (`make -C sim fpgatop-f2-examples`; 5.37M cycles with simulated AXI
 timing, which says nothing about F2 latency; built with GCC 16.1 and
 with Ubuntu's GCC 13.2, which `slop-run` uses;
-[`evidence/linux-user-docs-73-2026-10-22/`](evidence/linux-user-docs-73-2026-10-22/hbm_touch-gcc16.fpgatop-f2.log)). It needs the F2 map, so
+`evidence/linux-user-docs-73-2026-10-22/`). It needs the F2 map, so
 it does not run on `soc_rtl_tb` or `fpga_top_tb` (128 MiB). On the F2:
 `~/bin/slop-run ~/slopcore/sw/examples/hbm_touch/hbm_touch.c` (not yet
 run on the F2 itself). The same kinds of accesses from the core

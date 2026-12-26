@@ -271,7 +271,7 @@
         // This option controls scalar loads/stores.  The upstream Ara-build
         // measurement (discrepancy D13: silent corruption) does NOT hold on
         // this scalar build: measured 2026-10-13 with sw/misalign/probe.S
-        // (53 directed cases, docs/evidence/misalign-probe-2026-10-13.csv),
+        // (53 directed cases),
         // every misaligned scalar/FP load/store and LR/AMO traps with
         // LD/ST_ADDR_MISALIGNED and trapping stores write nothing.  The UDB
         // configuration therefore declares MISALIGNED_LDST false (traps, no

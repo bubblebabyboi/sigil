@@ -924,7 +924,7 @@ module slop_csr #(
   // bounds (entry i-1's eqo is entry i's lower bound). The lowest
   // entry matching either word decides; a split match (one word
   // only) fails, also in M-mode. Proven equal to the serial
-  // pmp_check (docs/evidence/riscv-dv-8-2026-10-22/pmp-review).
+  // pmp_check (#78).
   /* verilator lint_off UNUSEDSIGNAL */
   function automatic logic pmp_check_par(
       input logic [63:0] addr,

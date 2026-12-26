@@ -441,8 +441,7 @@
   source: target/rv32imc/testlist.yaml
   excluded: >
     pygen's HINT generation (+hint_instr_ratio, riscv_illegal_instr hint
-    path) fails with a constraint solve failure for every seed tried
-    (docs/evidence/riscv-dv-8-2026-10-22/critic/hint-test-gen-fail.txt).
+    path) fails with a constraint solve failure for every seed tried.
     The HINT encodings run in the directed slop_hint_test instead.
 
 - test: riscv_misaligned_instr_test
