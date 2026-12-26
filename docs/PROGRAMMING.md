@@ -328,11 +328,8 @@ The F2 build (`docs/FPGA_F2.md`) wraps the same SoC. Its RAM window is
 80 GiB: all 64 GiB of the FPGA's DDR4 and its 16 GiB of HBM
 ([section 8.1](#81-the-f2-memory-map-64-gib-ddr4-and-16-gib-hbm)). The
 UART is a virtual UART, which the host reads and writes through the OCL
-register BAR. The core clock is interim: **62.5 MHz** (`AWS_CLK_GEN`
-recipe B1) until timing closes at 100 MHz. The public AFI is
-**`agfi-0c8aa56fde1a48495`** (it supersedes `agfi-0a1fd54ef68bdc754`,
-whose core has the MMU walker race,
-[#74](https://github.com/bubblebabyboi/slopcore/issues/74)).
+register BAR. The core clock is **100 MHz** (`AWS_CLK_GEN` recipe B5).
+The public AFI is **`agfi-001832f8948ac0d11`**.
 
 The quickest start is the playground setup on a new `f2.6xlarge`
 (FPGA Developer AMI), which installs the SDK, a RISC-V GCC and
@@ -355,7 +352,7 @@ make -C fpga/host SDK_DIR=<aws-fpga>/sdk
 To run an SDK program:
 
 ```sh
-sudo fpga-load-local-image -S 0 -I agfi-0c8aa56fde1a48495 -H     # if the slot does not have it (fpga-describe-local-image -S 0 -H)
+sudo fpga-load-local-image -S 0 -I agfi-001832f8948ac0d11 -H     # if the slot does not have it (fpga-describe-local-image -S 0 -H)
 sudo fpga/host/slop_host --bin build/myprog.bin --timeout 30
 ```
 
@@ -406,17 +403,21 @@ use it for bare-metal programs only.
 PASS`, ... markers) by default, and its default fail marker `FAIL`
 matches `SLOP TEST FAIL`; `--exit` / `--fail` override them.
 
-Status: on a real `f2.6xlarge` at a measured 62.5 MHz, the platform AFI
+Status: on a real `f2.6xlarge` at a measured 100 MHz, the current AFI
+`agfi-001832f8948ac0d11` passed the firmware tests, all 8 SDK
+examples and full memory tests of DDR4 and HBM
+(2026-12-26, [`evidence/f2-100mhz-release-2026-12-26/`](evidence/f2-100mhz-release-2026-12-26/README.md)).
+Before it, at 62.5 MHz, the platform AFI
 `agfi-0a1fd54ef68bdc754` ran the firmware tests and all 7 SDK examples
 without `--ignore-mem-err`, and full-range memory tests of DDR4 and HBM
 (2026-10-22, [`evidence/f2-platform-73-2026-10-22/`](evidence/f2-platform-73-2026-10-22/SUMMARY.md)).
-The current AFI `agfi-0c8aa56fde1a48495` is the same CL with the core's
+The AFI `agfi-0c8aa56fde1a48495` is the same CL with the core's
 walker-race fix and atomic A/D update (#74); on it Debian passed 22/22 checks
 ([`evidence/linux-debian-73-2026-10-22/f2-boot-fixed/`](evidence/linux-debian-73-2026-10-22/f2-boot-fixed/));
 the first AFI ran the 7 examples too
 ([`evidence/f2-sdk-examples-2026-10-22/`](evidence/f2-sdk-examples-2026-10-22/SUMMARY.md):
-`ed25519_verify`, the slowest at 15.9M cycles, took 0.255 s). At 62.5
-MHz, 1M cycles take 16 ms.
+`ed25519_verify`, the slowest at 15.9M cycles, took 0.255 s). At 100
+MHz, 1M cycles take 10 ms.
 
 ### 8.1 The F2 memory map: 64 GiB DDR4 and 16 GiB HBM
 
@@ -544,7 +545,7 @@ unit is in `sw/soc-tests/crypto_soc_test.c`; it is not in the SDK yet.
 ## 10. Interrupts and the timer
 
 The CLINT's `mtime` counts **one tick per core clock**. In simulation
-it matches `mcycle`, and on F2 it runs at 62.5 MHz. The `time` CSR
+it matches `mcycle`, and on F2 it runs at 100 MHz. The `time` CSR
 reads the same counter. The machine timer interrupt is pending while
 `mtime >= mtimecmp`. `mtimecmp` resets to 0, so it is pending from
 reset; enabling `MTIE` without first setting `mtimecmp` interrupts
@@ -682,14 +683,13 @@ benchmarks in `sw/bench/`) runs and validates such programs; see
   traffic than in the hash core.
 - **DMA:** the accelerator has no DMA. Data moves through MMIO stores,
   so cache coherence is never an issue.
-- **Clock on F2:** the interim F2 core clock is **62.5 MHz**, with
-  `mtime` at the same rate. Divide cycle counts by 62.5e6 for seconds.
-  The 100 MHz AFI of #53 ([`FPGA_F2.md`](FPGA_F2.md#100-mhz-core-clock-53-afi-built-not-yet-run-on-an-f2))
-  runs the core and `mtime` at 100 MHz; `slop_host` prints the core
-  clock of the loaded AFI on every run.
+- **Clock on F2:** the F2 core clock is **100 MHz**, with `mtime` at the
+  same rate. Divide cycle counts by 100e6 for seconds. AFIs before
+  2026-12-26 run at 62.5 MHz; `slop_host` prints the core clock of the
+  loaded AFI on every run.
   Cycle counts on F2 differ from simulation, because DDR latency is
   real: a line fill takes ~8–40 bus cycles in `fpga_top_tb`, but about
-  46 core cycles from DDR4 and 51 from HBM on the F2.
+  54 core cycles from DDR4 and 66 from HBM on the F2.
 - **One hart, M-mode only** in the SDK. Supervisor and user mode, Sv39
   and the hypervisor extension exist in the core, but using them means
   writing your own trap and page-table setup (as OpenSBI and Linux do;
