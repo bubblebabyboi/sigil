@@ -3,6 +3,11 @@
 Committed, reproducible evidence for completed gates. A claim in
 `docs/COMPLIANCE.md` should point here (or to a GitHub Actions run).
 
+FPGA build backups moved: files listed here under
+`s3://sigil-fpga-afi-891612553438/` are now under
+`s3://lattice-hardware-891612553438/slopcore/afi/`, with the same names in
+`dcp/` and `logs/`.
+
 ## B1 — CVA6 host smoke (2026-10-12)
 
 - Artifact: [`b1-cva6-2026-10-12.log`](b1-cva6-2026-10-12.log) (extract of the full local Docker log)
