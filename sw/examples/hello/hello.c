@@ -5,7 +5,7 @@
  *   - misa reports RV64 with I, M, A, F, D, C and V
  *   - a counted loop of N iterations retires exactly 2N + 2
  *     instructions (see count_loop below)
- *   - cycles >= instructions (single-issue, in-order pipeline)
+ *   - at most two instructions per cycle (the core is two wide)
  *   - mtime (CLINT) ticks once per core clock, like mcycle
  * Returning 0 from main prints "SLOP TEST PASS hello". */
 #include "slop.h"
@@ -51,7 +51,7 @@ int main(void) {
   slop_printf("loop of %lu iterations: %lu instructions, %lu cycles\n",
                (unsigned long)n, (unsigned long)ins, (unsigned long)cyc);
   SLOP_CHECK(ins == 2 * n + 2);
-  SLOP_CHECK(cyc >= ins);
+  SLOP_CHECK(2 * cyc >= ins);
 
   /* mtime and mcycle both count core clocks: over the same interval
    * they differ only by the few cycles between the reads. */
