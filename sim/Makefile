@@ -60,6 +60,7 @@ CORE_RTL := $(PKG) $(RTL)/slop_cache_pkg.sv $(RTL)/slop_regfile.sv \
             $(RTL)/slop_mul_pipe.sv \
             $(RTL)/slop_fpu_pkg.sv $(RTL)/slop_fpu.sv \
             $(RTL)/slop_bext_pkg.sv $(RTL)/slop_bext.sv \
+            $(RTL)/slop_aes.sv $(RTL)/slop_clmul.sv $(RTL)/slop_crypto_pipe.sv \
             $(RTL)/slop_vregfile.sv \
             $(RTL)/slop_vec_pkg.sv $(RTL)/slop_vec.sv \
             $(RTL)/slop_rvc.sv \
@@ -72,7 +73,7 @@ CACHE_RTL := $(RTL)/slop_cache_pkg.sv $(RTL)/slop_sram_sp.sv \
              $(RTL)/slop_bus_arb.sv
 CPU_RTL  := $(CORE_RTL) $(filter-out $(RTL)/slop_cache_pkg.sv,$(CACHE_RTL)) \
             $(RTL)/slop_cpu.sv
-TESTS    := rv64i_directed rv64m_directed md_directed md_irq_directed md_kill_directed irq_exc_race_directed amo_directed fp_directed fp_stall_directed fp_irq_directed bext_directed rvc_directed pipeline_directed priv_directed counter_time_directed hyp_directed vec_directed fpvec_directed fpvec_nanbox_directed vfcvt_sew16_directed vec_trap_directed viota_directed viota_cases_directed \
+TESTS    := rv64i_directed rv64m_directed md_directed md_irq_directed md_kill_directed irq_exc_race_directed amo_directed fp_directed fp_stall_directed fp_irq_directed bext_directed crypto_pipe_directed crypto_irq_directed rvc_directed pipeline_directed priv_directed counter_time_directed hyp_directed vec_directed fpvec_directed fpvec_nanbox_directed vfcvt_sew16_directed vec_trap_directed viota_directed viota_cases_directed \
             viota_vstart_directed viota_overlap_directed vstart_illegal_directed \
             vm_directed \
             trap_illegal trap_misalign trap_ecall trap_ebreak \
@@ -102,11 +103,11 @@ TESTS    := rv64i_directed rv64m_directed md_directed md_irq_directed md_kill_di
             irq_mie_io_sweep_directed fs_dirty_load_directed spec_fetch_io_directed \
             store_buffer_directed
 
-.PHONY: core-single all alu muldiv muldiv_mc decoder regfile csr csr-desc plic mmu fpu fpu-ds1 bext rvc vec vec-xinit icache dcache core core-par core-quick core-quick-fpga core-par-fpga core-ds1 core-xinit sw coverage clean riscv-tests riscv-dv \
+.PHONY: core-single all alu muldiv muldiv_mc decoder regfile csr csr-desc plic mmu fpu fpu-ds1 bext crypto_pipe rvc vec vec-xinit icache dcache core core-par core-quick core-quick-fpga core-par-fpga core-ds1 core-xinit sw coverage clean riscv-tests riscv-dv \
         core-mdcomb srammacro directed-bins \
         axibridge fpgatop-quick fpgatop-f2-quick fpgatop fpgatop-rvtests fpgatop-hello \
         fpgaocl-quick fpgaocl examples examples-bins crypto-header fpgatop-examples fpgatop-f2-examples
-all: alu muldiv muldiv_mc decoder regfile csr plic mmu fpu fpu-ds1 bext rvc vec vec-xinit icache dcache core core-ds1 core-single core-mdcomb core-xinit srammacro axibridge fpgatop-quick fpgatop-f2-quick fpgatop-f2-examples fpgaocl-quick \
+all: alu muldiv muldiv_mc decoder regfile csr plic mmu fpu fpu-ds1 bext crypto_pipe rvc vec vec-xinit icache dcache core core-ds1 core-single core-mdcomb core-xinit srammacro axibridge fpgatop-quick fpgatop-f2-quick fpgatop-f2-examples fpgaocl-quick \
      examples crypto-header fpgatop-example-hello fpgatop-example-timer_irq coverage
 
 ## ---- Stage gate: upstream riscv-tests (not part of `all`) -------------
@@ -298,7 +299,7 @@ fpu-ds1: $(BUILD)/fpu_tb_ds1
 	cd $(BUILD) && COV_FILE=cov_fpu_ds1.dat ./fpu_tb_ds1
 
 ## ---- B/crypto unit test ---------------------------------------------------
-$(BUILD)/bext_tb: $(ROOT)/tb/cpp/bext_tb.cpp \
+$(BUILD)/bext_tb: $(ROOT)/tb/cpp/bext_tb.cpp $(ROOT)/tb/cpp/bext_golden.h \
                   $(RTL)/slop_bext_pkg.sv $(RTL)/slop_bext.sv | $(BUILD) $(OBJ)
 	$(VERILATOR) $(VFLAGS) $(OBJ)/bext --top-module slop_bext \
 	  -o $(abspath $(BUILD)/bext_tb) $(RTL)/slop_bext_pkg.sv \
@@ -308,6 +309,17 @@ $(BUILD)/bext_tb: $(ROOT)/tb/cpp/bext_tb.cpp \
 
 bext: $(BUILD)/bext_tb
 	cd $(BUILD) && COV_FILE=cov_bext.dat ./bext_tb
+
+CRYPTO_RTL := $(RTL)/slop_bext_pkg.sv $(RTL)/slop_aes.sv $(RTL)/slop_clmul.sv \
+              $(RTL)/slop_crypto_pipe.sv
+$(BUILD)/crypto_pipe_tb: $(ROOT)/tb/cpp/crypto_pipe_tb.cpp $(ROOT)/tb/cpp/bext_golden.h \
+                         $(CRYPTO_RTL) | $(BUILD) $(OBJ)
+	$(VERILATOR) $(VFLAGS) $(OBJ)/crypto_pipe --top-module slop_crypto_pipe \
+	  -o $(abspath $(BUILD)/crypto_pipe_tb) $(CRYPTO_RTL) \
+	  $(abspath $(ROOT)/tb/cpp/crypto_pipe_tb.cpp)
+
+crypto_pipe: $(BUILD)/crypto_pipe_tb
+	cd $(BUILD) && COV_FILE=cov_crypto_pipe.dat ./crypto_pipe_tb
 
 ## ---- RVC decompressor unit test --------------------------------------------
 $(BUILD)/rvc_tb: $(ROOT)/tb/cpp/rvc_tb.cpp $(RTL)/slop_rvc.sv | $(BUILD) $(OBJ)
@@ -751,7 +763,7 @@ core-quick-fpga core-par-fpga: $(BUILD)/core_tb_fpga $(addprefix $(BUILD)/,$(add
 # unit behind the handshake (+define+SLOP_MULDIV_COMB). No coverage
 # is written (the main `core` run owns the cov_*.dat files).
 MDCOMB_RUNS := rv64i_directed.bin rv64m_directed.bin md_directed.bin md_kill_directed.bin \
-  amo_directed.bin fp_directed.bin fp_stall_directed.bin bext_directed.bin \
+  amo_directed.bin fp_directed.bin fp_stall_directed.bin bext_directed.bin "crypto_pipe_directed.bin 4000000" \
   rvc_directed.bin pipeline_directed.bin "priv_directed.bin 6000000 --irq-timer-after 2000" "irq_exc_race_directed.bin --irq-timer-after 40" \
   vm_directed.bin "trap_illegal.bin 100000 --expect-trap 2" \
   "trap_misalign.bin 100000 --expect-trap 4" "trap_ecall.bin 100000 --expect-trap 11" \

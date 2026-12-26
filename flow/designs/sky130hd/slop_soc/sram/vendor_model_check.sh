@@ -49,7 +49,7 @@ verilator $VFL --Mdir "$OUT/obj_vec" --top-module slop_vec_harness -o "$(pwd)/$O
   > "$OUT/build_vec.log" 2>&1 || { tail -20 "$OUT/build_vec.log"; exit 1; }
 CPU="$R/slop_pkg.sv $R/slop_cache_pkg.sv $R/slop_regfile.sv $R/slop_fpregfile.sv $R/slop_alu.sv \
   $R/slop_muldiv.sv $R/slop_muldiv_mc.sv $R/slop_mul_pipe.sv $R/slop_fpu_pkg.sv $R/slop_fpu.sv \
-  $R/slop_bext_pkg.sv $R/slop_bext.sv $R/slop_vregfile.sv $R/slop_vec_pkg.sv \
+  $R/slop_bext_pkg.sv $R/slop_bext.sv $R/slop_aes.sv $R/slop_clmul.sv $R/slop_crypto_pipe.sv $R/slop_vregfile.sv $R/slop_vec_pkg.sv \
   $R/slop_vec.sv $R/slop_rvc.sv $R/slop_decoder.sv $R/slop_pmp.sv $R/slop_csr.sv $R/slop_mmu.sv \
   $R/slop_core.sv $R/slop_sram_sp.sv $R/slop_icache.sv \
   $R/slop_dcache.sv $R/slop_bus_arb.sv $R/slop_cpu.sv"

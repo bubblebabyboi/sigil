@@ -42,6 +42,7 @@ STACK = [
     ("stk_serial", "serialize: xRET/FENCE.I/SFENCE"),
     ("stk_loaduse", "load-use interlock"),
     ("stk_muldiv", "EX: M unit (mul/div)"),
+    ("stk_crypto", "wait for AES/SHA/clmul/count result"),
     ("stk_fpu", "EX: FPU"),
     ("stk_vec", "EX: vector unit"),
     ("stk_dc_lat", "MEM: D$ hit latency"),

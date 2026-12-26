@@ -20,6 +20,7 @@ CORE_RTL := rtl/core/slop_pkg.sv rtl/core/slop_cache_pkg.sv rtl/core/slop_regfil
             rtl/core/slop_mul_pipe.sv \
             rtl/core/slop_fpu_pkg.sv rtl/core/slop_fpu.sv \
             rtl/core/slop_bext_pkg.sv rtl/core/slop_bext.sv \
+            rtl/core/slop_aes.sv rtl/core/slop_clmul.sv rtl/core/slop_crypto_pipe.sv \
             rtl/core/slop_vregfile.sv \
             rtl/core/slop_vec_pkg.sv rtl/core/slop_vec.sv \
             rtl/core/slop_rvc.sv \
@@ -33,8 +34,8 @@ CACHE_RTL := rtl/core/slop_sram_sp.sv \
              rtl/core/slop_bus_arb.sv rtl/core/slop_cpu.sv
 
 .PHONY: regs regs-check test lint core-test riscv-tests openroad compliance clean
-test: ## B/Zicond/scalar-crypto unit TB + slop_host host test (needs python3, verilator, cc)
-	$(MAKE) -C sim bext
+test: ## B/Zicond/scalar-crypto unit TBs + slop_host host test (needs python3, verilator, cc)
+	$(MAKE) -C sim bext crypto_pipe
 	$(MAKE) -C fpga/host test
 	@echo "ALL TESTS PASS"
 
