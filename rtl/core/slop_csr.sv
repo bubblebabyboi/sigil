@@ -102,7 +102,7 @@ module slop_csr #(
     input  wire        vstart_we_i,   // faulting vector LS sets vstart
     input  wire [63:0] vstart_wdata_i,
     input  wire        vl_we_i,       // fault-only-first trims vl
-    input  wire [63:0] vl_wdata_i,
+    input  wire [9:0]  vl_wdata_i,
     output logic [1:0] vxrm_o,        // fixed-point rounding mode
     input  wire        vxsat_set_i,   // a fixed-point op saturated
     // PMP checks (physical addresses, combinational)
@@ -144,7 +144,10 @@ module slop_csr #(
   // Vector architectural state (single set, not HS/VS banked).
   logic        vtype_vill_q, vtype_vma_q, vtype_vta_q;
   logic [2:0]  vtype_vsew_q, vtype_vlmul_q;
-  logic [63:0] vl_q, vstart_q;
+  // vl never exceeds VLMAX = 512 (SEW=8, LMUL=8). Ten bits keep 64-bit
+  // compares out of the vector load/store address path.
+  logic [9:0]  vl_q;
+  logic [63:0] vstart_q;
   logic        vxsat_q;
   logic [1:0]  vxrm_q;
   logic [63:0] mscratch_q, mepc_q, mcause_q, mtval_q;
@@ -250,7 +253,7 @@ module slop_csr #(
                            : mstatus_vs_q;
   assign vtype_o = {vtype_vill_q, 55'd0, vtype_vma_q, vtype_vta_q,
                     vtype_vsew_q, vtype_vlmul_q};
-  assign vl_o = vl_q;
+  assign vl_o = {54'd0, vl_q};
   assign vstart_o = vstart_q;
   assign vxrm_o = vxrm_q;
 
@@ -282,7 +285,7 @@ module slop_csr #(
     if (vset_vill) begin
       vset_vl_o = 64'd0;
     end else if (vset_keep_vl_i) begin
-      vset_vl_o = (vl_q < vset_vlmax) ? vl_q : vset_vlmax;
+      vset_vl_o = (vl_o < vset_vlmax) ? vl_o : vset_vlmax;
     end else if (vset_vlmax_i) begin
       vset_vl_o = vset_vlmax;
     end else begin
@@ -408,7 +411,7 @@ module slop_csr #(
       12'hC00: csr_rdata = mcycle_q;                              // cycle
       12'hC01: csr_rdata = virt_q ? (mtime_q + htimedelta_q) : mtime_q;  // time
       12'hC02: csr_rdata = minstret_q;                            // instret
-      12'hC20: csr_rdata = vl_q;                                  // vl
+      12'hC20: csr_rdata = vl_o;                                  // vl
       12'hC21: csr_rdata = vtype_o;                               // vtype
       12'hC22: csr_rdata = 64'd64;                                // vlenb
       12'hF11: csr_rdata = 64'd0;                                 // mvendorid
@@ -608,7 +611,7 @@ module slop_csr #(
       12'hC00: trace_wval = mcycle_q;                              // cycle
       12'hC01: trace_wval = virt_q ? (mtime_q + htimedelta_q) : mtime_q;  // time
       12'hC02: trace_wval = minstret_q;                            // instret
-      12'hC20: trace_wval = vl_q;                                  // vl
+      12'hC20: trace_wval = vl_o;                                  // vl
       12'hC21: trace_wval = vtype_o;                               // vtype
       12'hC22: trace_wval = 64'd64;                                // vlenb
       12'hF11: trace_wval = 64'd0;                                 // mvendorid
@@ -1054,7 +1057,7 @@ module slop_csr #(
       vtype_vta_q <= 1'b0;
       vtype_vsew_q <= 3'd0;
       vtype_vlmul_q <= 3'd0;
-      vl_q <= 64'd0;
+      vl_q <= 10'd0;
       vstart_q <= 64'd0;
       vxsat_q <= 1'b0;
       vxrm_q <= 2'd0;
@@ -1148,7 +1151,7 @@ module slop_csr #(
         vtype_vta_q <= !vset_vill && vset_vtype_i[6];
         vtype_vsew_q <= vset_vill ? 3'd0 : vset_vtype_i[5:3];
         vtype_vlmul_q <= vset_vill ? 3'd0 : vset_vtype_i[2:0];
-        vl_q <= vset_vl_o;
+        vl_q <= vset_vl_o[9:0];
         vstart_q <= 64'd0;
         mstatus_vs_q <= 2'b11;
         if (virt_q) vs_vs_q <= 2'b11;

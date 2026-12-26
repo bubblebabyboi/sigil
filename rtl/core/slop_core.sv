@@ -2076,6 +2076,9 @@ module slop_core import slop_pkg::*, slop_cache_pkg::*; #(
       tb_alloc |->
       pma_cacheable(mmu_if_pa, cache_en_i, C0_BASE, C0_SIZE, C1_BASE, C1_SIZE))
     else $error("core: uncached code in the target buffer");
+  a_vl_max: assert property (@(posedge clk_i) disable iff (!chk_live_q)
+      (!vls_ff_trim || (vls_cur <= 64'd512)) && (csr_vset_vl <= 64'd512))
+    else $error("core: vl above VLMAX");
   a_vmul: assert property (@(posedge clk_i) disable iff (!chk_live_q)
       vmul_req |-> !mem_stall && !exmem_valid_q && !memwb_mulh_q)
     else $error("core: vector multiply while older instructions use the multiplier");
@@ -2409,7 +2412,7 @@ module slop_core import slop_pkg::*, slop_cache_pkg::*; #(
       .vstart_wdata_i(!vls_fault ? 64'd0 :
                       vls_whole ? (vls_cur >> vls_idx_eew) : vls_cur),
       .vl_we_i       (vls_ff_trim && !trap_fire),
-      .vl_wdata_i    (vls_cur),
+      .vl_wdata_i    (vls_cur[9:0]),
       .vxrm_o        (csr_vxrm),
       .vxsat_set_i   (vec_sat && vec_commit),
       .wdata_i       (csr_wdata),
