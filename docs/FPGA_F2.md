@@ -595,7 +595,12 @@ sudo fpga/host/slop_host --memtest all                      # full-range DDR4 + 
   before every release.
 - `--ignore-mem-err` still exists but is no longer needed (#62).
 - Exit status: 0 pass, 1 fail, 2 timeout, 3 setup error, 4 detached,
-  5 reboot requested (`--on-reboot exit`).
+  5 reboot requested (`--on-reboot exit`), 128 + N ended by signal N.
+- Ctrl-C, SIGTERM, SIGHUP and a closed output pipe end the run cleanly:
+  the SoC is held in reset (or left in drop mode with `--keep-running`)
+  and nothing is saved. A second signal kills at once.
+- Only one `slop_host` runs per slot (lock in `/run`). Two would each
+  read part of the console output.
 
 ### Verification
 

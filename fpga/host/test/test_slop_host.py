@@ -21,8 +21,13 @@ loads) with:
      aws-fpga checkout, which left its shell in that checkout -> exit 3
      before the FPGA is touched, the error names the directory
   6. a --save into a missing directory -> exit 3 before the FPGA
+  7. SIGINT, SIGTERM, SIGHUP or a closed pipe during the run, also when
+     started in the background with SIGINT ignored -> result line, SoC
+     held in reset (or left in drop mode with --keep-running), no --save
+  8. a second slop_host on the same slot -> exit 3 before the FPGA
 """
 import os
+import signal
 import struct
 import subprocess
 import sys
@@ -89,7 +94,7 @@ def fdt(timebase):
 
 def run(name, cwd, args, env_extra, timeout=120):
     log = os.path.join(T, f"mock-{name}.log")
-    env = dict(os.environ, MOCK_LOG=log, MOCK_CLK_KHZ="100000", **env_extra)
+    env = dict(os.environ, MOCK_LOG=log, MOCK_CLK_KHZ="100000", SLOP_LOCK_DIR=T, **env_extra)
     t0 = time.monotonic()
     p = subprocess.run([BIN] + args, cwd=cwd, env=env, stdin=subprocess.DEVNULL,
                        capture_output=True, text=True, errors="replace", timeout=timeout)
@@ -240,6 +245,61 @@ with tempfile.TemporaryDirectory(prefix="slop-host-test-") as T:
           f"(relative to the working directory {data})" in err, f"exit 3 naming the path (got {rc})",
           err.strip()[-300:])
     check(case, not ev, "nothing touched", ev[:3])
+
+    # 7 --------------------------------------------------------------------
+    def start(name, args, ignored=()):
+        log = os.path.join(T, f"mock-{name}.log")
+        env = dict(os.environ, MOCK_LOG=log, MOCK_CLK_KHZ="100000", MOCK_HOST_FLAGS="1",
+                   MOCK_RUN_ON="1", SLOP_LOCK_DIR=T)
+
+        def pre():
+            signal.signal(signal.SIGPIPE, signal.SIG_DFL)  # Python ignores it
+            for s in ignored:
+                signal.signal(s, signal.SIG_IGN)
+        p = subprocess.Popen([BIN, "--bin", os.path.join(data, "fw_jump.bin"), "--no-markers",
+                              "--timeout", "0"] + args, cwd=data, env=env, stdin=subprocess.DEVNULL,
+                             stdout=subprocess.PIPE, stderr=subprocess.PIPE, preexec_fn=pre)
+        line = p.stdout.readline()     # the program is running
+        return p, line, log
+
+    for name, sig, args, ignored in (
+            ("SIGINT", signal.SIGINT, [], ()),
+            ("SIGINT-background", signal.SIGINT, [], (signal.SIGINT,)),
+            ("SIGTERM", signal.SIGTERM, [], ()),
+            ("SIGHUP", signal.SIGHUP, [], ()),
+            ("SIGPIPE", signal.SIGPIPE, [], ()),
+            ("SIGINT-keep-running", signal.SIGINT, ["--keep-running"], ())):
+        case = f"7 {name} during the run"
+        print(case)
+        out7 = os.path.join(data, f"{name}.save")
+        p, line, log = start(name, args + ["--save", f"0x80000000={out7}:4096"], ignored)
+        p.send_signal(sig)
+        try:
+            _, err = p.communicate(timeout=20)
+        except subprocess.TimeoutExpired:
+            p.kill()
+            _, err = p.communicate()
+        err = err.decode(errors="replace")
+        ev = open(log).read().splitlines()
+        check(case, b"running" in line and p.returncode == 128 + sig, f"exit {128 + sig} (got {p.returncode})",
+              err[-300:])
+        check(case, "result: INTERRUPTED" in err, "result line printed", err[-300:])
+        want = "drop mode" if args else "hold"
+        check(case, ev and ev[-1] == want, f"last action: {want}", ev[-3:])
+        check(case, not os.path.exists(out7), "nothing saved")
+
+    # 8 --------------------------------------------------------------------
+    case = "8 a second slop_host on the same slot"
+    print(case)
+    p, line, _ = start("first", [])
+    q = subprocess.run([BIN, "--bin", os.path.join(data, "fw_jump.bin")], cwd=data, capture_output=True, text=True,
+                       env=dict(os.environ, SLOP_LOCK_DIR=T, MOCK_LOG=os.path.join(T, "second.log")), timeout=60)
+    check(case, q.returncode == 3 and "another slop_host is using FPGA slot 0" in q.stderr,
+          f"exit 3 with the reason (got {q.returncode})", q.stderr[-300:])
+    check(case, not os.path.exists(os.path.join(T, "second.log")), "FPGA not touched")
+    p.send_signal(signal.SIGINT)
+    p.communicate(timeout=20)
+    check(case, p.returncode == 130, "the first one still ends normally")
 
 bad = [f"{c}: {w}" for c, w, ok in results if not ok]
 print(f"\n{len(results) - len(bad)}/{len(results)} checks passed")
