@@ -105,6 +105,8 @@ module slop_vec
     // EX). req stays high until done; the result is taken (ack)
     // the cycle done is seen.
     output logic         fpu_req_o,
+    output logic         fpu_strm_o,   // streamed op (#112), one per cycle
+    input  wire          fpu_sdone_i,  // its result, in order
     output logic [4:0]   fpu_op_o,
     output logic         fpu_fmt_d_o,
     output logic [2:0]   fpu_rm_o,
@@ -267,6 +269,12 @@ module slop_vec
                   ((op_q >= VOP_WMUL) && (op_q <= VOP_WMACCUS));
   assign is_div = (op_q >= VOP_DIV) && (op_q <= VOP_REMU);
   assign is_fp = (op_q >= VOP_FBIN) && (op_q <= VOP_FWRED);
+  // FP ops streamed through the FPU's stages (#112): element-wise,
+  // one step per element, on add, sub, mul or the FMA family.
+  logic is_strm;
+  assign is_strm = (op_q == VOP_FMACC) ||
+      ((op_q == VOP_FBIN) && ((imm_q[4:0] == FPU_ADD) || (imm_q[4:0] == FPU_SUB) ||
+                              (imm_q[4:0] == FPU_MUL)));
   assign unmasked_op = (op_q == VOP_ADC) || (op_q == VOP_SBC) ||
                        (op_q == VOP_MERGE);
   assign is_scalar_op = (op_q == VOP_MVXS) || (op_q == VOP_FMVFS) ||
@@ -784,7 +792,29 @@ module slop_vec
   logic            fr_v_q, est_v_q;
   fp_eval_result_t fr_q;
   unpacked_t       eu_q;      // estimate operand, unpacked
-  assign fp_need = s2_v_q && (s2_kind_q == K_ELEM) && is_fp && src_act;
+  assign fp_need = s2_v_q && (s2_kind_q == K_ELEM) && is_fp && src_act && !is_strm;
+  // A streamed element leaves S2 in one cycle. Its write address waits
+  // in sf_* (at most six are in flight) and its result is written when
+  // it comes out of the FPU. An element's sources never depend on an
+  // earlier element's result: source and destination have the same EEW.
+  logic [2:0]  sf_wp_q, sf_rp_q;
+  logic [10:0] sf_q [8];
+  assign fpu_strm_o = s2_v_q && (s2_kind_q == K_ELEM) && src_act && is_strm;
+  always_ff @(posedge clk_i or negedge rst_ni) begin
+    if (!rst_ni) begin
+      sf_wp_q <= 3'd0;
+      sf_rp_q <= 3'd0;
+    end else if (kill_i) begin
+      sf_wp_q <= 3'd0;
+      sf_rp_q <= 3'd0;
+    end else begin
+      if (fpu_strm_o) sf_wp_q <= sf_wp_q + 3'd1;
+      if (fpu_sdone_i) sf_rp_q <= sf_rp_q + 3'd1;
+    end
+  end
+  always_ff @(posedge clk_i) begin
+    if (fpu_strm_o) sf_q[sf_wp_q] <= {el_addr(vd_q, s2_i_q, dw_q), el_off(s2_i_q, dw_q)};
+  end
   assign fp_wait = fp_need && !fr_v_q;
   assign fp_ok = fr_v_q && fp_last;
   // vfncvt.(rtz.)x(u).f.w at SEW=16 (the only FCVT with a 16-bit
@@ -948,12 +978,12 @@ module slop_vec
               s2_done = (s2_step_q == (div_n + 7'd1));
               r_el = r_div;
             end else if (is_fp && active) begin
-              s2_done = fp_ok;
+              s2_done = is_strm || fp_ok;
               r_el = fp_res.result;
             end else begin
               s2_done = 1'b1;
             end
-            if (active && s2_done) begin
+            if (active && s2_done && !is_strm) begin
               s2_we = 1'b1;
               s2_waddr = el_addr(vd_q, wi, dw_q);
               s2_woff = el_off(wi, dw_q);
@@ -962,6 +992,12 @@ module slop_vec
           end
         end
       endcase
+    end
+    // A streamed result (nothing else in the instruction writes).
+    if (fpu_sdone_i) begin
+      s2_we = 1'b1;
+      {s2_waddr, s2_woff} = sf_q[sf_rp_q];
+      s2_wdata = fpu_result_i;
     end
   end
 
@@ -1078,7 +1114,7 @@ module slop_vec
   // ------------------------------------------------------------
   assign busy_o = run_q;
   assign done_o = run_q && (s0_ph_q == PH_END) && !r_v_q && !s1_v_q && !s2_v_q &&
-                  !w_v_q;
+                  !w_v_q && (sf_wp_q == sf_rp_q);
   assign we_o = w_v_q;
   assign waddr_o = w_addr_q;
   logic [7:0]  w_pbe;    // element byte enables
@@ -1153,7 +1189,7 @@ module slop_vec
     end
     if (s2_we) begin
       w_crow_q <= s2_crow_q;
-      w_cok_q <= s2_cok_q && !s2_crow_hit;
+      w_cok_q <= s2_cok_q && !s2_crow_hit && !is_strm;
       w_cw_q <= s2_cw_q;
     end
   end
@@ -1382,6 +1418,8 @@ module slop_vec
         end
       end
 
+      if (fpu_sdone_i) ff_q <= ff_q | fpu_flags_i;
+
       // ---- Op-level accumulators (on element completion) ----
       if (s2_v_q && s2_done) begin
         if (s2_kind_q == K_SEED) begin
@@ -1423,7 +1461,7 @@ module slop_vec
           if (active) begin
             if ((is_mul && msat_q) || (!is_mul && !is_div && !is_fp && sat_int))
               sat_q <= 1'b1;
-            if (is_fp) ff_q <= ff_q | fp_res.flags | ((fp_nst > 7'd1) ? fl_q : 5'd0);
+            if (is_fp && !is_strm) ff_q <= ff_q | fp_res.flags | ((fp_nst > 7'd1) ? fl_q : 5'd0);
           end
           if ((op_q == VOP_IOTA) && src_act && s2_abit_q) cnt_q <= cnt_q + 10'd1;
           if ((op_q == VOP_COMPRESS) && s2_bbit_q) begin

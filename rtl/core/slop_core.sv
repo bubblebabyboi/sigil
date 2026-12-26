@@ -740,7 +740,7 @@ module slop_core import slop_pkg::*, slop_cache_pkg::*; #(
   // (vfpu_*): while the unit is busy the FPU serves only it
   // (no scalar FP op can be in EX then), and the vector unit
   // takes each result the cycle it completes.
-  logic        vfpu_req, vfpu_fmt_d;
+  logic        vfpu_req, vfpu_fmt_d, vfpu_strm, vfpu_sdone;
   logic [4:0]  vfpu_op;
   logic [2:0]  vfpu_rm;
   logic [63:0] vfpu_a, vfpu_b, vfpu_c;
@@ -750,6 +750,8 @@ module slop_core import slop_pkg::*, slop_cache_pkg::*; #(
       .clk_i     (clk_i),
       .rst_ni    (rst_ni),
       .req_i     (vec_busy ? vfpu_req : fpu_req),
+      .strm_i    (vfpu_strm),
+      .strm_done_o (vfpu_sdone),
       .ack_i     (vec_busy || ex_advance),
       .kill_i    (trap_take),
       .done_o    (fpu_done),
@@ -1325,6 +1327,8 @@ module slop_core import slop_pkg::*, slop_cache_pkg::*; #(
       .sat_o     (vec_sat),
       .fflags_o  (vec_fflags),
       .fpu_req_o    (vfpu_req),
+      .fpu_strm_o   (vfpu_strm),
+      .fpu_sdone_i  (vfpu_sdone),
       .fpu_op_o     (vfpu_op),
       .fpu_fmt_d_o  (vfpu_fmt_d),
       .fpu_rm_o     (vfpu_rm),

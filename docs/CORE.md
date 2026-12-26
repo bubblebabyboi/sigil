@@ -604,11 +604,19 @@ for `vfrec7`/`vfrsqrt7` a two-cycle estimate in the vector
 unit (`unpack`, register, `fp_est_fin`). Every sub-step result
 is registered before use, so the FP datapath never chains
 into the vector write-back. A sub-step takes the scalar
-latency of that operation plus one cycle (e.g. `vfadd` 6
-cycles per active element, `vfdiv.vv`/`vfsqrt.v` 18 (e32) /
+latency of that operation plus one cycle (e.g. `vfdiv.vv`/`vfsqrt.v` 18 (e32) /
 33 (e64), `vfwmacc` 16, estimates 3); inactive (masked-off)
 elements skip the FPU. Simulation asserts each sub-step result
 against `fp_eval`/`fp_estimate` on the issued operands.
+
+Streaming (#112): `vfadd`, `vfsub`, `vfrsub`, `vfmul` and the
+single-width `vfmacc` family do not hold S2. All elements of an
+instruction run the same operation, so they follow each other
+through the FPU's stage registers, one per cycle (`fpu_strm_o`),
+and come out in order after the scalar latency (`fpu_sdone_i`).
+A small queue (`sf_q`) keeps their write addresses, and `done`
+waits until it is empty. Compares, min/max, conversions, divide,
+square root, widening forms and reductions still take sub-steps.
 
 Read-ahead safety: S0 reads up to three elements ahead of
 the write in S3 (four with the `SRAM_OREG` stage R). For every source/destination overlap RVV

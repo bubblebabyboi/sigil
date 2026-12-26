@@ -961,6 +961,27 @@ int main(int argc, char** argv) {
         CHECK(flast == 0x00);
       }
     }
+    // Flags add up over a whole streamed instruction (#112): the first
+    // element is invalid (inf - inf), the third overflows, the rest are
+    // exact, and masked-off elements leave nothing.
+    {
+      G a{}, b{}, old{}, mk{};
+      for (int i = 0; i < 8; i++) {
+        SetEl(a, i, 64, dbits(double(i)));
+        SetEl(b, i, 64, dbits(1.0));
+      }
+      SetEl(a, 0, 64, 0x7ff0000000000000ull); SetEl(b, 0, 64, 0xfff0000000000000ull);
+      SetEl(a, 2, 64, 0x7fefffffffffffffull); SetEl(b, 2, 64, 0x7fefffffffffffffull);
+      G got = frun(FBIN, VV, D64, 8, 0, true, 0, 0, a, b, old, mk);
+      CHECK(GetEl(got, 0, 64) == 0x7ff8000000000000ull);
+      CHECK(GetEl(got, 2, 64) == 0x7ff0000000000000ull);
+      CHECK(GetEl(got, 7, 64) == dbits(8.0));
+      CHECK(flast == 0x15);                       // NV, OF, NX
+      mk.w[0] = 0xfa;                             // elements 0 and 2 off
+      got = frun(FBIN, VV, D64, 8, 0, false, 0, 0, a, b, old, mk);
+      CHECK(GetEl(got, 0, 64) == 0 && GetEl(got, 1, 64) == dbits(2.0));
+      CHECK(flast == 0);
+    }
     // Widening-op fflags include the source-conversion step: an
     // sNaN source raises NV only in its conversion (the operation
     // then sees a quiet NaN); inexact comes from the operation.

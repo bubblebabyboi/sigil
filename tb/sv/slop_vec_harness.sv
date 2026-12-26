@@ -52,6 +52,7 @@ module slop_vec_harness (
   logic [63:0] u_wd;
   logic        tb_own;
   logic        f_req, f_d, f_done;
+  logic         f_strm, f_sdone;
   logic [4:0]  f_op, f_flags;
   logic [2:0]  f_rm;
   logic [1:0]  f_aux;
@@ -133,6 +134,8 @@ module slop_vec_harness (
       .sat_o     (sat_o),
       .fflags_o  (fflags_o),
       .fpu_req_o    (f_req),
+      .fpu_strm_o   (f_strm),
+      .fpu_sdone_i  (f_sdone),
       .fpu_op_o     (f_op),
       .fpu_fmt_d_o  (f_d),
       .fpu_rm_o     (f_rm),
@@ -149,6 +152,8 @@ module slop_vec_harness (
       .clk_i     (clk_i),
       .rst_ni    (rst_ni),
       .req_i     (f_req),
+      .strm_i    (f_strm),
+      .strm_done_o (f_sdone),
       .ack_i     (1'b1),
       .kill_i    (kill_i),
       .done_o    (f_done),

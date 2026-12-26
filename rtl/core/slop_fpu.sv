@@ -11,11 +11,18 @@
 // busy); fp_eval chains the same functions combinationally as
 // the simulation reference.
 //
-// Why multi-cycle rather than pipelined: the in-order core
-// holds an FP instruction in EX until it completes (no
-// out-of-order completion or scoreboard), so a pipelined FPU
-// would never have a second op in flight; an FSM over shared
-// stage registers gives the same throughput with less area.
+// Why an FSM: the in-order core holds an FP instruction in EX until
+// it completes, so scalar code never has a second op in flight.
+//
+// Streaming (#112): the vector unit does. All elements of one vector
+// instruction run the same op, format and rounding mode, so add, sub,
+// mul and the FMA family can follow each other through the same stages,
+// one per cycle, without two of them ever wanting the same register.
+// strm_i issues one while the FSM is idle; sv_* mark the stages that
+// hold one, and strm_done_o presents the results in order, with no
+// back-pressure. Latency is that of the table below. Special results
+// (known in EX1) travel along (sx_*). A different op may only follow
+// once the stream has drained.
 //
 // Stage sequence (cycle 0 = the cycle the op is in EX with
 // req_i high and the FPU idle; latency = cycles in EX):
@@ -54,6 +61,8 @@ module slop_fpu import slop_fpu_pkg::*; (
     input  wire         clk_i,
     input  wire         rst_ni,
     input  wire         req_i,
+    input  wire         strm_i,      // issue a streamed op (never with req_i)
+    output wire         strm_done_o, // result_o/flags_o are a streamed op's
     input  wire         ack_i,
     input  wire         kill_i,
     input  wire  [4:0]  op_i,
@@ -99,15 +108,52 @@ module slop_fpu import slop_fpu_pkg::*; (
 
   fp_special_t     sp;
   fp_eval_result_t rnd_out, f2i_out;
-  fp_op_t          prod_op;
 
   assign sp      = fp_special(op_q, d_q, ua_q, ub_q, uc_q, aux_q);
   assign rnd_out = fp_round(rnd_q, d_q, rm_q);
   assign f2i_out = f2i_s2(f2i_q, aux_q);
-  // FMA: the product parked in sum_q (as fop_sum) re-enters as
-  // the first align operand.
-  assign prod_op = '{sign: sum_q.sign, exp: sum_q.exp,
-                     sig: sum_q.mag[125:20]};
+  // Multiply stages: sign and exponent of the product and the FMA
+  // addend are computed in EX1 and move with the partial products.
+  /* verilator lint_off UNUSEDSIGNAL */
+  fp_op_t      ph;                     // sign and exp only
+  /* verilator lint_on UNUSEDSIGNAL */
+  fp_op_t      c_op, prod_op, pr_q;
+  logic        ph_sign_q;
+  logic signed [15:0] ph_exp_q;
+  fp_op_t      c1_q, c2_q;             // addend in MUL2, ALIGN
+  assign ph = fop_prod(op_q, ua_q, ub_q, 106'd0);
+  assign c_op = fop_unp(uc_q, fma_neg_c(op_q));
+  assign prod_op = '{sign: ph_sign_q, exp: ph_exp_q, sig: fp_mul_sum(pp_q)};
+
+  // Streamed ops: which stage holds one, and its special result.
+  logic        op_add, op_mul;
+  logic        sv_ex1_q, sv_mul2_q, sv_align_q, sv_add_q, sv_norm_q, sv_round_q;
+  fp_special_t sx_mul2_q, sx_align_q, sx_add_q, sx_norm_q, sx_round_q;
+  assign op_add = (op_q == FPU_ADD) || (op_q == FPU_SUB);
+  assign op_mul = (op_q == FPU_MUL);
+  assign strm_done_o = sv_round_q;
+  always_ff @(posedge clk_i or negedge rst_ni) begin
+    if (!rst_ni) begin
+      {sv_ex1_q, sv_mul2_q, sv_align_q, sv_add_q, sv_norm_q, sv_round_q} <= '0;
+    end else if (kill_i) begin
+      {sv_ex1_q, sv_mul2_q, sv_align_q, sv_add_q, sv_norm_q, sv_round_q} <= '0;
+    end else begin
+      sv_ex1_q   <= strm_i;
+      sv_mul2_q  <= sv_ex1_q && !op_add;
+      sv_align_q <= sv_mul2_q && !op_mul;
+      sv_add_q   <= sv_align_q || (sv_ex1_q && op_add);
+      sv_norm_q  <= sv_add_q || (sv_mul2_q && op_mul);
+      sv_round_q <= sv_norm_q;
+    end
+  end
+  always_ff @(posedge clk_i) begin
+    sx_mul2_q  <= sp;
+    sx_align_q <= sx_mul2_q;
+    sx_add_q   <= op_add ? sp : sx_align_q;
+    sx_norm_q  <= op_mul ? sx_mul2_q : sx_add_q;
+    sx_round_q <= sx_norm_q;
+  end
+
   localparam int DsCycD = FPU_DS_N_D / FPU_DS_BITS;  // cycles in ITER
   localparam int DsCycS = FPU_DS_N_S / FPU_DS_BITS;
   // ITER cycle counter, sized for the longest (binary64) count.
@@ -155,6 +201,10 @@ module slop_fpu import slop_fpu_pkg::*; (
       S_HOLD: done_o = 1'b1;
       default: ;
     endcase
+    if (sv_round_q) begin
+      result_o = sx_round_q.hit ? sx_round_q.result : rnd_out.result;
+      flags_o = sx_round_q.hit ? sx_round_q.flags : rnd_out.flags;
+    end
   end
 
   always_comb begin
@@ -194,39 +244,46 @@ module slop_fpu import slop_fpu_pkg::*; (
     else         state_q <= state_d;
   end
 
-  // Stage registers (no reset needed: each is written before
-  // the state that reads it).
+  // Stage registers (no reset needed: each is written before the
+  // stage that reads it). Each stage computes every cycle from the one
+  // before it; an FSM op and a stream only read what is theirs.
   always_ff @(posedge clk_i) begin
-    unique case (state_q)
-      S_IDLE: if (req_i) begin
-        op_q  <= op_i;
-        d_q   <= fmt_d_i;
-        rm_q  <= rm_i;
-        aux_q <= aux_i;
-        ua_q  <= unpack(a_i, (op_i == FPU_F2F) ? !fmt_d_i : fmt_d_i);
-        ub_q  <= unpack(b_i, fmt_d_i);
-        uc_q  <= unpack(c_i, fmt_d_i);
-        sum_q <= i2f_sum(a_i, aux_i);
-      end
-      S_EX1: begin
-        al_q  <= fp_align(fop_unp(ua_q, 1'b0), fop_unp(ub_q, op_q == FPU_SUB));
-        pp_q  <= fp_mul_pp(ua_q.sig, ub_q.sig);
-        ds_q  <= ds_init(op_q == FPU_SQRT, ua_q, ub_q);
-        cnt_q <= '0;
-        f2i_q <= f2i_s1(ua_q, rm_q);
-        rnd_q <= f2f_rnd(ua_q);
-      end
-      S_MUL2:  sum_q <= fop_sum(fop_prod(op_q, ua_q, ub_q, fp_mul_sum(pp_q)));
-      S_ALIGN: al_q <= fp_align(prod_op, fop_unp(uc_q, fma_neg_c(op_q)));
-      S_ADD:   sum_q <= fp_addsub(al_q, rm_q);
-      S_NORM:  rnd_q <= fp_norm(sum_q);
-      S_ITER: begin
-        ds_q  <= ds_next;
-        cnt_q <= cnt_q + 1'b1;
-      end
-      S_DSFIN: rnd_q <= ds_fin(ds_q, d_q);
-      default: ;
-    endcase
+    if (((state_q == S_IDLE) && req_i) || strm_i) begin
+      op_q  <= op_i;
+      d_q   <= fmt_d_i;
+      rm_q  <= rm_i;
+      aux_q <= aux_i;
+      ua_q  <= unpack(a_i, (op_i == FPU_F2F) ? !fmt_d_i : fmt_d_i);
+      ub_q  <= unpack(b_i, fmt_d_i);
+      uc_q  <= unpack(c_i, fmt_d_i);
+    end
+    // EX1
+    pp_q      <= fp_mul_pp(ua_q.sig, ub_q.sig);
+    ph_sign_q <= ph.sign;
+    ph_exp_q  <= ph.exp;
+    c1_q      <= c_op;
+    if (state_q == S_EX1) begin
+      ds_q  <= ds_init(op_q == FPU_SQRT, ua_q, ub_q);
+      cnt_q <= '0;
+      f2i_q <= f2i_s1(ua_q, rm_q);
+    end
+    // MUL2
+    pr_q <= prod_op;
+    c2_q <= c1_q;
+    // EX1 of an add, or ALIGN of an FMA
+    al_q <= op_add ? fp_align(fop_unp(ua_q, 1'b0), fop_unp(ub_q, op_q == FPU_SUB))
+                   : fp_align(pr_q, c2_q);
+    // Magnitude: ADD, MUL2 of a multiply, or an integer to convert
+    if ((state_q == S_IDLE) && req_i) sum_q <= i2f_sum(a_i, aux_i);
+    else sum_q <= op_mul ? fop_sum(prod_op) : fp_addsub(al_q, rm_q);
+    // Input of ROUND
+    if (state_q == S_EX1)        rnd_q <= f2f_rnd(ua_q);
+    else if (state_q == S_DSFIN) rnd_q <= ds_fin(ds_q, d_q);
+    else                         rnd_q <= fp_norm(sum_q);
+    if (state_q == S_ITER) begin
+      ds_q  <= ds_next;
+      cnt_q <= cnt_q + 1'b1;
+    end
     if (done_o && !ack_i) begin
       res_q <= result_o;
       flg_q <= flags_o;
@@ -260,6 +317,33 @@ module slop_fpu import slop_fpu_pkg::*; (
       $error("slop_fpu: op %0d d=%0d rm=%0d a=%h b=%h c=%h: got %h/%h, fp_eval %h/%h",
              chk_op, chk_d, chk_rm, chk_a, chk_b, chk_c, result_o, flags_o,
              chk_ref.result, chk_ref.flags);
+  end
+  // Streamed ops: the same check, in issue order.
+  logic [2:0]      chk_wp, chk_rp;
+  fp_eval_result_t chk_sq [8];
+  always @(posedge clk_i or negedge rst_ni) begin
+    if (!rst_ni) begin
+      chk_wp <= 3'd0;
+      chk_rp <= 3'd0;
+    end else if (kill_i) begin
+      chk_wp <= 3'd0;
+      chk_rp <= 3'd0;
+    end else begin
+      if (strm_i) begin
+        chk_sq[chk_wp] <= fp_eval(op_i, fmt_d_i, rm_i, a_i, b_i, c_i, aux_i);
+        chk_wp <= chk_wp + 3'd1;
+        if (req_i || (state_q != S_IDLE))
+          $error("slop_fpu: streamed op while the FSM is in use");
+        if ((op_i != op_q || fmt_d_i != d_q || rm_i != rm_q) && (chk_wp != chk_rp))
+          $error("slop_fpu: stream changes its operation in flight");
+      end
+      if (strm_done_o) begin
+        chk_rp <= chk_rp + 3'd1;
+        if (chk_sq[chk_rp] != {result_o, flags_o})
+          $error("slop_fpu: streamed op %0d d=%0d: got %h/%h, fp_eval %h/%h", op_q, d_q,
+                 result_o, flags_o, chk_sq[chk_rp].result, chk_sq[chk_rp].flags);
+      end
+    end
   end
 `endif
 

@@ -61,7 +61,7 @@ module slop_vec_fpu_synth (
     output logic [63:0]  s_result_o,
     output logic [4:0]   s_flags_o
 );
-  logic        f_req, f_d;
+  logic        f_req, f_d, f_strm, f_sdone;
   logic [4:0]  f_op;
   logic [2:0]  f_rm;
   logic [1:0]  f_aux;
@@ -73,12 +73,13 @@ module slop_vec_fpu_synth (
       .ld_a_o, .ld_b_o, .ld_c_o, .re_a_o, .raddr_a_o, .rdata_a_i, .re_b_o, .raddr_b_o, .rdata_b_i,
       .re_c_o, .raddr_c_o, .rdata_c_i, .v0_i, .we_o, .waddr_o, .wbe_o,
       .wdata_o, .busy_o, .done_o, .scalar_o, .sat_o, .fflags_o,
-      .fpu_req_o(f_req), .fpu_op_o(f_op), .fpu_fmt_d_o(f_d), .fpu_rm_o(f_rm),
+      .fpu_req_o(f_req), .fpu_strm_o(f_strm), .fpu_sdone_i(f_sdone), .fpu_op_o(f_op), .fpu_fmt_d_o(f_d), .fpu_rm_o(f_rm),
       .fpu_a_o(f_a), .fpu_b_o(f_b), .fpu_c_o(f_c), .fpu_aux_o(f_aux),
       .fpu_done_i(s_done_o), .fpu_result_i(s_result_o), .fpu_flags_i(s_flags_o));
   slop_fpu u_fpu (
       .clk_i, .rst_ni,
       .req_i   (busy_o ? f_req : s_req_i),
+      .strm_i  (f_strm), .strm_done_o(f_sdone),
       .ack_i   (busy_o || s_ack_i),
       .kill_i,
       .done_o  (s_done_o),
