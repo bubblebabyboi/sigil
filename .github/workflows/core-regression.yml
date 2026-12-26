@@ -27,6 +27,11 @@ permissions:
 env:
   COV: "0"
   BJOBS: "4"
+  # Verilator runs the C++ compiler through ccache: the testbenches share
+  # the Verilator runtime, and unchanged RTL generates the same C++.
+  OBJCACHE: ccache
+  CCACHE_MAXSIZE: 200M
+  CCACHE_SLOPPINESS: pch_defines,time_macros
 
 concurrency:
   # PRs: one group per branch (superseded runs cancelled). main: one group
@@ -37,10 +42,10 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  core-tbs:
-    name: Verilator unit + directed core TBs
+  unit-tbs:
+    name: Unit TBs
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 30
     steps:
       - name: Check out Slopcore
         uses: actions/checkout@v4
@@ -52,42 +57,104 @@ jobs:
           ref: a0c6494cdc11865811dec815d5c0049fba9d82a8
           path: third_party/berkeley-softfloat-3
 
-      - name: Install Verilator and RISC-V toolchain
+      - name: Install Verilator
         run: |
           sudo apt-get update
-          sudo apt-get install -y verilator gcc-riscv64-unknown-elf \
-            build-essential python3
+          sudo apt-get install -y verilator ccache build-essential python3
           verilator --version
-          riscv64-unknown-elf-gcc --version
+
+      - name: Cache compiled C++
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ccache
+          key: ccache-unit-${{ github.sha }}
+          restore-keys: ccache-unit-
 
       - name: Run unit TBs
         shell: bash
         run: |
           set -o pipefail
+          ccache -z
           make -C sim -j4 --output-sync=target BJOBS=1 alu muldiv muldiv_mc \
             decoder regfile csr plic mmu fpu bext rvc vec icache dcache \
             2>&1 | tee build-ci-unit.log
           grep -E "TB PASS" build-ci-unit.log >> "$GITHUB_STEP_SUMMARY"
+          ccache -s
 
-      - name: Run directed core tests (PR subset, or all of them on main)
-        shell: bash
-        env:
-          SUITE: ${{ github.event_name == 'pull_request' && 'core-quick' || 'core-par' }}
-        run: |
-          set -o pipefail
-          make -C sim "$SUITE" 2>&1 | tee build-ci-core.log
-          grep -E "directed suite" build-ci-core.log >> "$GITHUB_STEP_SUMMARY"
-
-      - name: Upload core TB logs
+      - name: Upload unit TB log
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: core-tbs-${{ github.sha }}
-          path: |
-            build-ci-unit.log
-            build-ci-core.log
+          name: unit-tbs-${{ github.sha }}
+          path: build-ci-unit.log
           if-no-files-found: warn
           retention-days: 30
+
+  directed:
+    name: Directed core tests (${{ matrix.suite }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        # Pull requests: the subset. Otherwise every run, once with the
+        # core's L1 caches on and random memory timing, once with them off.
+        suite: ${{ fromJSON(github.event_name == 'pull_request' && '["core-quick"]' || '["core-par-rand", "core-par-nocache"]') }}
+    steps:
+      - name: Check out Slopcore
+        uses: actions/checkout@v4
+
+      - name: Install Verilator and RISC-V toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y verilator ccache gcc-riscv64-unknown-elf \
+            build-essential python3
+          verilator --version
+          riscv64-unknown-elf-gcc --version
+
+      - name: Cache compiled C++
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ccache
+          key: ccache-core-${{ matrix.suite }}-${{ github.sha }}
+          restore-keys: ccache-core-
+
+      - name: Run directed core tests
+        shell: bash
+        env:
+          SUITE: ${{ matrix.suite }}
+        run: |
+          set -o pipefail
+          ccache -z
+          make -C sim "$SUITE" 2>&1 | tee build-ci-core.log
+          grep -E "directed suite" build-ci-core.log >> "$GITHUB_STEP_SUMMARY"
+          ccache -s
+
+      - name: Upload core TB log
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: directed-${{ matrix.suite }}-${{ github.sha }}
+          path: build-ci-core.log
+          if-no-files-found: warn
+          retention-days: 30
+
+  # The check branch protection requires on main. It keeps this name and
+  # passes only if every job above did.
+  core-tbs:
+    name: Verilator unit + directed core TBs
+    if: always()
+    needs: [unit-tbs, directed]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Require every job to have passed
+        env:
+          UNIT: ${{ needs.unit-tbs.result }}
+          DIRECTED: ${{ needs.directed.result }}
+        run: |
+          echo "unit TBs: $UNIT, directed tests: $DIRECTED"
+          [ "$UNIT" = success ] && [ "$DIRECTED" = success ]
 
   riscv-tests-smoke:
     name: riscv-tests smoke subset on the core
@@ -108,9 +175,16 @@ jobs:
       - name: Install Verilator and RISC-V toolchain
         run: |
           sudo apt-get update
-          sudo apt-get install -y verilator gcc-riscv64-unknown-elf \
+          sudo apt-get install -y verilator ccache gcc-riscv64-unknown-elf \
             build-essential python3
           verilator --version
+
+      - name: Cache compiled C++
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ccache
+          key: ccache-core-smoke-${{ github.sha }}
+          restore-keys: ccache-core-
 
       - name: Build core harness
         run: make -C sim ../build/sim/core_tb
@@ -153,7 +227,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y z3 curl git make python3 verilator \
-            build-essential
+            build-essential ccache
           curl https://mise.run | sh
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
           verilator --version
