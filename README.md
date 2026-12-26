@@ -255,7 +255,7 @@ on a branch and merges to `main` only with its gates and evidence.
 | [#71 SDK](https://github.com/bubblebabyboi/slopcore/issues/71) | Planned: one command to build, run and debug from your own computer |
 | [#72 Networking](https://github.com/bubblebabyboi/slopcore/issues/72) | Planned: Ethernet, TCP/UDP, SSH, HTTPS, email, text messages |
 | [#114 CSRs in SystemRDL](https://github.com/bubblebabyboi/slopcore/issues/114) | Planned |
-| [#115 Wall-clock timer](https://github.com/bubblebabyboi/slopcore/issues/115) | Planned |
+| [#115 Wall-clock timer](https://github.com/bubblebabyboi/slopcore/issues/115) | Built and exact in simulation; still to be measured on the FPGA |
 | [#25 Crypto engine](https://github.com/bubblebabyboi/slopcore/issues/25) | **Dropped**: engine removed, SSH and HTTPS use the CPU's AES, SHA-2 and multiply instructions |
 | [#24 Verification + CI](https://github.com/bubblebabyboi/slopcore/issues/24) | **Done** |
 | [#18 Core + software](https://github.com/bubblebabyboi/slopcore/issues/18) | RV64GCV feature set complete |
