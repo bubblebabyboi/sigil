@@ -139,9 +139,12 @@ module slop_core import slop_pkg::*, slop_cache_pkg::*; #(
   logic [63:0] trap_target;
   logic [1:0]  trap_priv_unused;
   logic        pmp_allow_fetch, pmp_allow_data, pmp_allow_walk;
+  logic [2:0]  pmp_rdy;           // the verdict is known: fetch, data, walker
 
   // MMU (instantiated after MEM; signals declared here for IF)
   logic [63:0] mmu_if_pa, mmu_d_pa;
+  // *_ok: translated, and the PMP verdict for the address is known.
+  logic        mmu_if_xl, mmu_d_xl;   // translated
   logic        mmu_if_ok, mmu_if_fault, mmu_if_fault_page;
   logic        mmu_d_ok, mmu_d_fault, mmu_d_fault_page;
   logic        mmu_if_fault_guest, mmu_d_fault_guest;
@@ -218,6 +221,7 @@ module slop_core import slop_pkg::*, slop_cache_pkg::*; #(
   // mmu_if_ok: while a walk is in flight if_pa_o still carries
   // the raw VA, which may be a high canonical address.
   logic fetch_pa_illegal;
+  assign mmu_if_ok = mmu_if_xl && pmp_rdy[0];
   assign fetch_pa_illegal = mmu_if_ok && |mmu_if_pa[63:56];
   // IALIGN=16 (C extension): only translation and PMP faults
   // remain at fetch.
@@ -307,7 +311,14 @@ module slop_core import slop_pkg::*, slop_cache_pkg::*; #(
   logic [51:0] pgv_vpn_q;
   logic        fpa_v_q, fpa_allow, fpa_set, pgv_v_q, pgv_ok_q, pgv_match, pg_ok;
   assign pgv_match = (pgv_vpn_q == pc_q[63:12]) && (fpa_v_q || pgv_v_q);
-  assign pg_ok = tb_hit || (pgv_match && (fpa_v_q ? fpa_allow : pgv_ok_q));
+  // FPGA_TIMING: the PMP table gives the verdict of the page being
+  // fetched from along with its translation; the register serves while
+  // the second half of an instruction is fetched (straddle_q).
+  if (FPGA_TIMING) begin : g_pg_tab
+    assign pg_ok = tb_hit || (straddle_q ? (pgv_match && pgv_ok_q) : (mmu_if_ok && fpa_allow));
+  end else begin : g_pg_reg
+    assign pg_ok = tb_hit || (pgv_match && (fpa_v_q ? fpa_allow : pgv_ok_q));
+  end
   assign fpa_set = mmu_if_ok && !fetch_fault && !straddle_q && !pgv_match;
 
   logic ifq_demand, ifq_ahead;
@@ -2116,6 +2127,7 @@ module slop_core import slop_pkg::*, slop_cache_pkg::*; #(
   // A/D update would mark a page for a store never performed (#80).
   assign data_xlate = data_access && !vls_misalign;
   assign mem_trans_fault = data_access && mmu_d_fault;
+  assign mmu_d_ok = mmu_d_xl && pmp_rdy[1];
   // PMP denial, or a physical address outside the 56-bit map.
   assign mem_pmp_fault = data_access && mmu_d_ok &&
                          (!pmp_allow_data || |mmu_d_pa[63:56]) &&
@@ -2180,10 +2192,10 @@ module slop_core import slop_pkg::*, slop_cache_pkg::*; #(
   end else begin : g_port_sel_off
     assign mem_port_sel = mem_issue;
   end
-  assign walk_issue = walk_req && pmp_allow_walk && !dq_pend_q &&
+  assign walk_issue = walk_req && pmp_rdy[2] && pmp_allow_walk && !dq_pend_q &&
                       (!mem_needs_port || walk_lock) && !trap_fire && !freeze &&
                       !(FPGA_TIMING && mem_port_sel);
-  assign walk_skip = walk_req && !pmp_allow_walk && !dq_pend_q &&
+  assign walk_skip = walk_req && pmp_rdy[2] && !pmp_allow_walk && !dq_pend_q &&
                      (!mem_needs_port || walk_lock) && !trap_fire && !freeze;
   assign walk_rsp = drsp_valid_i && dq_pend_q && dq_walk_q && !dq_drop_q;
   assign walk_grant = walk_skip || walk_rsp;
@@ -2682,6 +2694,8 @@ module slop_core import slop_pkg::*, slop_cache_pkg::*; #(
       .mstatus_o     (csr_mstatus),
       .xret_pc_o     (xret_pc),
       .retire_i      ({retire1, retire0}),
+      .pmp_vld_i     ({walk_req, data_access && mmu_d_xl, mmu_if_xl}),
+      .pmp_rdy_o     (pmp_rdy),
       .pmp_addr_a_i  (mmu_if_pa),
       .pmp_acc_a_i   (2'd2),
       .pmp_priv_a_i  (priv),
@@ -2781,7 +2795,7 @@ module slop_core import slop_pkg::*, slop_cache_pkg::*; #(
       .if_priv_i        (priv),
       .if_virt_i        (virt),
       .if_pa_o          (mmu_if_pa),
-      .if_ok_o          (mmu_if_ok),
+      .if_ok_o          (mmu_if_xl),
       .if_fault_o       (mmu_if_fault),
       .if_fault_page_o  (mmu_if_fault_page),
       .if_fault_guest_o (mmu_if_fault_guest),
@@ -2794,7 +2808,7 @@ module slop_core import slop_pkg::*, slop_cache_pkg::*; #(
       .d_valid_i        (data_xlate),
       .d_done_i         (!freeze && !mem_stall),
       .d_pa_o           (mmu_d_pa),
-      .d_ok_o           (mmu_d_ok),
+      .d_ok_o           (mmu_d_xl),
       .d_fault_o        (mmu_d_fault),
       .d_fault_page_o   (mmu_d_fault_page),
       .d_fault_guest_o  (mmu_d_fault_guest),
@@ -2987,7 +3001,7 @@ module slop_core import slop_pkg::*, slop_cache_pkg::*; #(
         fpa_q <= mmu_if_pa[55:12];
         pgv_vpn_q <= pc_q[63:12];
       end
-      if (fpa_v_q) pgv_ok_q <= fpa_allow;
+      if (FPGA_TIMING ? fpa_set : fpa_v_q) pgv_ok_q <= fpa_allow;
       if (tb_kill || fpa_set) pgv_v_q <= 1'b0;
       else if (fpa_v_q) pgv_v_q <= 1'b1;
       if (fb_kill) begin

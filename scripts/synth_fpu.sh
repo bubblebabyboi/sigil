@@ -35,7 +35,7 @@ case "$TOP" in
        $RTL/slop_fpu_pkg.sv $RTL/slop_fpu.sv $RTL/slop_bext_pkg.sv \
        $RTL/slop_bext.sv $RTL/slop_vregfile.sv $RTL/slop_vec_pkg.sv \
        $RTL/slop_vec.sv $RTL/slop_rvc.sv $RTL/slop_decoder.sv \
-       $RTL/slop_csr.sv $RTL/slop_mmu.sv $RTL/slop_core.sv" ;;
+       $RTL/slop_pmp.sv $RTL/slop_csr.sv $RTL/slop_mmu.sv $RTL/slop_core.sv" ;;
 esac
 # SKIP_SYNTH=1 re-runs only the STA on the existing netlist;
 # SV2V_FLAGS passes extra defines (e.g. -DSLOP_FPU_DS_BITS=1).

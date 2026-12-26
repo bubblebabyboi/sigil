@@ -91,6 +91,7 @@ int main(int argc, char** argv) {
   d->irq_s_timer_i = 0;
   d->irq_s_ext_i = 0;
   d->retire_i = 0;
+  d->pmp_vld_i = 0;
   d->pmp_addr_a_i = 0;
   d->pmp_acc_a_i = 0;
   d->pmp_priv_a_i = 0;
@@ -387,10 +388,16 @@ int main(int argc, char** argv) {
   wr(0x302, 0);
 
   // PMP: no entries -> M allowed, S/U denied.
+  bool pmp_late = false;  // a verdict that never came
   auto pmp_a = [&](uint64_t addr, int acc, int priv) {
     d->pmp_addr_a_i = addr;
     d->pmp_acc_a_i = static_cast<uint8_t>(acc);
     d->pmp_priv_a_i = static_cast<uint8_t>(priv);
+    d->pmp_vld_i = 1;
+    d->eval();
+    for (int i = 0; i < 4 && !(d->pmp_rdy_o & 1); ++i) tick();
+    d->pmp_vld_i = 0;
+    if (!(d->pmp_rdy_o & 1)) pmp_late = true;
     d->eval();
     return d->pmp_allow_a_o != 0;
   };
@@ -449,6 +456,7 @@ int main(int argc, char** argv) {
   CHECK(rd(0x3B4) == (0xB0000ull >> 2));
   CHECK(pmp_a(0xB0000, 0, 1));   // TOR R
   CHECK(!pmp_a(0xB0000, 1, 1));  // TOR W denied
+  CHECK(!pmp_late);
 
   // Remaining CSR storage + read-only identity registers.
   // Sdtrig stub: zero triggers — CSRs exist, read 0, ignore writes.
@@ -846,6 +854,112 @@ int main(int argc, char** argv) {
   d->vset_vlmax_i = 0;
   d->eval();
   CHECK(d->vl_o == 32 && rd(0xC20) == 32);
+
+  // PMP verdicts of all three ports against a model written from the
+  // specification: random entries whose bounds lie at and around word,
+  // 4 KiB and 2 MiB edges, accesses around the same edges. With
+  // FPGA_TIMING the verdicts come from a table, so configurations also
+  // change under a warm table.
+  {
+    uint64_t seed = 0x5eed151;
+    auto rnd = [&](uint64_t n) {
+      seed ^= seed << 13; seed ^= seed >> 7; seed ^= seed << 17;
+      return seed % n;
+    };
+    uint8_t cfg[16];
+    uint64_t adr[16];
+    auto model = [&](uint64_t pa, int acc, bool m, bool wide) {
+      const uint64_t w0 = wide ? (pa >> 3) << 1 : pa >> 2, w1 = wide ? w0 + 1 : w0;
+      for (int i = 0; i < 16; ++i) {
+        const int mode = (cfg[i] >> 3) & 3;
+        uint64_t lo = 0, hi = 0;
+        if (mode == 1) { lo = i ? adr[i - 1] : 0; hi = adr[i]; }
+        if (mode == 2) { lo = adr[i]; hi = lo + 1; }
+        if (mode == 3) {
+          uint64_t size = 2;
+          for (uint64_t a = adr[i]; a & 1; a >>= 1) size *= 2;
+          lo = adr[i] & ~(size - 1); hi = lo + size;
+        }
+        const bool h0 = w0 >= lo && w0 < hi, h1 = w1 >= lo && w1 < hi;
+        if (!h0 && !h1) continue;
+        if (h0 != h1) return false;
+        if (m && !(cfg[i] & 0x80)) return true;
+        const bool r = cfg[i] & 1, w = cfg[i] & 2, x = cfg[i] & 4;
+        return acc == 0 ? r : acc == 1 ? w : acc == 2 ? x : r && x;
+      }
+      return m;
+    };
+    const uint64_t kStep[] = {1, 2, 512, 1024, 4096, 1ull << 17, 1ull << 18, 1ull << 19};
+    auto near = [&]() {  // a word address near an edge
+      uint64_t a = 0x20000000ull + rnd(4) * kStep[rnd(8)] + rnd(3) * (1ull << 19);
+      return a + rnd(5) - 2;
+    };
+    uint64_t checks = 0, waits = 0;
+    for (int round = 0; round < 3000; ++round) {
+      if (round % 4 == 0) {  // a reset also drops the lock bits
+        d->rst_ni = 0; d->eval(); tick(); d->rst_ni = 1; d->eval();
+        for (int i = 0; i < 16; ++i) cfg[i] = 0, adr[i] = 0;
+      }
+      // Half of the time an access is waiting while the PMP changes: its
+      // verdict must be of the new state.
+      if (rnd(2)) {
+        d->pmp_vld_i = 7;
+        d->pmp_addr_a_i = near() * 4;
+        d->pmp_addr_b_i = near() * 4;
+        d->pmp_wide_b_i = 0;
+        for (int n = static_cast<int>(rnd(4)); n > 0; --n) tick();
+      }
+      for (int n = rnd(12) + 1; n > 0; --n) {
+        for (int t = static_cast<int>(rnd(4)); t > 0; --t) tick();
+        const int i = static_cast<int>(rnd(16));
+        const bool locked = (cfg[i] & 0x80) != 0;
+        if (rnd(2)) {
+          uint64_t a = near();
+          if (rnd(2)) a |= (1ull << rnd(22)) - 1;  // NAPOT sizes
+          wr(static_cast<uint16_t>(0x3B0 + i), a);
+          if (!locked && !(i < 15 && (cfg[i + 1] & 0x98) == 0x88)) adr[i] = a;
+        } else {
+          uint8_t c = static_cast<uint8_t>((rnd(8) == 0 ? 0x80 : 0) | rnd(32));
+          const uint16_t csr = i < 8 ? 0x3A0 : 0x3A2;
+          const int sh = 8 * (i % 8);
+          wr(csr, (rd(csr) & ~(0xffull << sh)) | (static_cast<uint64_t>(c) << sh));
+          if ((c & 3) == 2) c &= static_cast<uint8_t>(~6);  // W without R
+          if (!locked) cfg[i] = c;
+        }
+      }
+      for (int k = 0; k < 12; ++k) {
+        // 8-byte accesses are aligned: misaligned ones trap before this.
+        const bool keep = k == 0 && rnd(4) != 0;  // the access that was waiting
+        const uint64_t pa = keep ? d->pmp_addr_a_i : near() * 4 + rnd(4), pc = (near() * 4) & ~7ull;
+        const int aa = static_cast<int>(rnd(3)), ab = static_cast<int>(rnd(4)), ac = static_cast<int>(rnd(2));
+        const bool ma = rnd(3) == 0, mb = rnd(3) == 0, wb = !keep && rnd(2);
+        const uint64_t pb = keep ? d->pmp_addr_b_i : wb ? (near() * 4) & ~7ull : near() * 4 + rnd(4);
+        d->pmp_addr_a_i = pa; d->pmp_acc_a_i = static_cast<uint8_t>(aa); d->pmp_priv_a_i = ma ? 3 : rnd(2);
+        d->pmp_addr_b_i = pb; d->pmp_acc_b_i = static_cast<uint8_t>(ab); d->pmp_priv_b_i = mb ? 3 : rnd(2);
+        d->pmp_wide_b_i = wb;
+        d->pmp_addr_c_i = pc; d->pmp_acc_c_i = static_cast<uint8_t>(ac); d->pmp_priv_c_i = 1; d->pmp_wide_c_i = 1;
+        d->pmp_vld_i = 7;
+        d->eval();
+        int n = 0;
+        for (; n < 12 && d->pmp_rdy_o != 7; ++n) tick();
+        CHECK(d->pmp_rdy_o == 7);
+        waits += static_cast<uint64_t>(n);
+        CHECK((d->pmp_allow_a_o != 0) == model(pa, aa, ma, false));
+        CHECK((d->pmp_allow_b_o != 0) == model(pb, ab, mb, wb));
+        CHECK((d->pmp_allow_c_o != 0) == model(pc, ac, false, true));
+        d->pmp_page_d_i = pa >> 12; d->pmp_acc_a_i = 2; d->eval();
+        for (n = 0; n < 12 && d->pmp_rdy_o != 7; ++n) tick();
+        if (d->pmp_allow_d_o) {  // the whole page may be fetched
+          CHECK(model((pa & ~0xfffull) + 4 * rnd(1024), 2, ma, false));
+          CHECK(model(pa & ~0xfffull, 2, ma, false) && model(pa | 0xffcull, 2, ma, false));
+        }
+        checks += 3;
+      }
+      d->pmp_vld_i = 0;
+    }
+    std::printf("CSR TB PMP: %llu random verdicts, %llu cycles of waiting\n",
+                static_cast<unsigned long long>(checks), static_cast<unsigned long long>(waits));
+  }
 
   d->final();
   if (cov_path != nullptr) context.coveragep()->write(cov_path);

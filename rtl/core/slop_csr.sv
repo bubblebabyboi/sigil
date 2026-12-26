@@ -107,7 +107,11 @@ module slop_csr #(
     input  wire [9:0]  vl_wdata_i,
     output logic [1:0] vxrm_o,        // fixed-point rounding mode
     input  wire        vxsat_set_i,   // a fixed-point op saturated
-    // PMP checks (physical addresses, combinational)
+    // PMP checks (physical addresses). A verdict counts with its
+    // pmp_rdy_o bit (0 port a, 1 port b, 2 port c): always set without
+    // FPGA_TIMING; with it, pmp_vld_i asks for a verdict not known yet.
+    input  wire [2:0]  pmp_vld_i,
+    output logic [2:0] pmp_rdy_o,
     input  wire [63:0] pmp_addr_a_i,
     input  wire [1:0]  pmp_acc_a_i,   // 0 read 1 write 2 exec
     input  wire [1:0]  pmp_priv_a_i,
@@ -908,78 +912,6 @@ module slop_csr #(
     return allow;
   endfunction
 
-  // Parallel form of pmp_check (FPGA_TIMING, #53), same verdict:
-  // every entry's match and permission are computed side by side
-  // and the lowest-numbered match is picked by a mask (no match
-  // below it) instead of a 16-deep priority chain. TOR takes its
-  // lower bound from entry i-1's upper compare (a >= prev is
-  // !(a < prev)), so a port needs 16 magnitude comparators instead
-  // of 32. Written as vector reductions: an accumulating loop
-  // synthesizes back into a chain.
-  // 8-byte accesses (wide, #78): the second word a54o = a54 + 1
-  // (8-byte accesses are 8-byte aligned) reuses the magnitude
-  // compares (a54o < x iff a54 < x and x != a54o) and adds one
-  // 54-bit equality per entry (eqo), shared by NA4 and both TOR
-  // bounds (entry i-1's eqo is entry i's lower bound). The lowest
-  // entry matching either word decides; a split match (one word
-  // only) fails, also in M-mode. Proven equal to the serial
-  // pmp_check (#78).
-  /* verilator lint_off UNUSEDSIGNAL */
-  function automatic logic pmp_check_par(
-      input logic [63:0] addr,
-      input logic [1:0]  acc,
-      input logic [1:0]  priv,
-      input logic        wide);
-    logic [53:0] a54, a54o, enc, napot_mask;
-    logic [15:0] lt, eqo, ge_prev, ge_prev_o, hit, hit_o, any, part, perm, first;
-    a54 = addr[55:2];
-    a54o = {addr[55:3], 1'b1};
-    for (int i = 0; i < 16; i++) begin
-      lt[i] = (a54 < pmpaddr_q[i][53:0]);
-      eqo[i] = (pmpaddr_q[i][53:0] == a54o);
-    end
-    ge_prev[0] = 1'b1;
-    ge_prev_o[0] = 1'b1;
-    for (int i = 1; i < 16; i++) begin
-      ge_prev[i] = !lt[i-1];
-      ge_prev_o[i] = !lt[i-1] || eqo[i-1];
-    end
-    for (int i = 0; i < 16; i++) begin
-      enc = pmpaddr_q[i][53:0];
-      napot_mask = enc ^ (enc + 54'd1);
-      unique case (pmpcfg_q[i][4:3])
-        2'b00: begin                                                // OFF
-          hit[i] = 1'b0;
-          hit_o[i] = 1'b0;
-        end
-        2'b01: begin                                                // TOR
-          hit[i] = ge_prev[i] && lt[i];
-          hit_o[i] = ge_prev_o[i] && lt[i] && !eqo[i];
-        end
-        2'b10: begin                                                // NA4
-          hit[i] = (a54 == enc);
-          hit_o[i] = eqo[i];
-        end
-        default: begin                                              // NAPOT
-          hit[i] = ((a54 ^ enc) & ~napot_mask) == 54'd0;
-          hit_o[i] = hit[i];
-        end
-      endcase
-      if ((priv == PRIV_M) && !pmpcfg_q[i][7]) perm[i] = 1'b1;
-      else if (acc == 2'd0) perm[i] = pmpcfg_q[i][0];
-      else if (acc == 2'd1) perm[i] = pmpcfg_q[i][1];
-      else if (acc == 2'd3) perm[i] = pmpcfg_q[i][0] && pmpcfg_q[i][2];
-      else                  perm[i] = pmpcfg_q[i][2];
-    end
-    any = hit | (wide ? hit_o : 16'd0);
-    part = wide ? (hit ^ hit_o) : 16'd0;
-    for (int i = 0; i < 16; i++) begin
-      first[i] = any[i] && ((any & ((16'd1 << i) - 16'd1)) == 16'd0);
-    end
-    return ((priv == PRIV_M) && (any == 16'd0)) || |(first & perm & ~part);
-  endfunction
-  /* verilator lint_on UNUSEDSIGNAL */
-
   // Whether the PMP allows instruction fetch from all of a page. The
   // lowest-numbered entry that matches any byte of the page must match
   // all of it and permit. An entry may be taken to match when it does
@@ -1029,27 +961,58 @@ module slop_csr #(
     return ((priv == PRIV_M) && (any == 16'd0)) || |(first & perm & full);
   endfunction
   /* verilator lint_on UNUSEDSIGNAL */
-  assign pmp_allow_d_o = pmp_page_ok(pmp_page_d_i, pmp_priv_a_i);
-
-  if (FPGA_TIMING) begin : g_pmp_par
-    // Fetch: one 4-byte word per check.
-    assign pmp_allow_a_o = pmp_check_par(pmp_addr_a_i, pmp_acc_a_i, pmp_priv_a_i, 1'b0);
-    assign pmp_allow_b_o = pmp_check_par(pmp_addr_b_i, pmp_acc_b_i, pmp_priv_b_i, pmp_wide_b_i);
-    assign pmp_allow_c_o = pmp_check_par(pmp_addr_c_i, pmp_acc_c_i, pmp_priv_c_i, pmp_wide_c_i);
+  // FPGA_TIMING: the verdicts come from a table (slop_pmp, #151), and
+  // pmp_rdy_o says when. Off: worked out in the cycle of the access.
+  if (FPGA_TIMING) begin : g_pmp_tab
+    logic [15:0][7:0]  cfgs;
+    logic [15:0][53:0] addrs;
+    for (genvar i = 0; i < 16; i++) begin : g_e
+      assign cfgs[i] = pmpcfg_q[i];
+      assign addrs[i] = pmpaddr_q[i][53:0];
+    end
+    logic [2:0] block;
+    // Data first, then the page-table walker, then fetch.
+    slop_pmp u_pmp (
+        .clk_i, .rst_ni, .cfg_i(cfgs), .addr_i(addrs),
+        .kill_i(wr_en_i && (addr_i[11:7] == 5'b00111)),
+        .vld_i({pmp_vld_i[0], pmp_vld_i[2], pmp_vld_i[1]}),
+        .pa_i({pmp_addr_a_i[55:2], pmp_addr_c_i[55:2], pmp_addr_b_i[55:2]}),
+        .acc_i({pmp_acc_a_i, pmp_acc_c_i, pmp_acc_b_i}),
+        .m_i({pmp_priv_a_i == PRIV_M, pmp_priv_c_i == PRIV_M, pmp_priv_b_i == PRIV_M}),
+        .wide_i({1'b0, pmp_wide_c_i, pmp_wide_b_i}),
+        .rdy_o({pmp_rdy_o[0], pmp_rdy_o[2], pmp_rdy_o[1]}),
+        .allow_o({pmp_allow_a_o, pmp_allow_c_o, pmp_allow_b_o}),
+        .block_o(block));
+    assign pmp_allow_d_o = block[2];
+    /* verilator lint_off UNUSEDSIGNAL */
+    logic unused_pmp;
+    assign unused_pmp = ^{pmp_page_d_i, block[1:0]};
+    /* verilator lint_on UNUSEDSIGNAL */
 `ifndef SYNTHESIS
-    // Every cycle: the parallel verdict equals main's serial one.
+    // Every verdict handed out equals the one worked out in the cycle.
+    logic pmp_chk_q;
+    initial pmp_chk_q = 1'b0;
+    always @(posedge clk_i or negedge rst_ni) begin
+      if (!rst_ni) pmp_chk_q <= 1'b0;
+      else pmp_chk_q <= 1'b1;
+    end
     always_ff @(posedge clk_i) begin
-      if ((pmp_allow_a_o != pmp_check(pmp_addr_a_i, pmp_acc_a_i, pmp_priv_a_i, 1'b0)) ||
-          (pmp_allow_b_o != pmp_check(pmp_addr_b_i, pmp_acc_b_i, pmp_priv_b_i, pmp_wide_b_i)) ||
-          (pmp_allow_c_o != pmp_check(pmp_addr_c_i, pmp_acc_c_i, pmp_priv_c_i, pmp_wide_c_i)))
-        $error("slop_csr: parallel PMP verdict differs from pmp_check");
+      if (pmp_chk_q &&
+          ((pmp_rdy_o[0] && (pmp_allow_a_o != pmp_check(pmp_addr_a_i, pmp_acc_a_i, pmp_priv_a_i, 1'b0))) ||
+           (pmp_rdy_o[1] && (pmp_allow_b_o != pmp_check(pmp_addr_b_i, pmp_acc_b_i, pmp_priv_b_i, pmp_wide_b_i))) ||
+           (pmp_rdy_o[2] && (pmp_allow_c_o != pmp_check(pmp_addr_c_i, pmp_acc_c_i, pmp_priv_c_i, pmp_wide_c_i)))))
+        $error("slop_csr: PMP table differs from pmp_check");
     end
 `endif
-  end else begin : g_pmp_par_off
+  end else begin : g_pmp_tab_off
     // Fetch: one 4-byte word per check.
     assign pmp_allow_a_o = pmp_check(pmp_addr_a_i, pmp_acc_a_i, pmp_priv_a_i, 1'b0);
     assign pmp_allow_b_o = pmp_check(pmp_addr_b_i, pmp_acc_b_i, pmp_priv_b_i, pmp_wide_b_i);
     assign pmp_allow_c_o = pmp_check(pmp_addr_c_i, pmp_acc_c_i, pmp_priv_c_i, pmp_wide_c_i);
+    assign pmp_allow_d_o = pmp_page_ok(pmp_page_d_i, pmp_priv_a_i);
+    assign pmp_rdy_o = 3'b111;
+    logic unused_pmp;
+    assign unused_pmp = ^pmp_vld_i;
   end
 
   // PMP write locking: an entry is locked by its own L bit, and

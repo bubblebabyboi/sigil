@@ -20,7 +20,7 @@
 #            registered reads (SRAM_OREG) and 4 KiB direct-mapped L1s
 #            (srammacro family "sky130", SLOP_SOC_PARAMS_SKY130)
 #   oreg     SRAM_OREG on the default arrays and cache geometry
-#   fpga     the F2 build: SLOP_VRF_OREG (srammacro family "vrforeg")
+#   fpga     the F2 build: SLOP_VRF_OREG and SLOP_FPGA_TIMING (srammacro family "fpga")
 # MEM (testbench + external memory model; deterministic):
 #   soc      soc_rtl_tb: memory-bus RAM model, PERF_SOC_ARGS (default a
 #            fixed 1-cycle first-beat latency, 1 beat/cycle, always ready)
@@ -52,7 +52,7 @@ PERF_AXI_ARGS ?= --axi-lat 24:24 --axi-gap 0 --axi-ready 100 --uart-pop 100
 PERF_FAM_default :=
 PERF_FAM_sky130  := _sky130
 PERF_FAM_oreg    := _oreg
-PERF_FAM_fpga    := _vrforeg
+PERF_FAM_fpga    := _fpga
 PERF_TB_soc      := soc_rtl_tb
 PERF_TB_axi      := fpga_top_tb
 perf_tb = $(BUILD)/$(PERF_TB_$(1))$(PERF_FAM_$(2))

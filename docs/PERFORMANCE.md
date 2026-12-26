@@ -386,7 +386,7 @@ synthesized design, with the same defines and parameters:
 | `default` | default SoC | I$ 8 KiB 2-way, D$ 16 KiB 4-way, 64 B lines | 1 cycle |
 | `sky130` | sky130hd chip configuration: `SLOP_SRAM_SKY130`, the OpenRAM macro behavioural models, `SLOP_SOC_PARAMS_SKY130` (srammacro family `sky130`) | I$ and D$ 4 KiB direct-mapped | 2 cycles (`SRAM_OREG`: caches and VRF) |
 | `oreg` | `SLOP_SRAM_OREG` on the default arrays (family `oreg`) | default | 2 cycles |
-| `fpga` | the F2 build: `SLOP_VRF_OREG` (family `vrforeg`, #53) | default | VRF 2 cycles, caches 1 |
+| `fpga` | the F2 build: `SLOP_VRF_OREG` and `SLOP_FPGA_TIMING` (family `fpga`, #53) | default | VRF 2 cycles, caches 1 |
 
 `MEM` selects the testbench and the external memory model. Both models
 are deterministic: fixed latencies and no random backpressure or gaps,
