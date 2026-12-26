@@ -5,7 +5,7 @@
 # so the flow's own 6_finish.rpt counts pins over that guardband.
 # This script re-checks the final routed database against liberty
 # limits only (max cap / slew / fanout) plus timing, which is the
-# signoff criterion used for the B3 evidence in docs/evidence/.
+# signoff criterion used for B3.
 # Usage: [DESIGN=slop_crypto|slop_soc] \
 #          ./scripts/orfs_liberty_check.sh [results-base-dir]
 set -euo pipefail

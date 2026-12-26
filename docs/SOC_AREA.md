@@ -22,7 +22,7 @@
 >   area instead of 6.225 mm². See "sky130 configuration (W7.2)".
 >   Other targets keep 8 KiB 2-way + 16 KiB 4-way.
 >
-> Evidence: [`evidence/w7-sram-oreg-2026-10-20.log`](evidence/w7-sram-oreg-2026-10-20.log).
+> Evidence: `evidence/w7-sram-oreg-2026-10-20.log`.
 
 This is ORFS synthesis of the whole `slop_soc_top`: the core with
 the element-serial vector unit (FP on the shared multi-cycle FPU,
@@ -48,7 +48,7 @@ These are post-synthesis numbers: no placement, no timing repair,
 and delays from the liberty wire-load model. They are meant for the
 chip-size decision, not for signoff.
 
-Evidence: [`evidence/soc-sram-synth-2026-10-16.log`](evidence/soc-sram-synth-2026-10-16.log).
+Evidence: `evidence/soc-sram-synth-2026-10-16.log`.
 
 ## Results
 
@@ -209,7 +209,7 @@ array read gets an output register straight after the array:
 Why sky130 only: the core fetches one instruction at a time, so a
 two-cycle I$ hit costs about one cycle per instruction. Measured
 with the same default cache geometry, one-cycle vs registered reads
-([`evidence/w7-sram-oreg-2026-10-20.log`](evidence/w7-sram-oreg-2026-10-20.log)):
+(`evidence/w7-sram-oreg-2026-10-20.log`):
 - RTL SoC crypto firmware: 27,689,496 → 40,648,793 cycles (+46.8 %);
 - the 34 cached directed core tests (random bus latency): 150,889 →
   203,312 cycles in total (+34.7 %);
@@ -491,7 +491,7 @@ shown by placement.
 A 2900 × 3500 µm floorplan of this configuration places, gets a
 clean PDN and CTS, and meets 25 MHz after global routing (+1.76 ns),
 but does not detail-route: routing demand is about twice what fits.
-See [`evidence/w7-sky130-pnr-2026-10-21.log`](evidence/w7-sky130-pnr-2026-10-21.log).
+See `evidence/w7-sky130-pnr-2026-10-21.log`.
 
 ## sky130 chip-size estimate (rough, 2026-10-16 configuration)
 

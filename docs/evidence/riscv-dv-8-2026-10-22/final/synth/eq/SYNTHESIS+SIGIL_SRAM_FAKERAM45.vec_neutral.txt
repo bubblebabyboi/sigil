@@ -1,4 +1,0 @@
-defines=[SYNTHESIS SIGIL_SRAM_FAKERAM45] module=sigil_vec gold=old gate=neutral
-Found 4954 $equiv cells in equiv:
-  Of those cells 4954 are proven and 0 are unproven.
-yosys rc=0 178s (Yosys 0.69+post, sv2v 0.0.13)

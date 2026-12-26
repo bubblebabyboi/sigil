@@ -10,8 +10,7 @@
 # Outputs: build/linux/fw_jump.bin, fw_jump.elf, *.dtb, opensbi.sha256.
 # Toolchain: gcc-riscv64-linux-gnu + device-tree-compiler (Ubuntu
 # 24.04); without them the script re-runs itself in Docker. The host
-# bare-metal linker cannot create the PIEs OpenSBI needs
-# (docs/evidence/core-stage3d-linux-attempt-2026-10-13.log).
+# bare-metal linker cannot create the PIEs OpenSBI needs.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 

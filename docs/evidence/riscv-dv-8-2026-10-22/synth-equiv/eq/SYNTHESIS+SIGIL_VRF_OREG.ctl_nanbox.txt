@@ -1,7 +1,0 @@
-defines=[SYNTHESIS SIGIL_VRF_OREG] gold=main gate=ctl_nanbox stubs=gold tie=[]
-blackboxed children (merged): 12 of 12: sigil_alu sigil_bext sigil_csr sigil_decoder sigil_fpregfile sigil_fpu sigil_mmu sigil_muldiv_mc sigil_regfile sigil_rvc sigil_vec sigil_vregfile 
-Found 10968 $equiv cells in equiv:
-  Of those cells 10904 are proven and 64 are unproven.
-unproven: 64
-   64 bit(s), merged-child input: gold gold_core.v:737 `.scalar_i((idex_ctrl_q[40] ? ex_frs1 : ex_rs1)),` | gate gate_core.v:739 `.scalar_i((idex_ctrl_q[40] ? vec_frs1 : ex_rs1)),`
-yosys rc=0 127s (Yosys 0.69+post, sv2v 0.0.13)

@@ -322,7 +322,7 @@ instance had a hard cap, which it never reached: user-data `shutdown
    ```
 
 The `fpga` column comes from the #56 simulation baseline at `8d15410`,
-[`perf-baseline-56-2026-10-22/fpga/results.json`](../perf-baseline-56-2026-10-22/fpga/results.json)
+`perf-baseline-56-2026-10-22/fpga/results.json`
 (`run_baseline.sh`, `CONFIG=fpga`, written 2026-10-22T11:40:56Z, the
 same images, 712/712 valid; sha256 `328237fc…c42d`, the file this
 comparison read). The `default/axi` and `default/soc` columns come from

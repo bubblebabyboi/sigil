@@ -540,7 +540,7 @@ are lost):
 These commands were checked in QEMU with the release image (the
 root-owned `debugfs` file, the loop-mounted copy owned by `slop`, files
 read back after `sudo poweroff`, `e2fsck -fn` clean;
-[`evidence/linux-user-docs-73-2026-10-22/`](evidence/linux-user-docs-73-2026-10-22/qemu-docs-check.log)),
+`evidence/linux-user-docs-73-2026-10-22/`),
 as were the §5.4 program and the §5.5 compiler lines.
 
 ### 5.7 Shutting down safely
@@ -639,7 +639,7 @@ the release the host spends about 21 s on the first run after an AFI load
 (zeroing DDR4, then loading the 8 GiB disk) and about 4 s after that; a
 second boot from the saved disk reached the prompt at 3 min 54 s at
 100 MHz ([F2 logs](evidence/f2-100mhz-release-2026-12-26/README.md); at 62.5 MHz:
-[logs](evidence/linux-debian-73-2026-10-22/f2-boot-fixed/)).
+`logs`).
 
 The image is tuned for this (§1); `systemd-analyze blame` on the board
 shows where the time goes.

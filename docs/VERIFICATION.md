@@ -402,7 +402,7 @@ Excluded (18), with the reason recorded in the test list:
 | `riscv_full_interrupt_test` | needs interrupts raised at the same instruction on the core and on Spike (riscv-dv's UVM irq agent); `core_tb` raises them at a cycle, Spike's CLINT counts instructions. Needs a lockstep flow. Interrupts made pending by software (`mip` writes) are covered by `slop_priv_test` |
 | `riscv_csr_test` | `gen_csr_test.py` needs a per-field CSR description of Slopcore; upstream runs it RTL-only (`no_iss`) |
 | `riscv_pmp_test` | pygen's PMP configuration (`riscv_pmp_cfg`, `+pmp_*`) is not ported; random PMP entries are in `slop_priv_test`, PMP is also covered by ACT |
-| `riscv_hint_instr_test`, `riscv_rand_test` (ml) | pygen's HINT generation fails to solve for every seed tried ([evidence](evidence/riscv-dv-8-2026-10-22/critic/hint-test-gen-fail.txt)); HINT encodings run in `slop_hint_test` |
+| `riscv_hint_instr_test`, `riscv_rand_test` (ml) | pygen's HINT generation fails to solve for every seed tried (`evidence`); HINT encodings run in `slop_hint_test` |
 | `riscv_misaligned_instr_test` | for IALIGN=32 cores; with C no misaligned-fetch exception can occur |
 | `riscv_invalid_csr_test` | pygen's CSR instruction does not constrain the address; random addresses hit the counters |
 | `riscv_sfence_exception_test` | pygen never emits SFENCE.VMA in random streams |
@@ -456,7 +456,7 @@ Findings:
   LMUL 1-8, vl = 0 and VLMAX, vs2 = v0 under `v0.t`, back-to-back
   producers and consumers, the illegal encodings) pass on Spike and on
   the fixed RTL and fail without the fix
-  ([evidence](evidence/riscv-dv-8-2026-10-22/critic/viota-review.txt)).
+  (`evidence`).
 - **Core: `vstart` != 0 did not make `viota.m` and its class illegal**
   (older than `63a50a5`). RVV 1.0 requires an illegal-instruction
   exception for `vstart` != 0 on `viota.m`, `vcpop.m`, `vfirst.m`,
@@ -510,7 +510,7 @@ Findings:
   `pmp_partial_directed` fails on the earlier RTL, and `vec_trap_directed`
   test 11, which set up its buffer with M-mode stores across such a
   boundary, was corrected (`37aa1d7`)
-  ([evidence](evidence/riscv-dv-8-2026-10-22/critic/pmp-partial-match.txt)).
+  (`evidence`).
   Review (`slop_pmp_test`, `pmp_modes_directed`; Spike and Sail):
   whole-register loads with EEW=64 still checked their 8-byte elements
   byte by byte, so an element split by NA4/TOR did not fault in M and
@@ -519,7 +519,7 @@ Findings:
   element of an 8-byte-aligned `vl<n>re64.v` is checked as the whole
   element; `pmp_whole64_directed` and `slop_pmp_whole64_test` fail
   without it, and `vec_trap_directed` test 13 now expects the element
-  address ([evidence](evidence/riscv-dv-8-2026-10-22/pmp-review/pmp-review.txt)).
+  address (`evidence`).
 - Trace probe: vector registers were logged after a younger vector load
   had overwritten them (false `vslide1down.vx` mismatches); fixed in
   `862868c` (simulation only).
@@ -540,13 +540,13 @@ Findings:
   so the regression only checks architecturally defined outcomes. Seen
   in a 300-instruction smoke run of `riscv_amo_test` seed 3 before the
   patch
-  ([compare report](evidence/riscv-dv-8-2026-10-22/lrsc-width-mismatch-compare.txt)).
+  (`compare report`).
 - Delegation: Slopcore keeps instruction/load/store access faults in M
   (its `medeleg` write mask), Spike can delegate them; `mideleg` bit 12
   (SGEIP) reads one on Spike and zero on Slopcore (GEILEN = 0). Both are
   the implementation's choice: `slop_priv_test` delegates only what
   both can, and the comparator ignores that one `mideleg` bit
-  ([evidence](evidence/riscv-dv-8-2026-10-22/critic/priv/program-bringup.txt)).
+  (`evidence`).
 - Other implementation-defined behaviour the programs stay clear of:
   fractional LMUL with SEW > LMUL*ELEN (Slopcore supports it, Spike sets
   `vill`), AVL between VLMAX and 2*VLMAX (the spec allows vl < VLMAX),

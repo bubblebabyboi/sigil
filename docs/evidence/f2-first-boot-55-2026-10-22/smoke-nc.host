@@ -1,9 +1,0 @@
-[sigil_host] slot 0: AFI agfi-035116450e0a0d093, shell 0x10212415
-[sigil_host] Sigil CL version 0x00030001, build clock recipe 62.500 MHz
-[sigil_host] loaded fw/fpga_smoke_test.bin: 1074 bytes at 0x80000000 (DDR 0x0) in 0.000 s, head/tail verified
-[sigil_host] SoC released: boot PC 0x1000, caches off, timeout 120 s
-FPGA SMOKE: memory
-
-[sigil_host] result: FAIL (AXI error (STATUS.mem_err)) after 0.017 s, 1065855 core cycles
-[sigil_host] measured core clock: 62.500 MHz (cycle counter / wall time; build recipe 62.500 MHz)
-[sigil_host] traps: 0, last cause 0x0000000000000002 pc 0x000000008000542a, STATUS 0x0000004a

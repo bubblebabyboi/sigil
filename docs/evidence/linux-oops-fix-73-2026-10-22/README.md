@@ -19,10 +19,10 @@ write-back, found in the same review, is now atomic too. All gates pass at
 the gate SHA. The 13 walker race tests fail 39/39 on the base RTL and pass
 39/39 on the fix. An AFI has been built from the gate SHA:
 afi-059766f9a85c6d39a / agfi-0c8aa56fde1a48495, evidence in
-[`f2-platform-73-oopsfix-2026-10-22/`](../f2-platform-73-oopsfix-2026-10-22/).
+`f2-platform-73-oopsfix-2026-10-22/`.
 Debian on the F2 with that AFI: login prompt in 5 min 48 s, 22/22
 acceptance checks plus the persistence check, no oops in either boot
-([`linux-debian-73-2026-10-22/f2-boot-fixed/`](../linux-debian-73-2026-10-22/f2-boot-fixed/)).
+(`linux-debian-73-2026-10-22/f2-boot-fixed/`).
 
 ## Root cause
 
@@ -51,7 +51,7 @@ Two triggers:
 
 ## Why it gives exactly the two F2 signatures
 
-Details are in [`f2_signature.txt`](f2_signature.txt): System.map,
+Details are in `f2_signature.txt`: System.map,
 disassembly of the oops sites from the released `Image`, and the page-table
 index of every fault address in the F2 logs.
 
@@ -102,7 +102,7 @@ The change is unconditional; it is not behind `SIGIL_FPGA_TIMING`.
 
 ## Before and after (this gate)
 
-From [`before_after.log`](before_after.log): the 13 walker race tests on
+From `before_after.log`: the 13 walker race tests on
 `oops_core_tb`, the `core_tb` harness with both checkers. The same binaries
 ran at `--mem-lat 1`, rand (`1:6`, gap 2, ready 70) and `40:50` on the base
 RTL and on the gate SHA.
@@ -124,7 +124,7 @@ On the fix, PTWCOV shows the drop corners being reached:
 
 ## Gates at 31a1568
 
-From [`gates.log`](gates.log): a fresh clone on `sigil-fpga-build`, with
+From `gates.log`: a fresh clone on `sigil-fpga-build`, with
 worktrees of it for the boot, oops and ACT steps. The macOS lint used a
 worktree at the same SHA.
 
@@ -145,7 +145,7 @@ rerun from the same clean clone; see note 1 in `gates.log`.
 
 ## Linux stress under the checkers, fixed vs unpatched
 
-From [`linux_stress.log`](linux_stress.log). The fixed RTL ran on
+From `linux_stress.log`. The fixed RTL ran on
 `oops_soc_rtl_tb`, which carries `sigil_oops_chk`, `sigil_ptw_inv` and the
 core SVA. The unpatched runs are the dcache hunter's, from the 5458d16 RTL
 with the same checker, in `~/oops/dcache/runs/`.
@@ -172,7 +172,7 @@ workloads do not reach the harmful case (a fetch-walk read in flight, or
 issued in the preempting cycle); the directed tests above do. The
 F2 Debian boot on the AFI built from this branch (`agfi-0c8aa56fde1a48495`)
 passed 22/22 with no oops in two boots
-([`linux-debian-73-2026-10-22/f2-boot-fixed/`](../linux-debian-73-2026-10-22/f2-boot-fixed/)).
+(`linux-debian-73-2026-10-22/f2-boot-fixed/`).
 
 ## Files
 

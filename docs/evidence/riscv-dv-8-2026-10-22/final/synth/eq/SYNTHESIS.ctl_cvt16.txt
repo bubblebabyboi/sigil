@@ -1,7 +1,0 @@
-defines=[SYNTHESIS] gold=old gate=ctl_cvt16 stubs=gold tie=[]
-blackboxed children (merged): 12 of 12: sigil_alu sigil_bext sigil_csr sigil_decoder sigil_fpregfile sigil_fpu sigil_mmu sigil_muldiv_mc sigil_regfile sigil_rvc sigil_vec sigil_vregfile 
-Found 11035 $equiv cells in equiv:
-  Of those cells 11034 are proven and 1 are unproven.
-unproven: 1
-    1 bit(s), matched wire: gold wire ex_fp_bad | gate wire ex_fp_bad
-yosys rc=0 187s (Yosys 0.69+post, sv2v 0.0.13)

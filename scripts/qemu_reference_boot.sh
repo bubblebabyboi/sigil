@@ -5,8 +5,8 @@
 # image used by the RTL Linux gate (scripts/build_linux_kernel.sh's
 # Image-initramfs: embedded initramfs with sw/linux/init.c) under
 # qemu-system-riscv64 -machine virt, captures the UART log, and
-# diffs the platform-independent markers against the recorded
-# Verilated-SoC boot log. The Verilated SoC remains the only
+# diffs the platform-independent markers against the UART log of a
+# Verilated-SoC boot (sw/linux/README.md; SLOP_RTL_LOG overrides). The Verilated SoC remains the only
 # "Linux on our RTL" evidence; this is a fast software oracle.
 #
 # QEMU runs on the host if installed, else in Docker (ubuntu:24.04).
@@ -16,7 +16,7 @@ cd "$(dirname "$0")/.."
 
 IMAGE=${SLOP_KERNEL_IMAGE:-build/linux/Image-initramfs}
 OUT=${SLOP_QEMU_LOG:-build/linux/qemu-virt-boot.log}
-RTL_LOG=${SLOP_RTL_LOG:-docs/evidence/linux-debian-73-2026-10-22/soc-rtl-linux-6.12-boot.log}
+RTL_LOG=${SLOP_RTL_LOG:-build/linux/linux-boot-uart.log}
 TIMEOUT=${SLOP_QEMU_TIMEOUT:-90}
 
 if [ ! -f "$IMAGE" ]; then
@@ -24,7 +24,7 @@ if [ ! -f "$IMAGE" ]; then
   exit 1
 fi
 if [ ! -f "$RTL_LOG" ]; then
-  echo "error: RTL reference log $RTL_LOG not found" >&2
+  echo "error: RTL reference log $RTL_LOG not found -- run the RTL boot first (sw/linux/README.md)" >&2
   exit 1
 fi
 mkdir -p "$(dirname "$OUT")"
@@ -68,7 +68,7 @@ markers() {
 }
 qemu_markers=$(markers "$OUT")
 rtl_markers=$(markers "$RTL_LOG")
-echo "== marker diff (QEMU vs Verilated SoC evidence)"
+echo "== marker diff (QEMU vs Verilated SoC)"
 if diff <(printf '%s\n' "$qemu_markers") <(printf '%s\n' "$rtl_markers"); then
   echo "QEMU REFERENCE BOOT PASS: markers match $RTL_LOG"
 else

@@ -19,7 +19,7 @@ Verdict: **the whole SoC (core + vector unit + L1s + crypto engine +
 peripherals) fits comfortably; reaching 100 MHz is the open risk.**
 
 - **Resources** (Yosys `synth_xilinx -family xcup`, whole `slop_soc_top`,
-  [`fpga-yosys-estimate-32-2026-10-21.log`](evidence/fpga-yosys-estimate-32-2026-10-21.log)):
+  `fpga-yosys-estimate-32-2026-10-21.log`):
   ~110k LUTs (109,339 logic + ~544 LUTRAM), 31,652 FFs, 32 DSP48E2,
   9 RAMB36 — about 8–9% of the VU47P's ~1.3M LUTs (2,851,800 logic
   cells / 162,960 CLBs × 8 LUTs; derived, confirm in DS890), <2% of FFs
@@ -61,7 +61,7 @@ implementation of the whole `slop_soc_top` for `xcvu47p-fsvh2892-2-e`
 (F2 Small Shell part, aws-fpga HDK v2.3.5), 100 MHz constraint, script
 `fpga/f0/f0_ooc.tcl`, on an r7iz.8xlarge build instance: **27 min wall**
 (synth 2:49, place 7:56, route 13:05). Reports:
-[`evidence/fpga-f0-2026-10-21/`](evidence/fpga-f0-2026-10-21/).
+`evidence/fpga-f0-2026-10-21/`.
 
 | Resource | Used | VU47P | % |
 |---|---:|---:|---:|
@@ -141,7 +141,7 @@ Parameters: `AXI_DATA_W` (set 512 for the Shell DDR4), `AXI_ID_W`,
 0), `RAM_SIZE` (128 MiB, must match the DTS), FIFO depths, and the L1
 geometry passed through to `slop_soc_top`.
 
-Verilator proof ([evidence](evidence/fpga-top-52-2026-10-21.log)):
+Verilator proof (`evidence`):
 `tb/cpp/axi4_slave_model.h` stands in for the Shell DDR4 (seeded
 latency, R gaps, AW/W/AR backpressure; checks VALID/payload stability,
 WLAST, burst shape, 4 KiB, WSTRB lanes). `make -C sim axibridge` (in
@@ -278,7 +278,7 @@ manifest: the `create-fpga-image` input for #55) and reports in
 
 Result (2026-10-21, recipe B1, r7iz.8xlarge F2 Developer AMI 1.19.2,
 Vivado 2025.2; reports in
-[`evidence/fpga-cl-54-2026-10-21/`](evidence/fpga-cl-54-2026-10-21/)):
+`evidence/fpga-cl-54-2026-10-21/`):
 the full `BuildAll` flow (synthesis, link into the Small Shell
 `cl_bb_routed` checkpoint, place, phys_opt, route) completes in
 **1 h 07–1 h 09 min**; **"SUCCESS: Design has no negative slack path"**,
@@ -346,7 +346,7 @@ itself** against the simulated CL (DPI shim
 
 Results (2026-10-21, Vivado 2025.2 XSIM, aws-fpga v2.3.5 testbench,
 fast AXI memory model; evidence log
-[`fpga-cl-54-2026-10-21.log`](evidence/fpga-cl-54-2026-10-21.log)):
+`fpga-cl-54-2026-10-21.log`):
 
 | Test | Core clock | Result |
 |---|---|---|

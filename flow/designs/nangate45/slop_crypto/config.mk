@@ -18,7 +18,7 @@ export EARLY_SIZING_CAP_RATIO = 0.8
 # 21 fF repair target covers with margin. AOI221_X1/OAI221_X1
 # joined the list in the #31 rerun (2026-10-14): 3 liberty
 # max-cap violators, all those two types; banning them made
-# rerun2 liberty-clean (docs/evidence/openroad-nangate45-31-*).
+# rerun2 liberty-clean.
 # (override: platforms/nangate45/config.mk is included after this file
 # and would otherwise clobber the list with its own assignment.)
 override export DONT_USE_CELLS = TAPCELL_X1 FILLCELL_X1 AOI211_X1 OAI211_X1 \

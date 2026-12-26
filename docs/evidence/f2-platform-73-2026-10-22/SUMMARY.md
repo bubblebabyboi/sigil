@@ -5,7 +5,7 @@
   branch `73-f2-memory-platform` commit `e641930` (RTL unchanged since), aws-fpga
   v2.3.5, Vivado 2025.2, unencrypted DCP `2026_10_22-070909.Developer_CL.tar`
   (sha256 `69307c69…86b0cd`, manifest `dcp_hash=2475a285…ab805`), recipes
-  A1 / **B1 (core 62.5 MHz)** / C0 / **H0 (HBM AXI 250 MHz)** — [`vivado/`](vivado/).
+  A1 / **B1 (core 62.5 MHz)** / C0 / **H0 (HBM AXI 250 MHz)** — `vivado/`.
 - Timing (post-route, all constraints met): WNS **+0.150 ns** (DDR4 controller
   clock), core clock (16 ns) **+0.635 ns**, `clk_main_a0` +0.166 ns, HBM AXI
   (4 ns) +0.336 ns, WHS +0.010 ns. Build 1 h 03 min on the r7iz.8xlarge.

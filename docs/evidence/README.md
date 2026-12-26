@@ -1,19 +1,20 @@
 # Evidence
 
-Committed, reproducible evidence for completed gates. A claim in
-`docs/COMPLIANCE.md` should point here (or to a GitHub Actions run).
+Written summaries of completed checks. A claim in `docs/COMPLIANCE.md`
+should point here or to a GitHub Actions run.
+
+Raw logs, tool reports and result tables are not kept. File names below
+that have no link were removed on 2026-12-26; git history before that
+date still has them.
 
 FPGA build backups moved: files listed here under
 `s3://sigil-fpga-afi-891612553438/` are now under
 `s3://lattice-hardware-891612553438/slopcore/afi/`, with the same names in
 `dcp/` and `logs/`.
 
-Only written summaries are kept from the 100 MHz FPGA work onward. Raw
-logs, tool reports and result tables named in them are not saved.
-
 ## B1 — CVA6 host smoke (2026-10-12)
 
-- Artifact: [`b1-cva6-2026-10-12.log`](b1-cva6-2026-10-12.log) (extract of the full local Docker log)
+- Artifact: `b1-cva6-2026-10-12.log` (extract of the full local Docker log)
 - Command: `./scripts/cva6_docker.sh rv64ui-p-add-verilator rv64ui-p-simple-verilator`
 - Result: exit 0; both tests report `*** SUCCESS *** (tohost = 0)`
   (`rv64ui-p-add` after 35,837 cycles; `rv64ui-p-simple` after 35,909 cycles)
@@ -26,7 +27,7 @@ logs, tool reports and result tables named in them are not saved.
 
 ## Spike solo smoke on the B1 ELFs (2026-10-12, B2.1 start)
 
-- Artifact: [`spike-solo-b1-elfs-2026-10-12.log`](spike-solo-b1-elfs-2026-10-12.log)
+- Artifact: `spike-solo-b1-elfs-2026-10-12.log`
 - Command: `./scripts/spike_solo.sh`
 - Result: both B1 ELFs exit 0 on the standalone tandem-Spike binary
   (Spike 1.1.1-dev `b3149ab`)
@@ -43,7 +44,7 @@ logs, tool reports and result tables named in them are not saved.
 
 ## B2 batch regression runner smoke (2026-10-12)
 
-- Artifact: [`b2-batch-runner-smoke-2026-10-12.csv`](b2-batch-runner-smoke-2026-10-12.csv)
+- Artifact: `b2-batch-runner-smoke-2026-10-12.csv`
 - Command: `TESTS="rv64ui-p-add rv64ui-p-simple" RUN_NAME=solo-smoke ./scripts/cva6_docker.sh regression`
 - Result: exit 0; CSV records both tests `PASS` in solo mode with
   cycle counts 35,837 / 35,909 — identical to the B1 gate above,
@@ -57,7 +58,7 @@ logs, tool reports and result tables named in them are not saved.
 
 ## B2.0 config freeze + B2.1 Spike-solo directed baseline (2026-10-12)
 
-- Artifact: [`spike-solo-matched-full-2026-10-12.log`](spike-solo-matched-full-2026-10-12.log)
+- Artifact: `spike-solo-matched-full-2026-10-12.log`
 - Command: `SPIKE_PROFILE=matched ./scripts/spike_solo.sh <174 tests from ci/riscv-{asm,amo,mul}-tests.list>`
   (ELFs built by `TEST_LISTS=asm,amo,mul ./scripts/cva6_docker.sh`;
   the `-v-` virtual-memory variants build via picolibc headers —
@@ -80,7 +81,7 @@ logs, tool reports and result tables named in them are not saved.
 
 ## B2.2 — CVA6 solo directed regression (2026-10-12)
 
-- Artifact: [`b2-cva6-solo-2026-10-12.csv`](b2-cva6-solo-2026-10-12.csv)
+- Artifact: `b2-cva6-solo-2026-10-12.csv`
   (174-row merged matrix in directed-list order)
 - Command (single-run reproduce):
   `TEST_LISTS=asm,amo,mul RUN_NAME=solo-full ./scripts/cva6_docker.sh regression`
@@ -117,9 +118,9 @@ logs, tool reports and result tables named in them are not saved.
 
 ## B2.3 — Spike tandem lockstep directed regression (2026-10-12, branch `b2-tandem-act4`)
 
-- Artifacts: [`b2-cva6-tandem-2026-10-12.csv`](b2-cva6-tandem-2026-10-12.csv)
+- Artifacts: `b2-cva6-tandem-2026-10-12.csv`
   (174-row merged matrix in directed-list order; smoke step:
-  [`b2-tandem-smoke-2026-10-12.csv`](b2-tandem-smoke-2026-10-12.csv))
+  `b2-tandem-smoke-2026-10-12.csv`)
 - Command (single-run reproduce):
   `SPIKE_TANDEM=1 TEST_LISTS=asm,amo,mul RUN_NAME=tandem ./scripts/cva6_docker.sh regression`
   (separate model library `work-ver-tandem`; solo evidence untouched)
@@ -171,10 +172,10 @@ logs, tool reports and result tables named in them are not saved.
 
 ## B2.4/B2.5 — ACT4 I/M on CVA6 and combined B2 matrix (2026-10-12, branch `b2-tandem-act4`)
 
-- Artifacts: [`b2-act-cva6-2026-10-12.csv`](b2-act-cva6-2026-10-12.csv)
-  (64-row ACT matrix), [`b2-combined-matrix-2026-10-12.csv`](b2-combined-matrix-2026-10-12.csv)
+- Artifacts: `b2-act-cva6-2026-10-12.csv`
+  (64-row ACT matrix), `b2-combined-matrix-2026-10-12.csv`
   (174-row Spike-solo / CVA6-solo / tandem matrix, B2.5);
-  smoke step: [`b2-act-smoke-2026-10-12.csv`](b2-act-smoke-2026-10-12.csv)
+  smoke step: `b2-act-smoke-2026-10-12.csv`
 - DUT config: `sw/act4-cva6/` (UDB yaml, `sail.json`, `link.ld`,
   `rvmodel_macros.h`, `test_config.yaml`), adapted from the
   upstream riscv-arch-test CVA6+Ara config to this scalar
@@ -211,13 +212,13 @@ Pre-GDS sweep ordered ahead of B3. Directed float lists are
 CVA6 `ci/riscv-fp-tests.list` ("fp"); ACT suites are generated
 with the B2.4 DUT config (`sw/act4-cva6/`).
 
-- Artifacts: [`fp-cva6-solo-2026-10-12.csv`](fp-cva6-solo-2026-10-12.csv)
-  (46 directed float, CVA6 solo), [`spike-solo-fp-2026-10-12.log`](spike-solo-fp-2026-10-12.log)
-  (46, standalone Spike `matched`), [`fp-tandem-f-2026-10-12.csv`](fp-tandem-f-2026-10-12.csv)
-  (22 single-precision tandem), [`act-afd-cva6-2026-10-12.csv`](act-afd-cva6-2026-10-12.csv)
+- Artifacts: `fp-cva6-solo-2026-10-12.csv`
+  (46 directed float, CVA6 solo), `spike-solo-fp-2026-10-12.log`
+  (46, standalone Spike `matched`), `fp-tandem-f-2026-10-12.csv`
+  (22 single-precision tandem), `act-afd-cva6-2026-10-12.csv`
   (222 ACT rows: 84 F + 116 D + 18 Zaamo + 4 Zalrsc); smoke
-  steps: [`fp-smoke-2026-10-12.csv`](fp-smoke-2026-10-12.csv),
-  [`fp-tandem-smoke-2026-10-12.csv`](fp-tandem-smoke-2026-10-12.csv)
+  steps: `fp-smoke-2026-10-12.csv`,
+  `fp-tandem-smoke-2026-10-12.csv`
 - Directed result: **CVA6 solo 46/46 PASS** (22 F + 24 D,
   `-p-`/`-v-`), **Spike solo 46/46 PASS**, **tandem F 22/22
   PASS** with 0 mismatches. Tandem D (24 tests) is waived as
@@ -247,7 +248,7 @@ with the B2.4 DUT config (`sw/act4-cva6/`).
 
 ## ISA verification sweep — B/C/Zicond/scalar-crypto (2026-10-12, branch `isa-verify-sweep`, issues #16/#17)
 
-- Artifact: [`act-bc-cva6-2026-10-12.csv`](act-bc-cva6-2026-10-12.csv)
+- Artifact: `act-bc-cva6-2026-10-12.csv`
   (133-row ACT matrix in suite order)
 - Config change: `Zcb`, `Zicond`, `Zkne`, `Zknd`, `Zknh`
   declared in `sw/act4-cva6/` after decoder audit at
@@ -272,7 +273,7 @@ with the B2.4 DUT config (`sw/act4-cva6/`).
 
 ## ISA verification sweep — Berkeley TestFloat vs cvfpu (2026-10-13, branch `isa-verify-sweep`, issue #7)
 
-- Artifact: [`testfloat-cva6-2026-10-13.csv`](testfloat-cva6-2026-10-13.csv)
+- Artifact: `testfloat-cva6-2026-10-13.csv`
   (12-row merged matrix in generator op order)
 - Harness: `./scripts/build_testfloat.sh` builds host
   `testfloat_gen` (Berkeley SoftFloat/TestFloat 3e, RISCV
@@ -310,7 +311,7 @@ with the B2.4 DUT config (`sw/act4-cva6/`).
 
 ## ISA verification sweep — privileged ACT (Sv39/PMP/exceptions) (2026-10-13, branch `isa-verify-sweep`, issue #7)
 
-- Artifact: [`act-priv-cva6-2026-10-13.csv`](act-priv-cva6-2026-10-13.csv)
+- Artifact: `act-priv-cva6-2026-10-13.csv`
   (134-row merged matrix in generated-list order)
 - Config changes: `include_priv_tests: True` in
   `sw/act4-cva6/test_config.yaml`, and Svnapot declared in
@@ -370,7 +371,7 @@ with the B2.4 DUT config (`sw/act4-cva6/`).
 
 ## Sweep follow-ups — TestFloat conversions + comparisons (2026-10-13, branch `sweep-followups`, issue #20)
 
-- Artifact: [`testfloat-cvt-cva6-2026-10-13.csv`](testfloat-cvt-cva6-2026-10-13.csv)
+- Artifact: `testfloat-cvt-cva6-2026-10-13.csv`
   (24-row merged matrix in `testfloat-cvt` list order)
 - Harness: `scripts/testfloat_cva6.py` extended with
   conversion/comparison classes (float->int, int->float,
@@ -401,7 +402,7 @@ with the B2.4 DUT config (`sw/act4-cva6/`).
 
 ## Sweep follow-ups — misaligned-access re-measure (2026-10-13, branch `misalign-probe`, issue #20)
 
-- Artifact: [`misalign-probe-2026-10-13.csv`](misalign-probe-2026-10-13.csv)
+- Artifact: `misalign-probe-2026-10-13.csv`
   (1 row, PASS); probe source `sw/misalign/probe.S`
 - Question: the inherited upstream CVA6+Ara config notes
   (discrepancy D13) claim misaligned scalar accesses
@@ -429,7 +430,7 @@ with the B2.4 DUT config (`sw/act4-cva6/`).
 
 ## Sweep follow-ups — TestFloat non-RNE rounding modes (2026-10-13, branch `testfloat-rounding`, issue #20)
 
-- Artifact: [`testfloat-rm-cva6-2026-10-13.csv`](testfloat-rm-cva6-2026-10-13.csv)
+- Artifact: `testfloat-rm-cva6-2026-10-13.csv`
   (76-row merged matrix in `testfloat-rm` list order)
 - Harness: generator `--rm` sets `frm` per ELF (RNE
   default output verified byte-identical); build script
@@ -460,7 +461,7 @@ with the B2.4 DUT config (`sw/act4-cva6/`).
 
 ## B3 — OpenROAD closure, slop_crypto nangate45 (2026-10-13, branch `b3-openroad`, issue #3)
 
-- Artifact: [`b3-openroad-nangate45-2026-10-13.log`](b3-openroad-nangate45-2026-10-13.log)
+- Artifact: `b3-openroad-nangate45-2026-10-13.log`
   (metrics + liberty signoff extract); GDS published as
   the GitHub release asset `b3-nangate45-2026-10-13`
   (`6_final.gds`, 61 MB, not in git).
@@ -497,7 +498,7 @@ with the B2.4 DUT config (`sw/act4-cva6/`).
 
 ## Ara RVV integration — model build + vector smoke (2026-10-13, branch `9-ara-rvv`, issue #9)
 
-- Artifact: [`ara-smoke-2026-10-13.log`](ara-smoke-2026-10-13.log);
+- Artifact: `ara-smoke-2026-10-13.log`;
   smoke source `sw/ara-smoke/`, runner
   `scripts/ara_docker.sh`.
 - System: Ara `34bd3bc1` (2 lanes, VLEN 512) attached
@@ -516,7 +517,7 @@ with the B2.4 DUT config (`sw/act4-cva6/`).
   exit 0 in 3,751 cycles (~46 kHz); corrupted-expectation
   negative control exits 2; restored kernel re-passes
   deterministically.
-- App kernels: [`ara-apps-2026-10-13.csv`](ara-apps-2026-10-13.csv)
+- App kernels: `ara-apps-2026-10-13.csv`
   — 15/17 PASS on the model via the GCC substitute path
   (`sw/ara-smoke/run_apps.sh`, packaged
   `riscv64-unknown-elf-gcc` + picolibc specs): hello_world,
@@ -532,14 +533,14 @@ with the B2.4 DUT config (`sw/act4-cva6/`).
   to fit one e32m4 group, i.e. VLEN ≥ 2048). Both PASS
   on a VLEN2048 build of the same model with the same
   GCC toolchain
-  ([`ara-apps-vlen2048-2026-10-13.csv`](ara-apps-vlen2048-2026-10-13.csv)),
+  (`ara-apps-vlen2048-2026-10-13.csv`),
   so they are classified as kernel VLEN assumptions, not
   hardware or compiler failures; the planned LLVM retest
   is descoped for these two kernels because the failure
   mode is compiler-independent by construction.
 - Patched riscv-tests vector list (rv64uv, 177 tests,
   `sw/ara-smoke/run_rvtests.sh`, GCC builds):
-  [`ara-rv64uv-2026-10-13.csv`](ara-rv64uv-2026-10-13.csv)
+  `ara-rv64uv-2026-10-13.csv`
   records 49 PASS / 127 FAIL / 1 TIMEOUT (`vrgather`) at
   VLEN512. Every failing test's source assumes VLEN > 512
   by at least one concrete mechanism — hardcoded
@@ -553,7 +554,7 @@ with the B2.4 DUT config (`sw/act4-cva6/`).
   register of e64). Rebuilt at VLEN2048 (Ara's upstream
   default for `2_lanes`) with the same GCC toolchain, the
   full list passes 177/177
-  ([`ara-rv64uv-vlen2048-2026-10-13.csv`](ara-rv64uv-vlen2048-2026-10-13.csv)),
+  (`ara-rv64uv-vlen2048-2026-10-13.csv`),
   which confirms the VLEN512 failures are test-source
   VLEN assumptions rather than Ara hardware bugs or GCC
   codegen faults. This suite therefore cannot serve as
@@ -576,9 +577,9 @@ with the B2.4 DUT config (`sw/act4-cva6/`).
   Vls indexed/segment tests fail at generation time on
   the Sail side ("trap signature overflow", a test-side
   defect independent of the DUT;
-  [`act-vector-genfail-2026-10-13.csv`](act-vector-genfail-2026-10-13.csv)).
+  `act-vector-genfail-2026-10-13.csv`).
   Running all 2,047 on the model
-  ([`act-vector-cva6v-2026-10-13.csv`](act-vector-cva6v-2026-10-13.csv))
+  (`act-vector-cva6v-2026-10-13.csv`)
   gives 6 PASS / 2,005 FAIL / 36 TIMEOUT. The failures
   are **not** instruction-result mismatches: 2,032 fail
   at test case 1 inside ACT's self-check compare
@@ -587,7 +588,7 @@ with the B2.4 DUT config (`sw/act4-cva6/`).
   byte, and the only passes are the scalar-result moves
   (`vmv.x.s`, `vfmv.f.s`) that use the scalar signature
   path. A directed probe
-  ([`act-vector-vfirst-probe-2026-10-13.log`](act-vector-vfirst-probe-2026-10-13.log),
+  (`act-vector-vfirst-probe-2026-10-13.log`,
   source `sw/act4-cva6v/probe_tail.c`) root-causes this:
   data-path ops honor `vl` and tail-undisturbed exactly,
   but at `vl=1` the Ara mask compare writes NrLanes mask
@@ -618,7 +619,7 @@ with the B2.4 DUT config (`sw/act4-cva6/`).
 
 ## In-house core stage 1 — RV64I (2026-10-13, issue #18 branch)
 
-- Artifact: [`core-stage1-2026-10-13.log`](core-stage1-2026-10-13.log)
+- Artifact: `core-stage1-2026-10-13.log`
   (extract of a clean `make core-test` run); design and
   staging plan in [`docs/CORE.md`](../CORE.md), RTL in
   `rtl/core/`, C++ Verilator testbenches in `tb/cpp/`,
@@ -648,7 +649,7 @@ with the B2.4 DUT config (`sw/act4-cva6/`).
 
 ## In-house core stage 2 — M extension + pipeline (2026-10-13, #18)
 
-- Artifact: [`core-stage2-2026-10-13.log`](core-stage2-2026-10-13.log)
+- Artifact: `core-stage2-2026-10-13.log`
   (clean `make core-test` extract); plan in
   [`docs/CORE.md`](../CORE.md).
 - Stage 2a (commit `1f280ec`): `slop_muldiv` (RV64M incl.
@@ -680,7 +681,7 @@ with the B2.4 DUT config (`sw/act4-cva6/`).
 
 ## In-house core stage 3a — CSRs, privilege, traps, PMP (2026-10-13, #18)
 
-- Artifact: [`core-stage3a-2026-10-13.log`](core-stage3a-2026-10-13.log)
+- Artifact: `core-stage3a-2026-10-13.log`
   (`make core-test` extract); plan in
   [`docs/CORE.md`](../CORE.md).
 - New `slop_csr` (505 lines): M/S/U CSR file with spec write
@@ -719,7 +720,7 @@ with the B2.4 DUT config (`sw/act4-cva6/`).
 
 ## In-house core stage 3b — Sv39+Svnapot MMU (2026-10-13, #18)
 
-- Artifact: [`core-stage3b-2026-10-13.log`](core-stage3b-2026-10-13.log)
+- Artifact: `core-stage3b-2026-10-13.log`
   (`make core-test` extract); plan in
   [`docs/CORE.md`](../CORE.md).
 - New `slop_mmu` (408 lines): unified 32-entry
@@ -753,7 +754,7 @@ with the B2.4 DUT config (`sw/act4-cva6/`).
 
 ## In-house core stage 3c — riscv-tests gate (2026-10-13, #18)
 
-- Artifact: [`riscv-tests-core-2026-10-13.csv`](riscv-tests-core-2026-10-13.csv)
+- Artifact: `riscv-tests-core-2026-10-13.csv`
   (per-test result and cycle count); reproduce with
   `make riscv-tests` (runner:
   [`sim/run_riscv_tests.sh`](../../sim/run_riscv_tests.sh)).
@@ -790,7 +791,7 @@ with the B2.4 DUT config (`sw/act4-cva6/`).
 
 ## In-house core stage 3d — ACT I/M + privileged suites (2026-10-13, #18)
 
-- Artifact: [`act-core-impriv-2026-10-13.csv`](act-core-impriv-2026-10-13.csv);
+- Artifact: `act-core-impriv-2026-10-13.csv`;
   DUT config in [`sw/act4-core/`](../../sw/act4-core/)
   (README there records the generation commands and the
   sail.json derivation), built by
@@ -849,9 +850,9 @@ with the B2.4 DUT config (`sw/act4-cva6/`).
 ## In-house core stage 4a — A extension (2026-10-13, #18)
 
 - Same artifacts, refreshed in place:
-  [`riscv-tests-core-2026-10-13.csv`](riscv-tests-core-2026-10-13.csv)
+  `riscv-tests-core-2026-10-13.csv`
   is now **99/99** (adds `rv64ua-p-*`, 19 tests) and
-  [`act-core-impriv-2026-10-13.csv`](act-core-impriv-2026-10-13.csv)
+  `act-core-impriv-2026-10-13.csv`
   is now **214/215** (adds Zaamo/Zalrsc +
   ExceptionsSvZaamo/Zalrsc + PMPZaamo/PMPZalrsc; same
   single `tor_zero` waiver).
@@ -887,9 +888,9 @@ with the B2.4 DUT config (`sw/act4-cva6/`).
   tracking, `fflags` accumulation from EX, dynamic-`frm`
   legality checked in EX, `misa` += F,D.
 - Gates: `fp_directed.S` + decoder/CSR/FPU unit TBs green;
-  [`riscv-tests-core-2026-10-13.csv`](riscv-tests-core-2026-10-13.csv)
+  `riscv-tests-core-2026-10-13.csv`
   now **122/122** (adds `rv64uf`+`rv64ud`, 23 tests);
-  [`act-core-impriv-2026-10-13.csv`](act-core-impriv-2026-10-13.csv)
+  `act-core-impriv-2026-10-13.csv`
   now **414/415** (adds full ACT F and D suites; same
   `tor_zero` waiver). Line coverage: everything except the
   FPU at 100%; `slop_fpu.sv` 482/493 merged with ACT
@@ -915,7 +916,7 @@ with the B2.4 DUT config (`sw/act4-cva6/`).
   KAT (FIPS-197 vector) built from the scalar instructions
   inside the pipeline. `misa.B` set.
 - ACT:
-  [`act-core-impriv-2026-10-13.csv`](act-core-impriv-2026-10-13.csv)
+  `act-core-impriv-2026-10-13.csv`
   now **494/495** — adds Zba(8) Zbb(24) Zbc(3) Zbs(8)
   Zicond(2) Zbkb(14) Zbkc(2) Zbkx(2) Zkne(4) Zknd(5)
   Zknh(8), all green; same `tor_zero` waiver. riscv-tests
@@ -946,9 +947,9 @@ with the B2.4 DUT config (`sw/act4-cva6/`).
   mixed 16/32-bit streams, misaligned branches/jumps, and
   compressed loads/stores in the pipeline.
 - Gates: `make core-test` green;
-  [`riscv-tests-core-2026-10-13.csv`](riscv-tests-core-2026-10-13.csv)
+  `riscv-tests-core-2026-10-13.csv`
   now **123/123** (adds `rv64uc-p-rvc`);
-  [`act-core-impriv-2026-10-13.csv`](act-core-impriv-2026-10-13.csv)
+  `act-core-impriv-2026-10-13.csv`
   now **543/544** (adds Zca/Zcb/Zcd and the ZcbZba/ZcbZbb/
   ZcbZmmul combined suites, 49 tests; same single
   `PMPSm_cfg_A_tor_zero` platform waiver — PA0 is RAM in
@@ -1002,7 +1003,7 @@ stages 4c/5:
 
 ### Linux/OpenSBI boot attempt — blocked on A (stage 4)
 
-- Log: [`core-stage3d-linux-attempt-2026-10-13.log`](core-stage3d-linux-attempt-2026-10-13.log).
+- Log: `core-stage3d-linux-attempt-2026-10-13.log`.
   OpenSBI generic builds cleanly under Docker with a
   Linux toolchain, but targets RV64GC (59% compressed
   instructions) and — decisively — refuses to configure
@@ -1026,7 +1027,7 @@ stages 4c/5:
 - [`scripts/build_opensbi.sh`](../../scripts/build_opensbi.sh)
   builds generic OpenSBI `fw_jump` (`0x8020_0000`) and the
   DTB in Docker. OpenSBI v1.9 boots and enters an S-mode
-  payload: [`core-stage6a-opensbi-2026-10-14.log`](core-stage6a-opensbi-2026-10-14.log)
+  payload: `core-stage6a-opensbi-2026-10-14.log`
   ends with `HELLO FROM S-MODE`.
 - [`scripts/build_linux_kernel.sh`](../../scripts/build_linux_kernel.sh)
   builds Linux 6.6 `defconfig` (modules and debug info off)
@@ -1037,7 +1038,7 @@ stages 4c/5:
   initcall_debug loglevel=8 rw`; in particular, crypto
   self-tests are disabled for this evidence run.
 - Linux gate:
-  [`core-stage6-linux-boot-2026-10-14.log`](core-stage6-linux-boot-2026-10-14.log).
+  `core-stage6-linux-boot-2026-10-14.log`.
   `SOC TB PASS` at **508,905,040 cycles**. The kernel
   reaches `Run /init as init process`, `/init` prints
   `slop init: userspace alive`, reports
@@ -1058,9 +1059,9 @@ stages 4c/5:
   `soc_tb`; the page tables and core walker were correct.
 - Final gates after both RTL fixes: `make core-test` and
   `make lint` green, `make test` = `ALL PHASE-0 KATs PASS`,
-  [`riscv-tests-core-2026-10-14.csv`](riscv-tests-core-2026-10-14.csv)
+  `riscv-tests-core-2026-10-14.csv`
   **123/123**, and
-  [`act-core-impriv-2026-10-14.csv`](act-core-impriv-2026-10-14.csv)
+  `act-core-impriv-2026-10-14.csv`
   **543/544** (same `PMPSm_cfg_A_tor_zero` PA0 platform
   waiver).
 - Claim boundary: this is a single-hart Verilator platform
@@ -1090,9 +1091,9 @@ stages 4c/5:
   VSSI handled and cleared in VS) — all inside
   `make core-test`, with `make lint` green.
 - Upstream gates re-run on the Stage 7 core:
-  [`riscv-tests-core-stage7-2026-10-14.csv`](riscv-tests-core-stage7-2026-10-14.csv)
+  `riscv-tests-core-stage7-2026-10-14.csv`
   **123/123**, and
-  [`act-core-stage7-2026-10-14.csv`](act-core-stage7-2026-10-14.csv)
+  `act-core-stage7-2026-10-14.csv`
   **543/544** (only the known `PMPSm_cfg_A_tor_zero-00`
   PA0 platform waiver). The pinned ACT tree contains no
   hypervisor suite (`tests/priv/` has no H tests), so there
@@ -1100,7 +1101,7 @@ stages 4c/5:
   H for when a suite exists. `make test` still reports
   `ALL PHASE-0 KATs PASS`.
 - KVM smoke:
-  [`core-stage7-kvm-smoke-2026-10-14.log`](core-stage7-kvm-smoke-2026-10-14.log).
+  `core-stage7-kvm-smoke-2026-10-14.log`.
   With `riscv,isa = "rv64imafdcbh"` in the DT, Linux 6.6
   reports `kvm [1]: hypervisor extension available`,
   `using Sv39x4 G-stage page table format`, and `VMID 14
@@ -1138,14 +1139,14 @@ stages 4c/5:
   **1,014,476 checks** and `vec_directed.S` inside
   `make core-test`; `make lint` green.
 - ACT vector result:
-  [`act-core-stage8-2026-10-14.csv`](act-core-stage8-2026-10-14.csv)
+  `act-core-stage8-2026-10-14.csv`
   records all 1,936 generated self-checking ELFs run on
   the core (1,872 Vx/Vls vector + 51 I + 13 M):
   **1,936/1,936 PASS**. Generation used
   `scripts/build_act4_core.sh` with `sw/act4-core/`
   config; ELFs run via `build/sim/core_tb`.
 - Tests not run (43), listed in
-  [`act-vector-core-genfail-2026-10-14.csv`](act-vector-core-genfail-2026-10-14.csv):
+  `act-vector-core-genfail-2026-10-14.csv`:
   34 ordered-indexed load/store tests (`vlox*`/`vsoxseg*`
   in Vls8/16/32) fail Sail signature *generation* with
   `Trap signature overflow in sig mode` before any DUT
@@ -1186,7 +1187,7 @@ stages 4c/5:
   operand/result pairs, then re-verified on the DUT by
   signature diff of the same probe programs.
 - ACT FP-vector result:
-  [`act-fpvector-stage9-2026-10-14.csv`](act-fpvector-stage9-2026-10-14.csv)
+  `act-fpvector-stage9-2026-10-14.csv`
   records all 162 generated self-checking ELFs run on
   the core (100 Vf32 + 62 Vf64): **162/162 PASS**.
   Generation: `EXTENSIONS=Vf32,Vf64
@@ -1263,7 +1264,7 @@ stages 4c/5:
   `SLOP_LINUX_BOOT_OK`) against
   `core-stage6-linux-boot-2026-10-14.log`: **match**
   (`QEMU REFERENCE BOOT PASS`). Captured log:
-  [`qemu-virt-reference-boot-2026-10-14.log`](qemu-virt-reference-boot-2026-10-14.log)
+  `qemu-virt-reference-boot-2026-10-14.log`
   (263 lines). All remaining deltas are platform/DT/
   firmware/harness (virt DT, OpenSBI version, 256 MiB
   vs 128 MiB RAM, PLIC interrupt count, baud reporting,
@@ -1290,7 +1291,7 @@ stages 4c/5:
   not a tapeout, not full-SoC closure (#11), and no
   core-timing claim. Full log with the b3 comparison
   table:
-  [`openroad-nangate45-31-2026-10-14.log`](openroad-nangate45-31-2026-10-14.log).
+  `openroad-nangate45-31-2026-10-14.log`.
 - Rerun 1 (b3 cell ban) closed timing but liberty
   signoff (`scripts/orfs_liberty_check.sh`) found 3
   new max-capacitance violators, all AOI221_X1
@@ -1317,7 +1318,7 @@ stages 4c/5:
   transactions. RAM is external at the `mem_*` ports
   (simulation model here; ASIC SRAM wrapper / FPGA
   BRAM-DDR later). Full log:
-  [`soc-rtl-4-2026-10-15.log`](soc-rtl-4-2026-10-15.log).
+  `soc-rtl-4-2026-10-15.log`.
 - On-core crypto proof (`make -C sim socrtl`,
   `sw/soc-tests/crypto_soc_test.c` on `soc_rtl_tb`):
   `SOC CRYPTO PASS` at 11,097,819 cycles — SHA-256,
@@ -1362,7 +1363,7 @@ stages 4c/5:
 - Synthesis (Yosys 0.68 + OpenSTA from `openroad/orfs:latest`,
   Nangate45 typical, 10 ns virtual clock), full log with
   method and critical paths:
-  [`bext-sbox-synth-2026-10-15.log`](bext-sbox-synth-2026-10-15.log).
+  `bext-sbox-synth-2026-10-15.log`.
   Baseline = original RTL with the while loop hand-unrolled
   (the original itself does not synthesize):
 
@@ -1404,7 +1405,7 @@ stages 4c/5:
   (357 s cold / 152 s rebuild); `make riscv-tests` **123/123**
   (29 s).
 - ACT on the core:
-  [`act-core-bext-sbox-2026-10-15.csv`](act-core-bext-sbox-2026-10-15.csv)
+  `act-core-bext-sbox-2026-10-15.csv`
   **92/92 PASS**, no waivers — Zba 8, Zbb 24, Zbc 3, Zbs 8,
   Zbkb 14, Zbkc 2, Zbkx 2, Zkne 4, Zknd 5, Zknh 8, Zicond 2,
   Zcb 7 + ZcbZba 1 + ZcbZbb 3 + ZcbZmmul 1: same test names
@@ -1447,14 +1448,14 @@ stages 4c/5:
 - Gates on this branch: `make lint` clean; `make test`
   passes; `make core-test` passes (24/24 directed);
   `make riscv-tests` 123/123; ACT on the core
-  [`act-core-irq-mip-rmw-2026-10-15.csv`](act-core-irq-mip-rmw-2026-10-15.csv)
+  `act-core-irq-mip-rmw-2026-10-15.csv`
   2,577/2,578, with only the `PMPSm_cfg_A_tor_zero-00`
   waiver. `soc_rtl_tb` passes `SOC CRYPTO PASS` and
   OpenSBI + `HELLO FROM S-MODE`. Lint, unit TBs, the core
   harness and the SoC TB builds are also clean under
   Ubuntu's Verilator 5.020. Commands, counts and wall times
   are in
-  [`irq-mip-rmw-21-2026-10-15.log`](irq-mip-rmw-21-2026-10-15.log).
+  `irq-mip-rmw-21-2026-10-15.log`.
 
 ## Multi-cycle synthesizable FPU + EX-stage stall protocol (2026-10-15, #32)
 
@@ -1470,7 +1471,7 @@ stages 4c/5:
   and the generic EX-stage req/done/ack/kill handshake are in
   [`docs/CORE.md`](../CORE.md) ("EX-stage multi-cycle units").
   All numbers below:
-  [`fpu-multicycle-upstream-2026-10-15.log`](fpu-multicycle-upstream-2026-10-15.log).
+  `fpu-multicycle-upstream-2026-10-15.log`.
 - FPU unit TB vs SoftFloat: **476,563 checks**, also on the
   `FPU_DS_BITS = 1` build (`make -C sim fpu-ds1`). The TB
   covers random/special/boundary operands for every op × both
@@ -1514,9 +1515,9 @@ stages 4c/5:
   - `make core-test` green (282 s);
   - `make lint` clean;
   - `make test` `ALL PHASE-0 KATs PASS`;
-  - [`riscv-tests-core-fpu-multicycle-upstream-2026-10-15.csv`](riscv-tests-core-fpu-multicycle-upstream-2026-10-15.csv)
+  - `riscv-tests-core-fpu-multicycle-upstream-2026-10-15.csv`
     **123/123**;
-  - [`act-core-fpu-multicycle-upstream-2026-10-15.csv`](act-core-fpu-multicycle-upstream-2026-10-15.csv)
+  - `act-core-fpu-multicycle-upstream-2026-10-15.csv`
     **2,577/2,578**: the scalar 543/544, with only the known
     `PMPSm_cfg_A_tor_zero-00` PA0 waiver failing, plus the
     vector 2,034/2,034. No new waivers;
@@ -1550,11 +1551,11 @@ stages 4c/5:
 - `slop_muldiv_mc` replaces the combinational M unit in EX on
   the generic multi-cycle protocol of #41 (`docs/CORE.md`, "M unit").
   Gates on the upstream stack:
-  [`muldiv-multicycle-upstream-2026-10-16.log`](muldiv-multicycle-upstream-2026-10-16.log):
+  `muldiv-multicycle-upstream-2026-10-16.log`:
   lint, test, core-test (new `md_directed`, `md_irq_directed` at 72
   IRQ offsets, `md_kill_directed` late kills, `core-mdcomb`),
   riscv-tests 123/123, ACT 2,577/2,578 regenerated in-tree
-  ([`act-core-muldiv-multicycle-upstream-2026-10-16.csv`](act-core-muldiv-multicycle-upstream-2026-10-16.csv),
+  (`act-core-muldiv-multicycle-upstream-2026-10-16.csv`,
   only the known `PMPSm_cfg_A_tor_zero-00` waiver), Verilator 5.020,
   `socrtl` + OpenSBI on `soc_rtl_tb`. Block synthesis: 28.6k µm²,
   4.69 ns reg→reg, against 49.8k µm² and 115.8 ns combinational for
@@ -1570,7 +1571,7 @@ stages 4c/5:
   `slop_soc_fabric`. Gates on the upstream stack (on top of
   #43), all with the harness bus model's every-cycle request
   stability check:
-  [`l1cache-upstream-2026-10-16.log`](l1cache-upstream-2026-10-16.log).
+  `l1cache-upstream-2026-10-16.log`.
 - `make lint` clean; `make test` PASS; `make core-test`: 99
   `CORE TB PASS`, 0 fail, unit TBs incl. `icache_tb` / `dcache_tb`;
   every directed test (6 new: `smc_fencei`, `amo_cache`,
@@ -1581,11 +1582,11 @@ stages 4c/5:
   `slop_dcache`, `slop_bus_arb`, `slop_sram_sp` 100 %
   line and branch.
 - riscv-tests 123/123 with caches + random latency
-  ([csv](riscv-tests-core-l1cache-upstream-2026-10-16.csv)) and
-  uncached ([csv](riscv-tests-core-l1cache-nocache-upstream-2026-10-16.csv)).
+  (`csv`) and
+  uncached (`csv`).
 - ACT, the same 2,578 ELFs as #43: 2,577/2,578 with caches + random
-  latency ([csv](act-core-l1cache-upstream-2026-10-16.csv)) and
-  uncached ([csv](act-core-l1cache-nocache-upstream-2026-10-16.csv));
+  latency (`csv`) and
+  uncached (`csv`);
   only the known `PMPSm_cfg_A_tor_zero-00` waiver. Run with the
   parallel runner of #37 (same per-ELF verdict and 5M budget).
 - `soc_rtl_tb`: crypto + ECDSA PASS (18,851,904 cycles cached +
@@ -1598,7 +1599,7 @@ stages 4c/5:
   against #43.
 - Synthesis, `scripts/synth_caches.sh` (Yosys + Nangate45, arrays as
   black boxes): I$ 2,928 um2, D$ 13,796 um2, arbiter 259 um2
-  ([log](synth-caches-nangate45-upstream-2026-10-16.log)).
+  (`log`).
 - Verilator 5.020 (Docker ubuntu:24.04): lint clean, unit TBs PASS,
   `make -C sim core` PASS, `soc_tb` / `soc_rtl_tb` build,
   riscv-tests smoke 26/26.
@@ -1683,7 +1684,7 @@ stages 4c/5:
   - `make test`: `ALL PHASE-0 KATs PASS` (42 s).
   - `make core-test`: all PASS (190 s).
   - `make riscv-tests`:
-    [`riscv-tests-core-vecserial-2026-10-15.csv`](riscv-tests-core-vecserial-2026-10-15.csv)
+    `riscv-tests-core-vecserial-2026-10-15.csv`
     **123/123** (33 s).
   - `soc_rtl_tb` crypto firmware: `SOC CRYPTO PASS`,
     `SOC RTL TB PASS` at 11,097,819 cycles. `make -C sim
@@ -1696,7 +1697,7 @@ stages 4c/5:
     clean in 13 s.
 - ACT, full core set (I/M, priv, A/F/D/B/K/Zicond, C, Vx8-64,
   Vls8-64, Vf32/Vf64; 2,578 ELFs):
-  [`act-core-vecserial-2026-10-15.csv`](act-core-vecserial-2026-10-15.csv)
+  `act-core-vecserial-2026-10-15.csv`
   **2,577/2,578**:
   - Vx/Vls **1,872/1,872**;
   - Vf32/Vf64 **162/162**;
@@ -1722,7 +1723,7 @@ stages 4c/5:
   `fp_eval`/`fp_estimate` are black-boxed in both designs by
   `flow/vec-synth/fpu_stub_pkg.sv`, and the VRF RAM replicas
   are black-boxed as SRAM macros. Log:
-  [`vec-serial-synth-2026-10-15.log`](vec-serial-synth-2026-10-15.log).
+  `vec-serial-synth-2026-10-15.log`.
 
   | Block | Before | After |
   |---|---|---|
@@ -1768,7 +1769,7 @@ stages 4c/5:
   mode, permanently.
 - Summary: [`../SOC_AREA.md`](../SOC_AREA.md). Runs, timing, collision
   statistics, mutations, gates and the vendor-model check:
-  [`soc-sram-synth-2026-10-16.log`](soc-sram-synth-2026-10-16.log),
+  `soc-sram-synth-2026-10-16.log`,
   with stat and STA reports in `soc-sram-synth-*-2026-10-16.*`.
 - Gates:
   - lint (5.048, and Docker 5.020 run non-root);
@@ -1778,7 +1779,7 @@ stages 4c/5:
   - `socrtl` and OpenSBI hello, cached and uncached;
   - vendor OpenRAM model run;
   - ACT 2,577/2,578
-    ([`act-core-soc-sram-synth-2026-10-16.csv`](act-core-soc-sram-synth-2026-10-16.csv)),
+    (`act-core-soc-sram-synth-2026-10-16.csv`),
     with only the `PMPSm_cfg_A_tor_zero-00` waiver failing.
 
 ## W0: merged PR stack #33–#50 gates (2026-10-20)
@@ -1788,7 +1789,7 @@ All 18 open PRs merged in dependency order on branch
 `docs/evidence/README.md` sections, `sim/Makefile` target lists,
 and `tb/cpp/core_tb.cpp` where #36's IRQ_CTL test register met
 #44's mbus harness; both kept). Full log:
-[`w0-stack-gates-2026-10-20.log`](w0-stack-gates-2026-10-20.log).
+`w0-stack-gates-2026-10-20.log`.
 
 - `make lint` clean on Verilator 5.044 (macOS), 5.048
   (`deps/`) and CI's 5.020 (ubuntu:24.04 in Docker).
@@ -1796,7 +1797,7 @@ and `tb/cpp/core_tb.cpp` where #36's IRQ_CTL test register met
   `TB PASS` lines, no failures (1,277 s, macOS).
 - `make riscv-tests`: **123/123**.
 - ACT, full core set:
-  [`act-core-w0-stack-2026-10-20.csv`](act-core-w0-stack-2026-10-20.csv)
+  `act-core-w0-stack-2026-10-20.csv`
   **2,577/2,578** (Vx 821/821, Vls 1,051/1,051, Vf 162/162,
   scalar+priv 543/544 with only the `PMPSm_cfg_A_tor_zero-00`
   PA0 waiver failing) — identical to the #38 result on the
@@ -1816,7 +1817,7 @@ there). RTL `rtl/crypto/slop_hash_stream.sv`, `sha512_block.sv`
 backpressure), `rtl/soc/slop_crypto_bridge.sv` (address phase
 now waits for AWREADY/ARREADY).
 
-- KATs: [`hash-stream-make-test-2026-10-20.log`](hash-stream-make-test-2026-10-20.log)
+- KATs: `hash-stream-make-test-2026-10-20.log`
   — `make test`, clean `build/sim`, 27 s wall: `TB_HASH_STREAM PASS`
   (70 KATs through AXI-Lite: SHA-512 ×25, SHA3-256 ×20,
   Keccak-256 ×20, SHAKE256 ×5 incl. 500-byte multi-squeeze;
@@ -1827,23 +1828,23 @@ now waits for AWREADY/ARREADY).
   Keccak-256 from the in-repo sponge in `sw/hash_kat.py`, checked
   against three published Keccak-256 vectors and against hashlib
   (same sponge with domain 0x06/0x1F).
-- Lint: [`hash-stream-lint-2026-10-20.log`](hash-stream-lint-2026-10-20.log)
+- Lint: `hash-stream-lint-2026-10-20.log`
   — `make lint`, Homebrew Verilator 5.044, clean. **Not run:** the
   CI-parity Verilator 5.020 Docker lint (Docker daemon unavailable
   locally); CI `regression.yml` covers it.
-- Core gate: [`hash-stream-core-test-2026-10-20.log`](hash-stream-core-test-2026-10-20.log)
+- Core gate: `hash-stream-core-test-2026-10-20.log`
   — `make core-test` (extract), 1456 s wall, exit 0, including
   `srammacro` (SoC crypto firmware `SOC RTL TB PASS` at 18,851,904
   cycles on both fakeram45 and sky130 SRAM-macro builds, i.e. legacy
   SHA-256/field users unchanged through the modified bridge).
-- RTL SoC: [`hash-stream-soc-rtl-2026-10-20.log`](hash-stream-soc-rtl-2026-10-20.log)
+- RTL SoC: `hash-stream-soc-rtl-2026-10-20.log`
   — `make -C sim sochash` (builds `soc_rtl_tb`, runs
   `sw/hash-tests/hash_soc_test.c` on the in-house core): SHA-512
   ("abc", 1000 B), SHA3-256 (137 B), Keccak-256("abc"), SHAKE256
   (200 B, one squeeze) all match; `SOC HASH PASS`, cached
   104,279 cycles, `--no-cache` 343,961. SHA-512 of 1000 B costs
   22,606 cycles cached (MMIO-store bound, ~22 cycles/byte).
-- Synthesizability: [`hash-stream-yosys-2026-10-20.log`](hash-stream-yosys-2026-10-20.log)
+- Synthesizability: `hash-stream-yosys-2026-10-20.log`
   — the CI yosys `proc; opt; stat` step on the crypto top, exit 0.
 - Caveats: at SoC MMIO speed the hash buffer never fills while the
   core is busy, so the AWREADY backpressure path is exercised only
@@ -1892,12 +1893,12 @@ now waits for AWREADY/ARREADY).
   touches no RTL or testbench.
 - Functional proof only: the firmware is variable-time, not
   constant-time (W2/W4). Full log:
-  [`soc-rtl-ed25519-4-2026-10-20.log`](soc-rtl-ed25519-4-2026-10-20.log).
+  `soc-rtl-ed25519-4-2026-10-20.log`.
 
 ## #11: full-SoC ORFS synthesis completes on both platforms (2026-10-20)
 
 Full log:
-[`soc-synth-full-11-2026-10-20.log`](soc-synth-full-11-2026-10-20.log).
+`soc-synth-full-11-2026-10-20.log`.
 The ORFS `synth` target for the whole SoC (15 SRAM macros), run on
 the merged PR stack (pre-rename tree `8c3013e`) with the pinned
 `openroad/orfs` image on an r7i.4xlarge:
@@ -1914,7 +1915,7 @@ Area and cell counts are identical to the #50 figures in
 `docs/SOC_AREA.md`, so they hold on the full merged stack (including
 the #36 mip, #45 CSR/PLIC timing and #48 PLIC changes). For contrast,
 the 2026-10-15 attempt on the pre-refactor tree
-([`soc-openroad-synth-11-2026-10-15.log`](soc-openroad-synth-11-2026-10-15.log))
+(`soc-openroad-synth-11-2026-10-15.log`)
 died in slang canonicalize at the 7.65 GiB Docker limit, and on #38's
 test host at 201 GB. This is synthesis only: no floorplan, placement,
 routing, timing signoff or GDS for the SoC follows from it (#11 stays
@@ -1922,7 +1923,7 @@ open for P&R).
 
 ## Post-merge gates: W3, W1 and the Sigil rename (2026-10-20, pre-rename)
 
-Full log: [`post-merge-gates-2026-10-20.log`](post-merge-gates-2026-10-20.log).
+Full log: `post-merge-gates-2026-10-20.log`.
 On `594c41c` (W3 + W1) and again on `95b02da` (rename on top): `make
 lint` clean on Verilator 5.048 and CI's 5.020, `make test` and `make
 core-test` pass, riscv-tests **123/123**, `SOC HASH PASS` and both
@@ -1932,7 +1933,7 @@ ACT on the renamed tree (pre-rename: marchid `"SIGL"`, DUT config `sigil-core`):
 
 ## #32: F2 FPGA feasibility — Yosys resource estimate (2026-10-21)
 
-[`fpga-yosys-estimate-32-2026-10-21.log`](fpga-yosys-estimate-32-2026-10-21.log):
+`fpga-yosys-estimate-32-2026-10-21.log`:
 Yosys `synth_xilinx -family xcup` of the whole `slop_soc_top` (main
 `d3080d0`, behavioural SRAMs): ~110k LUTs, 31,652 FFs, 32 DSP48E2,
 9 RAMB36 — roughly 8–9% of the VU47P's LUTs. Estimate only (no AWS
@@ -1940,7 +1941,7 @@ Shell/DDR, not Vivado); feasibility notes in `docs/FPGA_F2.md`.
 
 ## W7.1 + W7.2: registered SRAM outputs, reset synchronizer, sky130 4 KiB L1 (#11, 2026-10-20)
 
-Full log: [`w7-sram-oreg-2026-10-20.log`](w7-sram-oreg-2026-10-20.log).
+Full log: `w7-sram-oreg-2026-10-20.log`.
 Branch `11-sky130-sram-reg`, local macOS (Homebrew Verilator 5.044):
 
 - **Registered SRAM read outputs** (`slop_cache_pkg::SRAM_OREG`, on
@@ -1966,7 +1967,7 @@ Branch `11-sky130-sram-reg`, local macOS (Homebrew Verilator 5.044):
 
 ## sky130 RTL prep merged: gates (2026-10-21)
 
-[`sky130-prep-gates-2026-10-21.log`](sky130-prep-gates-2026-10-21.log)
+`sky130-prep-gates-2026-10-21.log`
 (tree `73a681a`, merged to `main` as `560463e`): lint clean on Verilator
 5.048 and CI's 5.020, `make test`, `make core-test` (217 TB PASS incl.
 the sky130 and oreg `srammacro` families), riscv-tests **123/123**, both
@@ -1977,7 +1978,7 @@ OpenRAM model check passes with 0 same-address read/write warnings.
 
 ## #51 FPGA F0: Vivado OOC implementation of the whole SoC (2026-10-21)
 
-Reports in [`fpga-f0-2026-10-21/`](fpga-f0-2026-10-21/): Vivado 2025.2,
+Reports in `fpga-f0-2026-10-21/`: Vivado 2025.2,
 `xcvu47p-fsvh2892-2-e` (F2 Small Shell part), whole `slop_soc_top`
 synthesized, placed and routed out-of-context in 27 min. 78,699 LUTs
 (6.0%), 32,463 FFs (1.25%), 9 RAMB36, 29 DSP. Setup WNS −4.703 ns at
@@ -1986,9 +1987,9 @@ core EX/MEM result register. Details in `docs/FPGA_F2.md` (F0 result).
 
 ## #52 / FPGA F1: FPGA SoC top + mbus→AXI4 DDR bridge (2026-10-21)
 
-[`fpga-top-52-2026-10-21.log`](fpga-top-52-2026-10-21.log), per-test
+`fpga-top-52-2026-10-21.log`, per-test
 riscv-tests cycles in
-[`fpga-top-rvtests-52-2026-10-21.csv`](fpga-top-rvtests-52-2026-10-21.csv).
+`fpga-top-rvtests-52-2026-10-21.csv`.
 Branch `52-fpga-soc-top`, local macOS (Homebrew Verilator 5.044).
 `rtl/fpga/slop_fpga_top.sv` wraps the unchanged `slop_soc_top` (same
 memory map / DTS) and serves its RAM window from an AXI4 master
@@ -2014,7 +2015,7 @@ FIFOs for the #54 CL wrapper. Verilator against an AXI4 DDR model
 
 ## #53 FPGA timing step 1: registered VRF reads (2026-10-21)
 
-[`fpga-vrf-oreg-53-2026-10-21.log`](fpga-vrf-oreg-53-2026-10-21.log):
+`fpga-vrf-oreg-53-2026-10-21.log`:
 `SLOP_VRF_OREG` (FPGA build) registers only the vector register file
 read outputs. Vivado OOC on the F2 part: WNS −4.703 → **−4.226 ns**
 (≈68 → 70.3 MHz), 79,087 LUTs. The worst path moves to the MEM stage
@@ -2086,7 +2087,7 @@ the Bext EX path (−2.163) and nine smaller families (−1.43 … −0.48 ns).
 
 ## #11: whole-SoC place-and-route on nangate45 — GDS generated (2026-10-21)
 
-[`soc-pnr-nangate45-11-2026-10-21/`](soc-pnr-nangate45-11-2026-10-21/)
+`soc-pnr-nangate45-11-2026-10-21/`
 (summary in `summary.log`, overview image `final_all.jpg`). The whole
 `slop_soc_top` — in-house RV64GCV core with vector unit and L1 caches,
 crypto/hash engine, CLINT/PLIC/UART/boot ROM, 15 fakeram45 macros —
@@ -2113,7 +2114,7 @@ generated / place-and-route complete — not a tapeout.
 
 ## W7 / #11: whole-SoC sky130hd place & route in the Caravel user area (2026-10-21) — not routed
 
-Full log: [`w7-sky130-pnr-2026-10-21.log`](w7-sky130-pnr-2026-10-21.log).
+Full log: `w7-sky130-pnr-2026-10-21.log`.
 Branch `11-sky130-pnr`, ORFS image `openroad/orfs@sha256:63981d1a…`,
 config `flow/designs/sky130hd/slop_soc/`:
 
@@ -2138,8 +2139,8 @@ config `flow/designs/sky130hd/slop_soc/`:
 
 ## #54 / FPGA F3: AWS F2 CL wrapper, virtual UART, host runtime (2026-10-21)
 
-Log: [`fpga-cl-54-2026-10-21.log`](fpga-cl-54-2026-10-21.log); post-route
-reports in [`fpga-cl-54-2026-10-21/`](fpga-cl-54-2026-10-21/). Branch
+Log: `fpga-cl-54-2026-10-21.log`; post-route
+reports in `fpga-cl-54-2026-10-21/`. Branch
 `54-fpga-cl`. Build/sim on the EC2 r7iz.8xlarge build instance (F2
 Developer AMI 1.19.2, Vivado/XSIM 2025.2, aws-fpga v2.3.5 `c34f88e`,
 Small Shell `0x10212415`); Verilator 5.044 on macOS. Nothing ran on F2
@@ -2751,9 +2752,9 @@ Results: [`docs/PERFORMANCE.md`](../PERFORMANCE.md) §12–14.
 
 ## #56 / #10: gates on the final branch, clean-worktree reproduction of the baseline (2026-10-22)
 
-[`perf-56-gates-2026-10-22.log`](perf-56-gates-2026-10-22.log), with the
+`perf-56-gates-2026-10-22.log`, with the
 ACT results in
-[`act-core-perf-56-2026-10-22.csv`](act-core-perf-56-2026-10-22.csv). A
+`act-core-perf-56-2026-10-22.csv`. A
 completeness review of #56 and #10 on `56-perf-harness`. `rtl/` tree
 `89b98cb227c6` is the baseline's tree: main `eeaa332` plus the
 simulation-only counters, with no #53 code. The gates ran at `b441f31`
@@ -2798,11 +2799,11 @@ on sigil-verify, from a fresh worktree, on 2026-10-22 from 13:45 to
 
 ## #20: ACT Zalrsc-sc case-level probe on the in-house core (2026-10-22, branch `20-isa-followups`)
 
-- Artifacts: [`act-zalrsc-sc-probe-core-2026-10-22.csv`](act-zalrsc-sc-probe-core-2026-10-22.csv)
+- Artifacts: `act-zalrsc-sc-probe-core-2026-10-22.csv`
   (one row per test case: Sail vs core signature words, default
-  harness configuration), [`act-zalrsc-sc-probe-runs-core-2026-10-22.csv`](act-zalrsc-sc-probe-runs-core-2026-10-22.csv)
+  harness configuration), `act-zalrsc-sc-probe-runs-core-2026-10-22.csv`
   (one row per test x harness configuration),
-  [`act-zalrsc-sc-probe-core-2026-10-22.log`](act-zalrsc-sc-probe-core-2026-10-22.log)
+  `act-zalrsc-sc-probe-core-2026-10-22.log`
   (tool versions, commands, summaries, cycle ranges).
 - Question: the CVA6-era sweep (above, 2026-10-12) recorded ACT
   `Zalrsc-sc.w`/`sc.d` as a waived hang in the CVA6 testharness memory
@@ -2846,9 +2847,9 @@ on sigil-verify, from a fresh worktree, on 2026-10-22 from 13:45 to
 
 ## #20: Berkeley TestFloat level-2 mulAdd on the in-house FPU (2026-10-22, branch `20-isa-followups`)
 
-- Artifacts: [`testfloat-l2-muladd-core-2026-10-22.csv`](testfloat-l2-muladd-core-2026-10-22.csv)
+- Artifacts: `testfloat-l2-muladd-core-2026-10-22.csv`
   (one row per function x instruction x rounding mode x selection)
-  and [`testfloat-l2-muladd-core-2026-10-22.log`](testfloat-l2-muladd-core-2026-10-22.log)
+  and `testfloat-l2-muladd-core-2026-10-22.log`
   (versions, generator validation, run logs, every chunk result).
 - DUT and check: `rtl/core/slop_fpu.sv` (RTL identical to `main`
   `eeaa332`) in the FPU unit TB (`tb/cpp/fpu_tb.cpp --testfloat`).
@@ -2912,7 +2913,7 @@ on sigil-verify, from a fresh worktree, on 2026-10-22 from 13:45 to
 
 ## #20: gates for branch `20-isa-followups` (2026-10-22)
 
-[`isa-followups-20-gates-2026-10-22.log`](isa-followups-20-gates-2026-10-22.log):
+`isa-followups-20-gates-2026-10-22.log`:
 at `0c46ae5` (the `core_tb` HTIF console mode and the `fpu_tb`
 coverage guard; RTL unchanged from `main` `eeaa332`), `make lint`
 clean, `make test` PASS, `make -C sim fpu` PASS (476,563 checks,
@@ -2922,7 +2923,7 @@ and `make test` PASS.
 
 ## #68 #69 #70 #64: Linux 6.12 + Debian 13 for Slopcore, QEMU bring-up (2026-10-22, branch `73-linux-debian`)
 
-Logs in [`linux-debian-73-2026-10-22/`](linux-debian-73-2026-10-22/);
+Logs in `linux-debian-73-2026-10-22/`;
 user guide [`docs/LINUX.md`](../LINUX.md). Everything that runs on the
 SoC for epic #73, built on `sigil-fpga-build` (Ubuntu 24.04) and brought
 up in QEMU against [`LINUX_PLATFORM.md`](../LINUX_PLATFORM.md). **No
@@ -2934,14 +2935,14 @@ tarball sha256 `7a858991…4af3`); OpenSBI **v1.9** (`cbf9f673`) generic
 `fw_jump` + `sw/linux/opensbi/0001-*.patch`; **Debian 13.7 "trixie"
 riscv64** from `snapshot.debian.org` **`20261020T000000Z`** (trixie,
 -updates, -security), 257 packages
-([`debian-manifest.txt`](linux-debian-73-2026-10-22/debian-manifest.txt):
+(`debian-manifest.txt`:
 gcc/g++ 14.2.0, binutils 2.44, glibc 2.41, gdb 16.3, make 4.4.1, git
 2.47.3, python3 3.13.5, systemd 257.13, numactl/libnuma 2.0.19, …);
-build tools in [`build-versions.txt`](linux-debian-73-2026-10-22/build-versions.txt).
+build tools in `build-versions.txt`.
 Two image builds from the snapshot gave a byte-identical manifest.
 
 **Artifacts** (not in git; `sigil-fpga-build:~/os-artifacts/`, all
-checksums in [`SHA256SUMS`](linux-debian-73-2026-10-22/SHA256SUMS)):
+checksums in `SHA256SUMS`):
 
 | File | Load address | sha256 |
 |---|---|---|
@@ -2954,8 +2955,8 @@ checksums in [`SHA256SUMS`](linux-debian-73-2026-10-22/SHA256SUMS)):
 | raw `.ext4` (8 GiB, after `zstd -d`) | | `c2d0cd4cf3e543a04e8194283acc7d8c1eec97046189ca8f9d4c1dd9bfe08632` |
 
 **QEMU acceptance: 23/23 PASS** (`python3 scripts/qemu_slop_check.py
---fresh`; transcript [`qemu-check.log`](linux-debian-73-2026-10-22/qemu-check.log),
-summary [`qemu-check-summary.txt`](linux-debian-73-2026-10-22/qemu-check-summary.txt)).
+--fresh`; transcript `qemu-check.log`,
+summary `qemu-check-summary.txt`).
 QEMU 8.2.2 `-M virt` shaped like the contract
 (`scripts/qemu_slop_boot.sh`): one hart with only Slopcore's extensions,
 Sv39, DDR4 node 0 = 48 GiB at `0x8000_0000`, the pmem disk = 16 GiB
@@ -2986,12 +2987,12 @@ the F2's OpenSBI, kernel and disk image with `slop-qemu.dtb`.
   21 s; `systemd-analyze` 0.5 s kernel + 9.8 s userspace.
 
 **F2 estimate** (`--icount`: QEMU `-icount shift=4,sleep=off`, 16 ns per
-instruction = a 62.5 MHz hart at IPC 1, [`qemu-icount.log`](linux-debian-73-2026-10-22/qemu-icount.log)):
+instruction = a 62.5 MHz hart at IPC 1, `qemu-icount.log`):
 `systemd-analyze` 2.07 s kernel + 41.05 s userspace, boot marker at
 41.7 s, `gcc -O2 hello.c` 4.9 s, `python3 -c` 1.0 s. Calibration: the #55
 F2 payload (the sha256-identical 6.6 `Image`, `fw_jump.bin` and DTB of #55)
 reaches `clk: Disabling unused clocks` at 4.74 s in the same icount QEMU
-(≈ 0.30 G instructions, [`old66-f2-payload-icount.log`](linux-debian-73-2026-10-22/old66-f2-payload-icount.log));
+(≈ 0.30 G instructions, `old66-f2-payload-icount.log`);
 on the F2 that line came at kernel time 385.36 s with a 10 MHz DT timebase
 while `mtime` ran at 62.5 MHz, i.e. 61.7 s = 3.85 G cycles: **≈ 13 cycles
 per instruction**. Scaled: login prompt **≈ 9 min** after reset, `gcc
@@ -3002,7 +3003,7 @@ SoC release, `gcc hello.c && ./a.out` 22.9 s, `python3 -c` 9.9 s, an estimated 5
 cycles per instruction (F2 times divided by QEMU icount instruction counts).
 
 **Tuning from the icount runs.** Before it
-([`qemu-icount-before-tuning.log`](linux-debian-73-2026-10-22/qemu-icount-before-tuning.log))
+(`qemu-icount-before-tuning.log`)
 the marker came at 84.2 s and the first login **timed out** (`login:
 timed out after 60 seconds`); with that fixed, `blame` was led by
 `user@1000.service` 37.8 s, `dev-pmem0.device` 30.8 s (boot fsck waiting
@@ -3028,7 +3029,7 @@ write; a host save after `poweroff` then holds the whole file system.
 **RTL.** The all-RTL SoC model `soc_rtl_tb` (main-checkout build of
 2026-10-21) boots the same kernel as `Image-initramfs` with
 `slop-sim.dtb` to `SLOP_LINUX_BOOT_OK` at **261,246,160 cycles**
-([`soc-rtl-linux-6.12-boot.log`](linux-debian-73-2026-10-22/soc-rtl-linux-6.12-boot.log);
+(`soc-rtl-linux-6.12-boot.log`;
 the 6.6 `defconfig` gate needed 508,905,040 in `soc_tb`). The console
 shows the #63 TX-FIFO character drops of that RTL, not of the kernel.
 `scripts/qemu_reference_boot.sh` (now on `Image-initramfs`, build stamps
@@ -3047,14 +3048,14 @@ reports V although the unit is Zve64d — harmless, Linux uses the DT).
 
 ## #73 user path: `slop-linux`, the Slopcore Linux user guide, `hbm_touch` (2026-10-22, branch `73-linux-release`)
 
-Logs and harness in [`linux-user-docs-73-2026-10-22/`](linux-user-docs-73-2026-10-22/),
+Logs and harness in `linux-user-docs-73-2026-10-22/`,
 behind `fpga/scripts/slop-linux`, `docs/LINUX.md` §4–§5 and
 `docs/PROGRAMMING.md` §8.1. All on `sigil-fpga-build` (Ubuntu 24.04,
 e2fsprogs 1.47.0, zstd 1.5.5, QEMU 8.2.2) with the release files of
 `~/os-artifacts/` (sha256 as in `linux-debian-73-2026-10-22/SHA256SUMS`).
 **No F2 instance was used; nothing here is an FPGA measurement.**
 
-- **`slop-linux` logic, 35/35** ([`sigil-linux-tests.log`](linux-user-docs-73-2026-10-22/sigil-linux-tests.log),
+- **`slop-linux` logic, 35/35** (`sigil-linux-tests.log`,
   `harness/run_tests.sh`): the real script against a fake `slop_host`
   (copies the `--load` disk into a 16 GiB window file, changes the ext4
   in it with `debugfs` or `resize2fs`, writes the `--save` file, exits
@@ -3074,12 +3075,12 @@ e2fsprogs 1.47.0, zstd 1.5.5, QEMU 8.2.2) with the release files of
   save file may be unreadable for the user (now `chown`ed).
   Rerun after `slop-linux` and the harness were pointed at
   `agfi-0c8aa56fde1a48495` (script sha256 `5044eed2…a0c175c`): **35/35**
-  ([`sigil-linux-tests-agfi-0c8aa.log`](linux-user-docs-73-2026-10-22/sigil-linux-tests-agfi-0c8aa.log));
+  (`sigil-linux-tests-agfi-0c8aa.log`);
   the output differs from the first log only in the AGFI, the boot-time
   message (measured 5 min 48 s instead of the estimate), temporary names
   and timings.
-- **User-guide commands in QEMU, 10/10** ([`qemu-docs-check.log`](linux-user-docs-73-2026-10-22/qemu-docs-check.log),
-  console [`qemu-docs-check-console.log.gz`](linux-user-docs-73-2026-10-22/qemu-docs-check-console.log.gz),
+- **User-guide commands in QEMU, 10/10** (`qemu-docs-check.log`,
+  console `qemu-docs-check-console.log.gz`,
   `harness/docs_check.py`): files in with `debugfs -w` (owned by root;
   `sudo chown` fixes it) and a loop mount (`chown -R 1000:1000`); the
   `LINUX.md` §5.4 `numa_alloc_onnode` program (`harness/hbm.c`) built with
@@ -3090,9 +3091,9 @@ e2fsprogs 1.47.0, zstd 1.5.5, QEMU 8.2.2) with the release files of
   `debugfs` `cat` / `rdump` and a read-only loop mount; `e2fsck -fn` clean.
 - **`hbm_touch` on the F2 memory map** (`make -C sim fpgatop-f2-examples`,
   `fpga_top_tb_f2`, Verilator 5.048): `SLOP TEST PASS hbm_touch` at
-  5,370,652 cycles built with GCC 16.1 ([log](linux-user-docs-73-2026-10-22/hbm_touch-gcc16.fpgatop-f2.log))
+  5,370,652 cycles built with GCC 16.1 (`log`)
   and at 6,153,385 cycles with Ubuntu's GCC 13.2, the compiler `slop-run`
-  uses ([log](linux-user-docs-73-2026-10-22/hbm_touch-gcc13.fpgatop-f2.log)):
+  uses (`log`):
   256 KiB at HBM `0x10_8000_0000`, at the last 256 KiB of HBM and at DDR4
   `0x8_8000_0000`, 0 bad words, first buffer intact after the others.
   Cycle counts reflect the simulated AXI timing. Not yet run on the F2.
@@ -3121,7 +3122,7 @@ HDK XSIM (`test_slop_regs`, `test_slop_platform`, `test_slop_hash`,
 
 ## #73 Linux release branch: gates (2026-10-22)
 
-[`linux-release-73-gates-2026-10-22.log`](linux-release-73-gates-2026-10-22.log)
+`linux-release-73-gates-2026-10-22.log`
 (`73-linux-release` at `a6051cd`, the merge of `73-f2-memory-platform` and
 `73-linux-debian`; fresh clone on `sigil-fpga-build`): lint clean on Verilator
 5.048, CI's 5.020 and 5.044; `make core-test` (241 TB PASS, 0 fail, including
@@ -3143,7 +3144,7 @@ prompt 5 min 48 s after the SoC release and passed 22/22 checks.
 
 ## #73 Linux release branch: re-check of the review fixes (2026-10-22)
 
-[`linux-release-73-docs-recheck-2026-10-22.log`](linux-release-73-docs-recheck-2026-10-22.log)
+`linux-release-73-docs-recheck-2026-10-22.log`
 (no F2 used): rerunning `f2_playground_setup.sh` now updates `~/slopcore`
 (`git pull --ff-only`), keeps `~/hello/hello.c` and does not reload a loaded
 AFI (stubbed run). The `LINUX.md` §6 package install through QEMU `--net`
@@ -3155,8 +3156,8 @@ changed disk boots in QEMU from a release-only layout and runs the package.
 
 ## #73 First Debian boot on a real F2: kernel oops, MMU race (2026-10-22, AFI `agfi-0a1fd54ef68bdc754`, branch `73-linux-debian`)
 
-Run log and A/B table: [`linux-debian-73-2026-10-22/f2-oops-ab.txt`](linux-debian-73-2026-10-22/f2-oops-ab.txt);
-console logs, experiment DTBs and inputs in [`f2-boot/`](linux-debian-73-2026-10-22/f2-boot/).
+Run log and A/B table: `linux-debian-73-2026-10-22/f2-oops-ab.txt`;
+console logs, experiment DTBs and inputs in `f2-boot/`.
 The published artifacts of the QEMU bring-up section above, booted exactly
 per `docs/LINUX.md` §4 on the platform AFI (`f2.6xlarge`, core 62.5 MHz):
 
@@ -3210,7 +3211,7 @@ that cycle. The fix is unconditional. A new simulation-only assertion
 (`a_walk_rsp`) checks that the walker only receives the response to its own
 request.
 
-[`oops-fix-73-2026-10-22/before_after.log`](oops-fix-73-2026-10-22/before_after.log):
+`oops-fix-73-2026-10-22/before_after.log`:
 the three new directed tests on the `73-linux-release` RTL (`5458d16`) and
 on the fix, with the same binaries, on `core_tb` and on the opt-in checker
 build (`make -C sim -f Makefile.oops`):
@@ -3225,7 +3226,7 @@ On the old RTL the checker reports one `stale-walk-rsp` per run. On the fix
 it reports none. With `walk_abandon` masked out of the drop condition, the
 assertion stops all three tests.
 
-[`oops-fix-73-2026-10-22/gates.log`](oops-fix-73-2026-10-22/gates.log)
+`oops-fix-73-2026-10-22/gates.log`
 (`cb523fa`, fresh clone on `sigil-fpga-build`): lint is clean on 5.048,
 5.020 and 5.044. `make core-test` passes with 253 TB PASS, 0 fail and no
 assertion failures. That is the 241 of the release gate plus the three
@@ -3274,7 +3275,7 @@ runs).
 
 ## #73 F2 AFI with the MMU walker-race fix: `agfi-0c8aa56fde1a48495` (2026-10-22, branch `73-oops-fix`)
 
-[`f2-platform-73-oopsfix-2026-10-22/vivado/`](f2-platform-73-oopsfix-2026-10-22/vivado/build-steps.txt)
+`f2-platform-73-oopsfix-2026-10-22/vivado/`
 (build steps, manifest, `afi.json`, post-route timing and utilization).
 
 - **Public AFI `afi-059766f9a85c6d39a` / AGFI `agfi-0c8aa56fde1a48495`**,
@@ -3306,7 +3307,7 @@ runs).
 
 ## #73 Debian on the F2 with the walker-race fix: login, 22/22 checks, disk persists (2026-10-22, AFI `agfi-0c8aa56fde1a48495`, branch `73-linux-debian`)
 
-Logs: [`linux-debian-73-2026-10-22/f2-boot-fixed/`](linux-debian-73-2026-10-22/f2-boot-fixed/)
+Logs: `linux-debian-73-2026-10-22/f2-boot-fixed/`
 (`f2-run1.txt` full console of boot + acceptance, `f2-run2.txt` second boot
 from the saved disk, `*-summary.txt` check summaries, `f2-instance-info.txt`).
 Same published OS artifacts as above (sha256 in `f2-instance-info.txt`),
@@ -3347,7 +3348,7 @@ walker response dropped on preempt/abandon, Svadu A/D write-back lock),
 
 ## #73 Linux release branch: final gates at `1d72210` (2026-10-22)
 
-[`linux-release-73-final-gates-2026-10-22.log`](linux-release-73-final-gates-2026-10-22.log)
+`linux-release-73-final-gates-2026-10-22.log`
 (`73-linux-release` at `1d72210`, which includes the walker-race fix #74 and
 the F2 Debian results; fresh clone on `sigil-fpga-build`, at most 8 jobs):
 lint is clean on Verilator 5.048, CI's 5.020 and 5.044. `make test` passes.
@@ -3366,7 +3367,7 @@ byte-identical to the earlier gates and no oops. Full ACT was not rerun:
 
 ## #73 Linux release branch: checks of the second review's fixes (2026-10-22)
 
-[`linux-release-73-review-fixes-2026-10-22.log`](linux-release-73-review-fixes-2026-10-22.log)
+`linux-release-73-review-fixes-2026-10-22.log`
 (`73-linux-release`, `1d72210..62370e1`): documentation only. No file
 other than Markdown and evidence logs changed since `1d72210`, so its final
 gates hold, and `rtl/` and `fpga/cl_slop/` still equal `31a15689`. The
@@ -3383,7 +3384,7 @@ prints nothing. The superseded AFI appears only as history.
 rules: [`docs/VERIFICATION.md`](../VERIFICATION.md). Random programs
 from riscv-dv's Python generator (pygen, `0d71c2b6`, patched: fixes
 A-AD in `sim/riscv-dv/patches/pygen-slop.patch`) run on Spike
-(`2c300cd9`, configured as Slopcore: [`spike-build.txt`](riscv-dv-8-2026-10-22/spike-build.txt))
+(`2c300cd9`, configured as Slopcore: `spike-build.txt`)
 and on the core (`build/sim/core_tb`, Verilator 5.048, sim-only retire
 trace); every retired instruction and trap is compared. sigil-verify
 (c7i.8xlarge, Ubuntu 24.04.5), shared machine.
@@ -3393,30 +3394,30 @@ trace); every retired instruction and trap is compared. sigil-verify
   tests + 2 directed programs (Zba/Zbb/Zbs/Zbk*/Zkn/Zicond; RVV) x 3
   seeds, 680,586 records compared incl. 582 traps (441 breakpoints, 84
   illegal instructions, 54 ECALLs, 3 misaligned), boot modes M/S/U:
-  [`results-full-seeds1-3.csv`](riscv-dv-8-2026-10-22/results-full-seeds1-3.csv),
-  [`coverage-full-seeds1-3.csv`](riscv-dv-8-2026-10-22/coverage-full-seeds1-3.csv),
+  `results-full-seeds1-3.csv`,
+  `coverage-full-seeds1-3.csv`,
   1483 s with 14 jobs.
 - **Confirmation on the final head, 60/60 PASS** (`make -C sim riscv-dv
   SEEDS=4-6 JOBS=7`, `661c046`): 673,480 records, 542 traps:
-  [`results-full-seeds4-6.csv`](riscv-dv-8-2026-10-22/results-full-seeds4-6.csv),
-  [`coverage-full-seeds4-6.csv`](riscv-dv-8-2026-10-22/coverage-full-seeds4-6.csv).
+  `results-full-seeds4-6.csv`,
+  `coverage-full-seeds4-6.csv`.
 - Fields compared (integer/FP/vector register writes, stores, CSR
-  writes, fflags): [`compared-fields.txt`](riscv-dv-8-2026-10-22/compared-fields.txt);
+  writes, fflags): `compared-fields.txt`;
   comparator self-check on corrupted traces:
-  [`comparator-selfcheck.log`](riscv-dv-8-2026-10-22/comparator-selfcheck.log);
-  artifact sample: [`sample-riscv_amo_test-seed21.txt`](riscv-dv-8-2026-10-22/sample-riscv_amo_test-seed21.txt).
+  `comparator-selfcheck.log`;
+  artifact sample: `sample-riscv_amo_test-seed21.txt`.
 - core_tb built with Verilator 5.020 runs the flow: 4/4 PASS,
-  [`results-verilator-5.020.csv`](riscv-dv-8-2026-10-22/results-verilator-5.020.csv).
+  `results-verilator-5.020.csv`.
 - Gates with the trace probe in the RTL (`661c046`): `make lint` clean on
-  Verilator 5.048, 5.020 and 5.044 ([`lint-verilator-5.048.log`](riscv-dv-8-2026-10-22/lint-verilator-5.048.log),
-  [`lint-verilator-5.020.log`](riscv-dv-8-2026-10-22/lint-verilator-5.020.log),
-  [`lint-verilator-5.044.log`](riscv-dv-8-2026-10-22/lint-verilator-5.044.log));
+  Verilator 5.048, 5.020 and 5.044 (`lint-verilator-5.048.log`,
+  `lint-verilator-5.020.log`,
+  `lint-verilator-5.044.log`);
   `make core-test` rc=0, 0 TB FAIL/TIMEOUT; `make riscv-tests` 123/123:
-  [`gates-core-test-riscv-tests.log`](riscv-dv-8-2026-10-22/gates-core-test-riscv-tests.log).
+  `gates-core-test-riscv-tests.log`.
 - Findings: no divergence attributable to a Slopcore bug. LR/SC of
   different widths has an implementation-defined SC outcome (Slopcore fails
   `sc.d` after `lr.w`, Spike succeeds); the generator now pairs widths:
-  [`lrsc-width-mismatch-compare.txt`](riscv-dv-8-2026-10-22/lrsc-width-mismatch-compare.txt).
+  `lrsc-width-mismatch-compare.txt`.
 - Not covered: address translation, PMP programming, interrupts, trap
   delegation, sub-programs, random CSR accesses; V/Zk/Zicond only via the
   directed programs; 18 riscv-dv tests excluded with reasons in
@@ -3424,7 +3425,7 @@ trace); every retired instruction and trap is compared. sigil-verify
 
 ## #8: riscv-dv round-1 GEN_FAILs were generator out-of-memory kills (2026-10-22)
 
-[`riscv-dv-8-2026-10-22/pygen-amo-oom/`](riscv-dv-8-2026-10-22/pygen-amo-oom/).
+`riscv-dv-8-2026-10-22/pygen-amo-oom/`.
 Flow and the fix: [`docs/VERIFICATION.md`](../VERIFICATION.md)
 ("Generator memory"). sigil-verify (c7i.8xlarge, 61 GiB, no swap,
 shared with the perf harness); Spike `2c300cd9`, riscv-dv `0d71c2b6`,
@@ -3438,7 +3439,7 @@ Verilator 5.048, Python 3.12.3.
   killed `gen.log` stops at "Start generating 5000 instruction" with no
   traceback, and no program was written, so the core never ran them.
   Rerun alone they match Spike (4553/4635/4215/4304 records):
-  [`round1-gen-fail.txt`](riscv-dv-8-2026-10-22/pygen-amo-oom/round1-gen-fail.txt).
+  `round1-gen-fail.txt`.
 - **Fix** (`9e64bc3`, `d02176b`): `rdv_regress.py` runs pygen under a
   memory budget (`--gen-mem-gb`, default 75% of MemAvailable; per-test
   `gen_mem_gb` in `testlist.yaml`, 9 for `riscv_amo_test`, default 2.5),
@@ -3448,25 +3449,25 @@ Verilator 5.048, Python 3.12.3.
   change what a run does, so the runs below at `d02176b` stand.
 - **Peak RSS per test** (one seed each, 20/20 PASS): amo 7.8 GiB, all
   others 0.9-1.9 GiB:
-  [`measure-peak-rss.txt`](riscv-dv-8-2026-10-22/pygen-amo-oom/measure-peak-rss.txt).
+  `measure-peak-rss.txt`.
 - **Representative rerun, 10/10 PASS** (`--tests riscv_amo_test --seeds
   100000-100009 --jobs 16`, `d02176b`): budget 44.4 GiB, generations
   ran four at a time (never more than 4 pygen processes above 1 GiB),
   lowest MemAvailable 26.9 GiB; records match the round-1 reruns:
-  [`amo10-rerun.txt`](riscv-dv-8-2026-10-22/pygen-amo-oom/amo10-rerun.txt).
+  `amo10-rerun.txt`.
 - **Round-1 command on the fixed runner, 200/200 PASS** (`d02176b`,
   3209 s): 2,231,764 records compared (the same total as round 1 after
   its rerun), pygen peaks amo 7.8-8.4 GiB and others 0.9-2.0 GiB over 10
   seeds, lowest MemAvailable 37.0 GiB, no new kernel OOM kill:
-  [`full-regression.txt`](riscv-dv-8-2026-10-22/pygen-amo-oom/full-regression.txt),
-  [`full-results.csv`](riscv-dv-8-2026-10-22/pygen-amo-oom/full-results.csv).
+  `full-regression.txt`,
+  `full-results.csv`.
 
 ## #8: riscv-dv completeness review: three core bugs, random RVV/privileged/HINT programs, CI (2026-10-22)
 
 Summary of every riscv-dv round, root cause and waiver:
 [`riscv-dv-8-2026-10-22/SUMMARY.md`](riscv-dv-8-2026-10-22/SUMMARY.md).
-Review files: [`riscv-dv-8-2026-10-22/critic/`](riscv-dv-8-2026-10-22/critic/),
-[`riscv-dv-8-2026-10-22/rounds/`](riscv-dv-8-2026-10-22/rounds/). Flow:
+Review files: `riscv-dv-8-2026-10-22/critic/`,
+`riscv-dv-8-2026-10-22/rounds/`. Flow:
 [`docs/VERIFICATION.md`](../VERIFICATION.md). sigil-verify (c7i.8xlarge,
 Ubuntu 24.04.5, shared), Spike `2c300cd9`, riscv-dv `0d71c2b6` + patches
 A-AE, Verilator 5.048 (CI replays: 5.020), GCC 16.1.0, Python 3.12.3.
@@ -3477,14 +3478,14 @@ A-AE, Verilator 5.048 (CI replays: 5.020), GCC 16.1.0, Python 3.12.3.
   mask register not aligned to LMUL trapped, and the SEW=32 `.vf` moves
   did not NaN-box check their scalar (core, fixed in `63a50a5`, directed
   checks `vec_directed` 25 and `fpvec_directed` 11):
-  [`core-findings.txt`](riscv-dv-8-2026-10-22/critic/core-findings.txt).
+  `core-findings.txt`.
   Vector registers in the retire trace were read too late (probe,
-  `862868c`/`e1c4338`): [`trace-snapshot.txt`](riscv-dv-8-2026-10-22/critic/trace-snapshot.txt).
+  `862868c`/`e1c4338`): `trace-snapshot.txt`.
 - **Misaligned accesses resume** (patch AE, ~2,000 traps per run) and a
   per-test Spike budget (`a397c78`):
-  [`unaligned-and-spike-budget.txt`](riscv-dv-8-2026-10-22/critic/unaligned-and-spike-budget.txt);
+  `unaligned-and-spike-budget.txt`;
   **comparator** checks one-sided vector writes (`34ddf8e`):
-  [`comparator-selfcheck-v2.log`](riscv-dv-8-2026-10-22/critic/comparator-selfcheck-v2.log).
+  `comparator-selfcheck-v2.log`.
 - **main merged into the branch** (`adf4c97`, conflicts in `core_tb.cpp`,
   `sim/Makefile`, this file): the full list and a CI replay give the same
   records and cycles as before the merge.
@@ -3495,13 +3496,13 @@ A-AE, Verilator 5.048 (CI replays: 5.020), GCC 16.1.0, Python 3.12.3.
   **PMP decided an 8-byte access by its first word** (core, fixed in
   `3ae351d`; new core test `pmp_partial_directed`; `vec_trap_directed`
   test 11 corrected in `37aa1d7`):
-  [`pmp-partial-match.txt`](riscv-dv-8-2026-10-22/critic/pmp-partial-match.txt).
+  `pmp-partial-match.txt`.
   Bring-up against Spike (CLINT MTIP, `medeleg`/`mideleg` WARL choices):
-  [`priv/program-bringup.txt`](riscv-dv-8-2026-10-22/critic/priv/program-bringup.txt).
+  `priv/program-bringup.txt`.
 - **Random HINT program** `slop_hint_test` (`c73c4a6`) in place of the
   excluded `riscv_hint_instr_test` (pygen's solve failure:
-  [`hint-test-gen-fail.txt`](riscv-dv-8-2026-10-22/critic/hint-test-gen-fail.txt)).
-- **Runs**: [`full-regression.txt`](riscv-dv-8-2026-10-22/critic/full-regression.txt)
+  `hint-test-gen-fail.txt`).
+- **Runs**: `full-regression.txt`
   (sections 1-6; results and coverage CSVs next to it). Full list on
   `c98428b`: 105/105 PASS, 3,100,449 records. The four directed programs
   x seeds 1-205 on `37aa1d7`: 820/820 PASS, 97,111,729 records.
@@ -3510,11 +3511,11 @@ A-AE, Verilator 5.048 (CI replays: 5.020), GCC 16.1.0, Python 3.12.3.
   `scripts/build_spike.sh`; not run on GitHub yet (`workflow_dispatch`
   needs it on `main`); replayed from a fresh clone with apt Verilator
   5.020 on `e1c4338` and `adf4c97`, 20/20 PASS each:
-  [`ci-replay.txt`](riscv-dv-8-2026-10-22/critic/ci-replay.txt).
+  `ci-replay.txt`.
 - **Gates** (`37aa1d7`): `make lint` rc=0 on Verilator 5.044 (Mac),
   5.048 and 5.020 (sigil-verify); `make test` rc=0; `make core-test`
   rc=0 (297 "TB PASS", 0 FAIL, 2,609 s); `make riscv-tests` 123/123:
-  [`gates/`](riscv-dv-8-2026-10-22/critic/gates/). The first run, on
+  `gates/`. The first run, on
   `c98428b`, stopped core-test at `vec_trap_directed` test 11 (fixed in
   `37aa1d7`).
 - **Full ACT** (`65a48ae`, 2026-10-23, sigil-verify, Verilator 5.048,
@@ -3523,14 +3524,14 @@ A-AE, Verilator 5.048 (CI replays: 5.020), GCC 16.1.0, Python 3.12.3.
   waiver fails. Main `9da0006` rerun on the same ELFs and machine gives
   the same result with every ELF's verdict and cycle count equal, and
   the waiver's core_tb bus trace is byte-identical on both:
-  [`act-full.log`](riscv-dv-8-2026-10-22/act-full.log),
-  [`act-full-8-riscv-dv-65a48ae.csv`](riscv-dv-8-2026-10-22/act-full-8-riscv-dv-65a48ae.csv),
-  [`act-full-main-9da0006.csv`](riscv-dv-8-2026-10-22/act-full-main-9da0006.csv).
+  `act-full.log`,
+  `act-full-8-riscv-dv-65a48ae.csv`,
+  `act-full-main-9da0006.csv`.
 
 ## #8: review round 2 and merge-ready gates (2026-10-23)
 
 Ready-to-merge report:
-[`riscv-dv-8-2026-10-22/final/merge-ready.txt`](riscv-dv-8-2026-10-22/final/merge-ready.txt).
+`riscv-dv-8-2026-10-22/final/merge-ready.txt`.
 The reviews of the three first fixes (branches `8-dvfix-viota`,
 `8-dvfix-nanbox`, `8-dvfix-pmp`, `8-dvfix-pmp-w64`, merged into
 `8-riscv-dv`) proved four more core defects, all fixed with directed
@@ -3544,16 +3545,16 @@ elements PMP-checked byte by byte (`9bdd552`). Issues: #76, #77, #78.
   `make test`, `make core-test`, `make riscv-tests`, full ACT
   (2,577/2,578, every ELF's verdict and cycle count as on main), riscv-dv
   vs Spike, Linux RTL boot:
-  [`final/gates/`](riscv-dv-8-2026-10-22/final/gates/),
-  [`final/act/`](riscv-dv-8-2026-10-22/final/act/),
-  [`final/rdv/`](riscv-dv-8-2026-10-22/final/rdv/).
+  `final/gates/`,
+  `final/act/`,
+  `final/rdv/`.
 - **New tests on Spike and mutants** of each new fix (each mutant fails
   its test; why the EX hold behind a vector load/store is needed):
-  [`final/mutation/mutation.txt`](riscv-dv-8-2026-10-22/final/mutation/mutation.txt).
+  `final/mutation/mutation.txt`.
 - **Synthesized logic** vs `f239397` and main: only `slop_core` and
   `slop_vec` change, at the new fixes' signals, proven by Yosys in the
   five synthesis define sets:
-  [`final/synth/synth-equiv-round2.log`](riscv-dv-8-2026-10-22/final/synth/synth-equiv-round2.log).
+  `final/synth/synth-equiv-round2.log`.
 - **Port to `53-100mhz-afi`** (FPGA_TIMING parallel PMP): file:line list in
   the report.
 
