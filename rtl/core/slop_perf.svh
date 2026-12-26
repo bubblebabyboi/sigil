@@ -157,6 +157,7 @@
     else                                             perf_rtag = 5'(PE_STK_SERIAL);
     if (u_core.vec_ex_stall)                         perf_xtag = 5'(PE_STK_VEC);
     else if (u_core.muldiv_req && !u_core.muldiv_done) perf_xtag = 5'(PE_STK_MULDIV);
+    else if (u_core.ex_ir_wait)                      perf_xtag = 5'(PE_STK_SERIAL);
     else                                             perf_xtag = 5'(PE_STK_FPU);
   end
 

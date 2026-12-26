@@ -133,6 +133,7 @@ module slop_core import slop_pkg::*, slop_cache_pkg::*; (
 `endif
   logic        ex_mc_busy;    // a multi-cycle EX unit is still working
   logic        ex_hold;       // EX holds (multi-cycle unit / vector WB)
+  logic        ex_ir_wait;    // EX holds: minstret access, older ones not counted yet
   logic        ex_advance;    // EX contents move to EX/MEM this cycle
   logic        sfence_fire;   // SFENCE.VMA commits this cycle
   // Forward declarations for signals driven in later
@@ -614,7 +615,13 @@ module slop_core import slop_pkg::*, slop_cache_pkg::*; (
   // (vector and FP-scalar decodes are disjoint), so the FPU is
   // free for the vector unit's FP sub-steps while it is busy
   // (asserted in simulation after vec_commit).
-  assign ex_hold = vec_ex_stall || ex_mc_busy;
+  // minstret counts in WB. A CSR access to it (or to mcountinhibit)
+  // waits in EX until every older instruction has been counted.
+  assign ex_ir_wait = idex_valid_q && idex_ctrl_q.csr && !idex_exc_q &&
+                      ((idex_imm_q[11:0] == 12'hB02) || (idex_imm_q[11:0] == 12'hC02) ||
+                       (idex_imm_q[11:0] == 12'h320)) &&
+                      (exmem_valid_q || memwb_valid_q);
+  assign ex_hold = vec_ex_stall || ex_mc_busy || ex_ir_wait;
   // EX contents move to EX/MEM this cycle.
   assign ex_advance = !trap_take && !freeze && !mem_stall && !ex_hold;
 
@@ -1259,7 +1266,7 @@ module slop_core import slop_pkg::*, slop_cache_pkg::*; (
                          (idex_rs1_addr_q != 5'd0);
   assign csr_we = idex_valid_q && idex_ctrl_q.csr && !idex_exc_q &&
                   !trap_fire && !mem_exc && !mem_stall && !vec_ex_stall &&
-                  csr_wr_intent;
+                  !ex_ir_wait && csr_wr_intent;
   assign ex_csr_write = idex_valid_q && idex_ctrl_q.csr && !idex_exc_q &&
                         csr_wr_intent;
   assign sfence_fire = idex_valid_q &&
