@@ -37,7 +37,7 @@ module slop_oops_chk (
     input wire        ireq_ready,
     input wire [63:0] ireq_addr,
     input wire        irsp_valid,
-    input wire [31:0] irsp_rdata,
+    input wire [63:0] irsp_rdata,
     input wire        i_cacheable,
     input wire        ic_inval,
     // walker
@@ -136,7 +136,8 @@ module slop_oops_chk (
         // An inval in the issue cycle takes effect before the lookup.
         i_epoch_q <= oops_epoch() + (ic_inval ? 64'd1 : 64'd0);
       end
-      if (irsp_valid && i_cach_q) oops_i_fetch(cyc_q, i_addr_q, int'(irsp_rdata), i_epoch_q);
+      if (irsp_valid && i_cach_q) oops_i_fetch(cyc_q, i_addr_q,
+          int'(i_addr_q[2] ? irsp_rdata[63:32] : irsp_rdata[31:0]), i_epoch_q);
     end
   end
   final oops_summary();

@@ -80,7 +80,7 @@ TESTS    := rv64i_directed rv64m_directed md_directed md_irq_directed md_kill_di
             vec_vm_directed vm_walk_overlap_directed csr_intent_directed vm_stale_fetch_directed \
             pmp_partial_directed pmp_modes_directed pmp_whole64_directed \
             mem53r_vmisal_fault_directed mem53r_vmisal_dbit_directed \
-            irq_csr_window_directed irq_csr_window_stall_directed irq_ctl_window_directed irq_mie_sweep_directed \
+            irq_csr_window_directed irq_csr_window_stall_directed instret_exact_directed irq_ctl_window_directed irq_mie_sweep_directed \
             pa56_trap_directed vm_bound_trap_directed vls_io_once_directed \
             mem53r_pmpvec_directed mem53r_pmpwalk_directed mem53r_vmisal_directed \
             mem53r_tlbthrash_directed mem53r_vst_ad_directed mem53r_race_directed \

@@ -3,8 +3,11 @@
 //
 // Core side: req_valid_i/req_ready_o handshake with the PA of an
 // aligned 32-bit fetch word; exactly one rsp_valid_o pulse per
-// accepted request (earliest the cycle after acceptance) with
-// that word. inval_i (FENCE.I, after the D$ has been cleaned)
+// accepted request (earliest the cycle after acceptance) with the
+// aligned doubleword around it. rsp_wide_o says whether both words
+// are valid (cacheable) or only the requested one (uncacheable: a
+// fetch never touches a word of a device it was not asked for).
+// inval_i (FENCE.I, after the D$ has been cleaned)
 // clears every valid bit in one cycle; a refill in flight when
 // it arrives completes and answers its request but does not
 // leave the line valid, so no pre-clean data survives.
@@ -34,7 +37,8 @@ module slop_icache import slop_cache_pkg::*; #(
     output logic       req_ready_o,
     input  wire [63:0] req_addr_i,
     output logic       rsp_valid_o,
-    output logic [31:0] rsp_rdata_o,
+    output logic [63:0] rsp_rdata_o,
+    output logic       rsp_wide_o,
     // Bus master (read-only)
     output logic       bus_req_valid_o,
     input  wire        bus_req_ready_i,
@@ -145,13 +149,12 @@ module slop_icache import slop_cache_pkg::*; #(
   logic [63:0] hit_word;
   assign hit_word = data_rdata[hit_way];
 
-  logic [63:0] rsp_word;
   assign rsp_valid_o = ((state_q == S_LOOKUP) && hit) ||
                        (state_q == S_UNC_DONE);
   // Registered uncached response: no bus input reaches the core
   // combinationally.
-  assign rsp_word = (state_q == S_UNC_DONE) ? unc_rdata_q : hit_word;
-  assign rsp_rdata_o = r_addr_q[2] ? rsp_word[63:32] : rsp_word[31:0];
+  assign rsp_rdata_o = (state_q == S_UNC_DONE) ? unc_rdata_q : hit_word;
+  assign rsp_wide_o = (state_q != S_UNC_DONE);
 
   always_comb begin
     req_ready_o = 1'b0;

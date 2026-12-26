@@ -160,8 +160,20 @@ int main(int argc, char** argv) {
         CHECK(pending, "response with nothing outstanding");
         const uint64_t w_now = word_of(inflight_addr, version);
         const uint64_t w_then = word_of(inflight_addr, inflight_ver);
-        const uint32_t got = dut->rsp_rdata_o;
+        const uint64_t got64 = dut->rsp_rdata_o;
         const int sh = (inflight_addr & 4) ? 32 : 0;
+        const uint32_t got = uint32_t(got64 >> sh);
+        const bool wide = cache_en && Cacheable(inflight_addr);
+        CHECK(bool(dut->rsp_wide_o) == wide, "phase %d fetch 0x%llx wide %d want %d", phase,
+              (unsigned long long)inflight_addr, int(dut->rsp_wide_o), int(wide));
+        if (wide) {  // the other word too, from one version
+          bool ok = false;
+          for (uint64_t v = inflight_ver; v <= version; ++v) {
+            ok = ok || got64 == word_of(inflight_addr, v);
+          }
+          CHECK(ok, "phase %d fetch 0x%llx doubleword 0x%016llx", phase,
+                (unsigned long long)inflight_addr, (unsigned long long)got64);
+        }
         const uint32_t now = uint32_t(w_now >> sh), then = uint32_t(w_then >> sh);
         if (inflight_ver == version) {
           CHECK(got == now, "phase %d fetch 0x%llx got 0x%08x want 0x%08x",

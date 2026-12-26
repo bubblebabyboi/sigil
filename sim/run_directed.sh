@@ -196,6 +196,7 @@ run mem53r_vmisal_dbit mem53r_vmisal_dbit_directed.bin 4000000
 run irq_csr_window irq_csr_window_directed.bin
 run irq_csr_window_stall irq_csr_window_stall_directed.bin
 run irq_ctl_window irq_ctl_window_directed.bin
+run instret_exact instret_exact_directed.bin
 run pa56_trap pa56_trap_directed.bin
 run vm_bound_trap vm_bound_trap_directed.bin
 # Vector element accesses to the I/O test device happen once (strided,

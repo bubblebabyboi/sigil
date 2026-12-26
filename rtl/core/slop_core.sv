@@ -50,7 +50,8 @@ module slop_core import slop_pkg::*, slop_cache_pkg::*; (
     input  wire        ireq_ready_i,
     output wire [63:0] ireq_addr_o,
     input  wire        irsp_valid_i,
-    input  wire [31:0] irsp_rdata_i,
+    input  wire [63:0] irsp_rdata_i,    // aligned doubleword around it
+    input  wire        irsp_wide_i,     // both words valid (else the requested one)
     output wire        icache_inval_o,  // FENCE.I: invalidate I$
     // Data port (op: slop_cache_pkg DOP_LOAD/STORE/CLEAN).
     // LOAD returns the aligned 64-bit word; be names the
@@ -132,6 +133,7 @@ module slop_core import slop_pkg::*, slop_cache_pkg::*; (
 `endif
   logic        ex_mc_busy;    // a multi-cycle EX unit is still working
   logic        ex_hold;       // EX holds (multi-cycle unit / vector WB)
+  logic        ex_ir_wait;    // EX holds: minstret access, older ones not counted yet
   logic        ex_advance;    // EX contents move to EX/MEM this cycle
   logic        sfence_fire;   // SFENCE.VMA commits this cycle
   // Forward declarations for signals driven in later
@@ -162,18 +164,19 @@ module slop_core import slop_pkg::*, slop_cache_pkg::*; (
   logic [63:0] fetch_cause;
 
   // Fetch realignment for 16-bit parcels (stage 5 C):
-  // the MMU translates one aligned 32-bit fetch word at a
-  // time. A 32-bit instruction starting in the upper half
-  // latches its low parcel (straddle_q) and completes from
-  // the next aligned word next cycle; that second fetch is
-  // translated (and may fault) independently, with tval
-  // naming the second half's address.
+  // the MMU translates (and the PMP checks) one aligned 32-bit
+  // fetch word at a time. A 32-bit instruction starting in the
+  // upper half completes in the same cycle when the fetch buffer
+  // holds its second parcel and that word is known to be allowed
+  // (split_ok, below). Otherwise it latches its low parcel
+  // (straddle_q) and completes from the next aligned word next
+  // cycle; that second fetch is translated (and may fault)
+  // independently, with tval naming the second half's address.
   logic        straddle_q;
   logic [15:0] straddle_lo_q;
   logic [63:0] fetch_va;
   assign fetch_va = straddle_q ? (pc_q + 64'd2)
                                : {pc_q[63:2], 2'b00};
-  assign ireq_addr_o = mmu_if_pa;
   // Physical addresses are 56 bits: an untranslated (M-mode /
   // Bare) address at or above 2^56 access-faults. Translated
   // PAs from the MMU are 56-bit by construction. Gated on
@@ -188,22 +191,77 @@ module slop_core import slop_pkg::*, slop_cache_pkg::*; (
   assign fetch_cause = mmu_if_fault ?
       (mmu_if_fault_guest ? 64'd20 :
        mmu_if_fault_page ? 64'd12 : 64'd1) : 64'd1;
-  // Fetch-port state. ifw_q buffers the word for the current
-  // fetch_va when it arrives while IF cannot consume it; it is
-  // dropped whenever IF consumes or is redirected. ifq_drop_q
-  // marks the outstanding request stale (redirected past it).
-  logic        ifw_valid_q, ifq_pend_q, ifq_drop_q;
-  logic [31:0] ifw_q;
-  logic        fetch_word_ok, fencei_block;
+  // Fetch buffer (#61): two doubleword slots. Slot 0 holds the
+  // doubleword of pc_q, slot 1 the one after it; fb_v_q marks the
+  // valid 32-bit words (an uncacheable fetch returns only one).
+  // The buffer supplies data only: the word IF consumes is still
+  // translated and PMP-checked in that cycle, as before, so faults
+  // and their priority do not depend on what was prefetched.
+  // A demand request fetches the word IF waits for. While IF has
+  // its word and slot 1 is empty, the next doubleword is
+  // prefetched if it is in the same page (same translation), slot 0
+  // came from cacheable memory (cacheability is per page or
+  // coarser), and the PMP allows all of it.
+  logic [63:0] fb_q [2];
+  logic [1:0]  fb_v_q [2];
+  logic        fb_wide_q, fb_wide1_q;   // slot 0/1: whole, from cacheable memory
+  logic        ifq_pend_q, ifq_drop_q;  // request outstanding / stale
+  logic        ifq_slot_q, ifq_w1_q;    // its slot, its word in it
+  logic        fencei_block, if_shift, fb_kill;
+  logic        rsp_ok;
+  logic [1:0]  rsp_mask;
+  assign rsp_ok = irsp_valid_i && ifq_pend_q && !ifq_drop_q;
+  assign rsp_mask = irsp_wide_i ? 2'b11 : ifq_w1_q ? 2'b10 : 2'b01;
+  // Slot contents including this cycle's response.
+  logic [63:0] fb_d [2];
+  logic [1:0]  fb_v [2];
+  always_comb begin
+    for (int s = 0; s < 2; s++) begin
+      fb_v[s] = fb_v_q[s];
+      if (rsp_ok && (ifq_slot_q == s[0])) fb_v[s] = fb_v_q[s] | rsp_mask;
+      fb_d[s][31:0]  = fb_v_q[s][0] ? fb_q[s][31:0]  : irsp_rdata_i[31:0];
+      fb_d[s][63:32] = fb_v_q[s][1] ? fb_q[s][63:32] : irsp_rdata_i[63:32];
+    end
+  end
+  logic        need_slot, need_w1, fetch_word_ok, need_held, same_page;
   logic [31:0] fetch_word;
-  assign fetch_word_ok = ifw_valid_q ||
-                         (irsp_valid_i && ifq_pend_q && !ifq_drop_q);
-  assign fetch_word = ifw_valid_q ? ifw_q : irsp_rdata_i;
+  assign need_slot = straddle_q && pc_q[2];
+  assign need_w1 = straddle_q ? !pc_q[2] : pc_q[2];
+  assign fetch_word_ok = fb_v[need_slot][need_w1];
+  assign need_held = fb_v_q[need_slot][need_w1];
+  assign fetch_word = need_w1 ? fb_d[need_slot][63:32] : fb_d[need_slot][31:0];
+  assign same_page = (pc_q[11:3] != 9'h1FF);
   // A translation miss, or a translated (non-faulting) fetch
   // whose word has not arrived yet.
   assign fetch_stall = !fetch_fault && !(mmu_if_ok && fetch_word_ok);
-  assign ireq_valid_o = mmu_if_ok && !fetch_fault && !ifw_valid_q &&
-                        !ifq_pend_q && !fencei_block;
+
+  // PMP verdict for the whole doubleword of each slot, from a
+  // registered address: slot 0 first, then slot 1. A verdict is
+  // usable in the cycle it is computed and then kept.
+  logic [60:0] fpa_q;
+  logic        fpa_v_q, fpa_slot_q, fpa_allow;
+  logic [1:0]  fp_known_q, fp_ok_q, fp_known, fp_ok;
+  logic        fpa_set, fpa_slot;
+  always_comb begin
+    fp_known = fp_known_q;
+    fp_ok = fp_ok_q;
+    if (fpa_v_q) begin
+      fp_known[fpa_slot_q] = 1'b1;
+      fp_ok[fpa_slot_q] = fpa_allow;
+    end
+  end
+  assign fpa_slot = fp_known[0];
+  assign fpa_set = mmu_if_ok && !fetch_fault && !straddle_q &&
+                   (!fp_known[0] || (!fp_known[1] && same_page));
+
+  logic ifq_demand, ifq_ahead;
+  assign ifq_demand = mmu_if_ok && !fetch_fault && !need_held;
+  assign ifq_ahead = mmu_if_ok && !fetch_fault && need_held && !straddle_q &&
+                     (fb_v_q[1] == 2'b00) && fb_wide_q && same_page &&
+                     fp_known[1] && fp_ok[1];
+  assign ireq_valid_o = (ifq_demand || ifq_ahead) && !ifq_pend_q && !fencei_block;
+  assign ireq_addr_o = need_held ? {mmu_if_pa[63:12], pc_q[11:3] + 9'd1, 3'b000}
+                                 : mmu_if_pa;
 
   // Parcel assembly and decompression.
   logic [15:0] parcel16;
@@ -214,8 +272,16 @@ module slop_core import slop_pkg::*, slop_cache_pkg::*; (
   assign parcel16 = pc_q[1] ? fetch_word[31:16]
                             : fetch_word[15:0];
   assign parcel_long = (parcel16[1:0] == 2'b11);
+  // The second parcel of an instruction in the upper half of a word
+  // is at hand: in the same doubleword, or first in slot 1 (same
+  // page), with the PMP allowing that whole doubleword.
+  logic        split_ok;
+  logic [15:0] split_hi;
+  assign split_ok = pc_q[2] ? (fb_v[1][0] && same_page && fp_known[1] && fp_ok[1])
+                            : (fb_v[0][1] && fp_known[0] && fp_ok[0]);
+  assign split_hi = pc_q[2] ? fb_d[1][15:0] : fb_d[0][47:32];
   assign straddle_enter = !straddle_q && parcel_long && pc_q[1] &&
-                          !fetch_fault && !fetch_stall;
+                          !split_ok && !fetch_fault && !fetch_stall;
   slop_rvc u_rvc (
       .in_i      (parcel16),
       .out_o     (rvc_expanded),
@@ -229,7 +295,7 @@ module slop_core import slop_pkg::*, slop_cache_pkg::*; (
       fetch_instr = rvc_illegal ? 32'b0 : rvc_expanded;
       fetch_rvc = 1'b1;
     end else begin
-      fetch_instr = fetch_word;
+      fetch_instr = pc_q[1] ? {split_hi, parcel16} : fetch_word;
       fetch_rvc = 1'b0;
     end
   end
@@ -549,7 +615,13 @@ module slop_core import slop_pkg::*, slop_cache_pkg::*; (
   // (vector and FP-scalar decodes are disjoint), so the FPU is
   // free for the vector unit's FP sub-steps while it is busy
   // (asserted in simulation after vec_commit).
-  assign ex_hold = vec_ex_stall || ex_mc_busy;
+  // minstret counts in WB. A CSR access to it (or to mcountinhibit)
+  // waits in EX until every older instruction has been counted.
+  assign ex_ir_wait = idex_valid_q && idex_ctrl_q.csr && !idex_exc_q &&
+                      ((idex_imm_q[11:0] == 12'hB02) || (idex_imm_q[11:0] == 12'hC02) ||
+                       (idex_imm_q[11:0] == 12'h320)) &&
+                      (exmem_valid_q || memwb_valid_q);
+  assign ex_hold = vec_ex_stall || ex_mc_busy || ex_ir_wait;
   // EX contents move to EX/MEM this cycle.
   assign ex_advance = !trap_take && !freeze && !mem_stall && !ex_hold;
 
@@ -1194,7 +1266,7 @@ module slop_core import slop_pkg::*, slop_cache_pkg::*; (
                          (idex_rs1_addr_q != 5'd0);
   assign csr_we = idex_valid_q && idex_ctrl_q.csr && !idex_exc_q &&
                   !trap_fire && !mem_exc && !mem_stall && !vec_ex_stall &&
-                  csr_wr_intent;
+                  !ex_ir_wait && csr_wr_intent;
   assign ex_csr_write = idex_valid_q && idex_ctrl_q.csr && !idex_exc_q &&
                         csr_wr_intent;
   assign sfence_fire = idex_valid_q &&
@@ -2111,6 +2183,8 @@ module slop_core import slop_pkg::*, slop_cache_pkg::*; (
       .pmp_acc_a_i   (2'd2),
       .pmp_priv_a_i  (priv),
       .pmp_allow_a_o (pmp_allow_fetch),
+      .pmp_addr_d_i  ({fpa_q, 3'b000}),
+      .pmp_allow_d_o (fpa_allow),
       .pmp_addr_b_i  (mmu_d_pa),
       .pmp_acc_b_i   (exmem_ctrl_q.hlvx ? 2'd3 :
                       exmem_ctrl_q.mem_write ? 2'd1 : 2'd0),
@@ -2269,40 +2343,80 @@ module slop_core import slop_pkg::*, slop_cache_pkg::*; (
     end
   end
 
-  // Fetch-port bookkeeping (see fetch_word_ok above). IF
-  // consumes its word on the same condition that loads IF/ID
-  // (or enters a straddle) below; a flush or trap redirects.
-  // if_consume uses the generic ex_hold (vector unit and every
-  // multi-cycle EX unit), so a fetch word that arrives while EX
-  // is held stays buffered instead of being consumed.
-  logic if_redirect, if_consume, ifq_issue;
+  // Fetch-buffer bookkeeping (see fetch_word_ok above). IF
+  // consumes on the same condition that loads IF/ID (or enters a
+  // straddle) below; when pc_q moves into the next doubleword, slot
+  // 1 becomes slot 0 (if_shift). A flush or trap empties the
+  // buffer, and so does a CSR write that can change the translation
+  // or the PMP (no flush follows it): the buffer holds data fetched,
+  // and verdicts reached, under the old state.
+  logic if_redirect, if_consume, ifq_issue, ifq_left, csr_fetch_ctx;
   assign if_redirect = trap_take || (flush && !freeze && !mem_stall);
   assign if_consume = !trap_take && !freeze && !mem_stall && !flush &&
                       !stall && !fetch_stall && !ex_hold;
+  assign if_shift = if_consume && !straddle_enter && (pc_d[3] != pc_q[3]);
+  assign csr_fetch_ctx = (idex_imm_q[11:0] == 12'h180) ||       // satp
+                         (idex_imm_q[11:0] == 12'h280) ||       // vsatp
+                         (idex_imm_q[11:0] == 12'h680) ||       // hgatp
+                         (idex_imm_q[11:7] == 5'b00111);        // 380-3FF: PMP
+  assign fb_kill = if_redirect || (csr_we && csr_fetch_ctx);
   assign ifq_issue = ireq_valid_o && ireq_ready_i;
+  assign ifq_left = ifq_pend_q && !irsp_valid_i;  // stays outstanding
   always_ff @(posedge clk_i or negedge rst_ni) begin
     if (!rst_ni) begin
-      ifw_valid_q <= 1'b0;
-      ifw_q <= 32'd0;
+      for (int s = 0; s < 2; s++) begin
+        fb_v_q[s] <= 2'b00;
+        fb_q[s] <= 64'd0;
+      end
+      fb_wide_q <= 1'b0;
+      fb_wide1_q <= 1'b0;
       ifq_pend_q <= 1'b0;
       ifq_drop_q <= 1'b0;
+      ifq_slot_q <= 1'b0;
+      ifq_w1_q <= 1'b0;
+      fpa_q <= 61'd0;
+      fpa_v_q <= 1'b0;
+      fpa_slot_q <= 1'b0;
+      fp_known_q <= 2'b00;
+      fp_ok_q <= 2'b00;
     end else begin
+      // Data. Slot 1 is prefetched only behind a cacheable slot 0, or
+      // fetched on demand for a straddle into the next page.
+      fb_v_q[0] <= if_shift ? fb_v[1] : fb_v[0];
+      fb_q[0]   <= if_shift ? fb_d[1] : fb_d[0];
+      fb_v_q[1] <= if_shift ? 2'b00 : fb_v[1];
+      fb_q[1]   <= fb_d[1];
+      fb_wide_q <= if_shift ? (fb_wide1_q || (rsp_ok && ifq_slot_q && irsp_wide_i))
+                            : (fb_wide_q || (rsp_ok && !ifq_slot_q && irsp_wide_i));
+      fb_wide1_q <= !if_shift && (fb_wide1_q || (rsp_ok && ifq_slot_q && irsp_wide_i));
+      // Outstanding request.
       if (irsp_valid_i) ifq_pend_q <= 1'b0;
       if (ifq_issue) begin
         ifq_pend_q <= 1'b1;
         ifq_drop_q <= 1'b0;
+        ifq_slot_q <= need_held || need_slot;
+        ifq_w1_q <= ireq_addr_o[2];
       end
-      if (if_redirect) begin
-        ifw_valid_q <= 1'b0;
-        if ((ifq_pend_q && !irsp_valid_i) || ifq_issue) ifq_drop_q <= 1'b1;
-      end else if (if_consume) begin
-        // (A fetch fault can be consumed while a request is
-        // still out; its word then belongs to the old PC.)
-        ifw_valid_q <= 1'b0;
-        if (ifq_pend_q && !irsp_valid_i) ifq_drop_q <= 1'b1;
-      end else if (irsp_valid_i && ifq_pend_q && !ifq_drop_q) begin
-        ifw_valid_q <= 1'b1;
-        ifw_q <= irsp_rdata_i;
+      if (if_shift && (ifq_left || ifq_issue)) begin
+        // Its slot moves down; a request for the doubleword IF just
+        // left (a fetch fault was consumed over it) is stale.
+        if (ifq_issue ? (need_held || need_slot) : ifq_slot_q) ifq_slot_q <= 1'b0;
+        else ifq_drop_q <= 1'b1;
+      end
+      // PMP verdicts.
+      fpa_v_q <= fpa_set && (!if_shift || fpa_slot);
+      fpa_slot_q <= fpa_slot && !if_shift;
+      if (fpa_set) fpa_q <= {mmu_if_pa[63:12], fpa_slot ? pc_q[11:3] + 9'd1 : pc_q[11:3]};
+      fp_known_q <= if_shift ? {1'b0, fp_known[1]} : fp_known;
+      fp_ok_q <= if_shift ? {1'b0, fp_ok[1]} : fp_ok;
+      if (fb_kill) begin
+        fb_v_q[0] <= 2'b00;
+        fb_v_q[1] <= 2'b00;
+        fb_wide_q <= 1'b0;
+        fb_wide1_q <= 1'b0;
+        fpa_v_q <= 1'b0;
+        fp_known_q <= 2'b00;
+        if (ifq_left || ifq_issue) ifq_drop_q <= 1'b1;
       end
     end
   end
