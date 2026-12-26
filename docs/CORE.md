@@ -255,7 +255,7 @@ Pipeline behaviour:
     B-extension, multiply, scalar load/store, branch or jump
     instruction;
   - the younger neither reads nor writes the older one's destination,
-    and does not wait for a load or multiply;
+    and does not wait for a load, a multiply or a crypto result;
   - no interrupt is pending.
 
   Everything else (CSR, system, fence, atomic, divide, FP arithmetic,
@@ -510,6 +510,34 @@ and `trap_halt_i` freezes on the first trap for the
 `--expect-trap` tests. Directed tests run from PA 0 and end
 with a store to `0x1000_0000` (0 = pass, nonzero = failing
 test number).
+
+## Bit manipulation and crypto: `slop_bext` and `slop_crypto_pipe`
+
+`rtl/core/slop_bext.sv` does the short bit-manipulation instructions in
+EX, next to the ALU. The others are in `rtl/core/slop_crypto_pipe.sv`
+(#207), which works like the multiplier below: it samples the operands
+as the instruction leaves EX and moves with the pipeline registers. A
+new instruction can start every cycle, and none takes longer for some
+operands than for others.
+
+| instructions | result ready | instructions that read it wait |
+|---|---|---|
+| `sha256*`, `sha512*`, `xperm4/8`, `clmul*`, `clz*`, `ctz*`, `cpop*` | end of MEM, like MUL | 1 cycle |
+| `aes64*` (`slop_aes`) | WB, like MULH | 2 cycles |
+
+- **Waiting.** `cry_stall` is the wait in ID. No instruction in EX reads
+  a result that is still in the unit (`a_mul_fwd`, `a_lane1_mul`).
+- **Changing a stage.** `bop_pipe` and `bop_wb` in `slop_bext_pkg.sv` say
+  which instructions the unit does and which of them are ready in WB. The
+  core follows them.
+- **SHA** is eight separate XORs, 435 LUTs in Yosys. Sharing the
+  rotations between the instructions (#210) was tried in three forms:
+  407, 445 and 691 LUTs. The best one saves 28 LUTs, needs one more
+  level, and is larger once the FPGA's wide multiplexers are used.
+- **Unused parts keep still.** The registers of AES, `clmul`, `xperm` and
+  the rest are only written for an instruction of their own.
+- **Tests:** `crypto_pipe_tb.cpp` (results and latency, against a golden
+  model), `crypto_pipe_directed.S`, `crypto_irq_directed.S`.
 
 ## M unit: `slop_mul_pipe` and `slop_muldiv_mc`
 

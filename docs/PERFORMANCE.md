@@ -337,7 +337,8 @@ single-issue and in order, so the slot is read at WB:
    | `stk_branch`, `stk_jal`, `stk_jalr` | a wrong-path instruction in ID or IF was squashed by a taken branch, a `jal` or a `jalr` |
    | `stk_serial` | squashed by xRET, FENCE.I or SFENCE/HFENCE, IF was blocked by a FENCE.I in MEM, or ID waited a cycle behind a write of a privileged CSR |
    | `stk_loaduse` | load-use interlock |
-   | `stk_muldiv`, `stk_fpu`, `stk_vec` | EX was held by the M unit, the FPU or the vector unit |
+   | `stk_muldiv`, `stk_fpu`, `stk_vec` | EX was held by the M unit, the FPU or the vector unit, or ID waited for a multiply's result (`stk_muldiv`) |
+   | `stk_crypto` | ID waited for a result of `slop_crypto_pipe`: AES, SHA, carry-less multiply, `xperm`, bit counting (#207; `stk_*` of older runs do not have it) |
    | `stk_trap` | the slot was emptied by a trap flush |
    | `stk_other` | reset or a `trap_halt_i` freeze (never in a benchmark region) |
 

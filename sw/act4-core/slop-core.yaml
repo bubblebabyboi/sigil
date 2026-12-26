@@ -38,8 +38,9 @@ implemented_extensions:
   # in slop_csr.sv, mstatus.FS writable + dirty-tracked.
   - { name: F, version: "= 2.2.0" }
   - { name: D, version: "= 2.2.0" }
-  # B + Zicond + scalar crypto via rtl/core/slop_bext.sv
-  # (golden-checked in tb/cpp/bext_tb.cpp, AES-128 KAT in
+  # B + Zicond + scalar crypto via rtl/core/slop_bext.sv and
+  # slop_crypto_pipe.sv (golden-checked in tb/cpp/bext_tb.cpp
+  # and crypto_pipe_tb.cpp, AES-128 KAT in
   # sw/core-tests/bext_directed.S). misa.B is set.
   - { name: B, version: "= 1.0.0" }
   - { name: Zba, version: "= 1.0.0" }
