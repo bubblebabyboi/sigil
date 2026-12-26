@@ -26,7 +26,21 @@ of each run. Figures come in three kinds:
 - **Estimate** figures are arithmetic on the measured counters, under
   an assumption stated next to them.
 
-From §14, 64-bit fetch and branch prediction are built (#128, #130).
+From §14, 64-bit fetch and branch prediction are built (#128, #130), and
+so are D$ hits without the stall (#110). Measured for #110 on the `soc`
+memory with the same binaries, before and after (`default` and `fpga`
+give the same scalar counts):
+
+| | Before | After | Speedup |
+|---|---:|---:|---:|
+| CoreMark, 20 iterations (cycles) | 8,489,222 | 7,318,686 | 1.16x |
+| Dhrystone, 2,000 runs (cycles) | 1,706,225 | 1,354,229 | 1.26x |
+| `stk_dc_lat` on CoreMark (cycles) | 1,365,092 | 40 | |
+| Independent loads, stores (`micro_pipe`) | 8,278 / 8,282 | 4,193 / 4,210 | 1.97x |
+| Byte vector load or store, 512 elements (`micro_vec`) | 393,526 | 262,450 | 1.50x |
+
+None of the 172 measured regions got slower in either configuration. The
+tables in §11–14 are from before these three changes.
 
 The hash and field engine ("accelerator") was removed on 2026-12-26.
 Its rows in §11–14 are kept as the record of what was measured;
@@ -197,7 +211,7 @@ single-issue and in order, so the slot is read at WB:
    | `stk_dc_clean` | FENCE.I D$ clean |
    | `stk_io` | uncached device access (UART, CLINT, crypto, ...) |
    | `stk_dc_miss` | D$ miss: write-back and/or refill, from the lookup that missed until the response |
-   | `stk_dc_lat` | D$ hit latency: every load/store holds MEM until its response, at least one cycle, two with `SRAM_OREG` |
+   | `stk_dc_lat` | D$ hit latency: cycles MEM waits for a hit. About zero since #110 (a look-ahead hit answers in its first cycle); one cycle for an access without a look-ahead, two per access with `SRAM_OREG` |
 
 3. **An instruction retires** → `stk_retire`.
 4. **Otherwise WB holds a bubble.** The bubble is charged to the cause
