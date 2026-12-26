@@ -395,8 +395,14 @@
     if (!rst_ni) perf_hw_q <= '0;
     else perf_hw_q <= perf_hw;
   end
+  logic perf_chk_q;  // a reset has been seen: the registers have values
+  initial perf_chk_q = 1'b0;
+  always_ff @(posedge clk_i or negedge rst_ni) begin
+    if (!rst_ni) perf_chk_q <= 1'b0;
+    else perf_chk_q <= 1'b1;
+  end
   always @(posedge clk_i) begin
-    if ((u_core.hw_ev[24:1] & 24'hCF_FFFF) != perf_hw_q)
+    if (perf_chk_q && ((u_core.hw_ev[24:1] & 24'hCF_FFFF) != perf_hw_q))
       $error("slop_perf: hardware events %h, expected %h", u_core.hw_ev[24:1], perf_hw_q);
   end
   // One process per counter (Verilator 5.020 has no non-blocking
