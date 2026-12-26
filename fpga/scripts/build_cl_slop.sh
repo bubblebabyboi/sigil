@@ -5,6 +5,7 @@
 #   fpga/scripts/build_cl_slop.sh [--recipe-b B1] [--recipe-hbm H0] [--tag YYYY_MM_DD-HHMMSS]
 #                                  [--flow BuildAll|SynthCL|ImplCL]
 #                                  [--fpga-timing] [--define NAME[=VALUE]]...
+#                                  [--threads N]
 #
 # Needs AWS_FPGA_REPO_DIR (an aws-fpga checkout at tag v2.3.5) or
 # ~/src/project_data/aws-fpga, and Vivado on PATH (the Developer AMI's
@@ -24,6 +25,11 @@
 # HDK's 450 MHz H2 does not close the HBM port -> AXI3 slice CE path
 # with the SoC floorplan, see docs/FPGA_F2.md).
 #
+# --threads N sets Vivado's thread limit (its default is 8). There is no
+# incremental mode: Vivado cannot do incremental synthesis in the HDK's
+# out-of-context flow, and incremental place and route was slower than a
+# full build when tried (2026-12-26).
+#
 # Output: fpga/cl_slop/build/checkpoints/<TAG>.Developer_CL.tar
 # (+ <TAG>.slop_source.txt: the Slopcore and aws-fpga commits built;
 # a `git archive` export can carry the commit in a .git-rev file)
@@ -35,6 +41,7 @@ RECIPE_HBM=H0
 TAG=""
 FLOW=BuildAll
 DEFINES=()
+THREADS=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --recipe-b) RECIPE_B="$2"; shift 2 ;;
@@ -46,6 +53,7 @@ while [ $# -gt 0 ]; do
       [[ "$2" =~ ^[A-Za-z_][A-Za-z0-9_]*(=[A-Za-z0-9_]+)?$ ]] ||
         { echo "--define takes NAME or NAME=VALUE" >&2; exit 2; }
       DEFINES+=("$2"); shift 2 ;;
+    --threads) THREADS="$2"; shift 2 ;;
     *) echo "unknown option $1" >&2; exit 2 ;;
   esac
 done
@@ -68,6 +76,11 @@ S="$CL_DIR/build/scripts"
 for f in aws_build_dcp_from_cl.py build_all.tcl build_level_1_cl.tcl; do
   ln -sf "$HDK_SHELL_DIR/build/scripts/$f" "$S/$f"
 done
+if [ -n "$THREADS" ]; then
+  rm "$S/build_all.tcl"
+  { echo "set_param general.maxThreads $THREADS"
+    cat "$HDK_SHELL_DIR/build/scripts/build_all.tcl"; } > "$S/build_all.tcl"
+fi
 cd "$S"
 args=(-c cl_slop --mode small_shell --flow "$FLOW" --aws_clk_gen --no-encrypt
       --clock_recipe_a A1 --clock_recipe_b "$RECIPE_B"
