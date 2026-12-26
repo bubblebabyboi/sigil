@@ -40,7 +40,6 @@ around it.
 | Floating point and vector | `fflags`, `frm`, `fcsr`; `vstart`, `vxsat`, `vxrm`, `vcsr`, `vl`, `vtype`, `vlenb` |
 | Machine mode | status, ISA, delegation, interrupts, traps, environment configuration, identity |
 | Supervisor mode | status, interrupts, traps, environment configuration, `satp` |
-| Hypervisor and guest | the `h*` registers and the guest's `vs*` copies |
 | Memory protection | 16 PMP entries: `pmpcfg0`, `pmpcfg2`, `pmpaddr0` to `pmpaddr15` |
 | Counters | `mcycle`, `minstret`, `cycle`, `time`, `instret`, `mcountinhibit` and the enable registers |
 | Event counters | eight, `mhpmcounter3` to `mhpmcounter10`, each counting one of [24 events](#mhpmevent) |
@@ -54,12 +53,13 @@ selectors, and the debug trigger registers (`tselect`, `tdata1` to
 
 | Registers | What they are for |
 |---|---|
-| `stimecmp`, `vstimecmp` | Timer interrupts set directly by S-mode (Sstc) |
+| `stimecmp` | Timer interrupts set directly by S-mode (Sstc) |
 | `scountovf`, `mcyclecfg`, `minstretcfg` | Counter overflow interrupts and filtering by mode |
 | `pmpcfg4` and up, `pmpaddr16` and up | PMP entries 16 to 63 |
 | `mseccfg` | Stricter machine-mode protection (Smepmp) |
-| `mstateen0`, `hstateen0`, `sstateen0` | State enable |
+| `mstateen0`, `sstateen0` | State enable |
 | `miselect`, `siselect`, `mtopei`, `stopei`, `mtopi`, `stopi` | Advanced interrupt architecture |
+| `hstatus` and the other `h*`, `vsstatus` and the other `vs*`, `mtinst`, `mtval2` | Virtual machines (H) |
 | `seed` | Entropy source |
 | `ssp`, `jvt` | Shadow stack, table jumps |
 | `mnscratch` and the other `mn*` | Resumable non-maskable interrupts |
@@ -67,10 +67,9 @@ selectors, and the debug trigger registers (`tselect`, `tdata1` to
 
 ## How to read this
 
-- **Access:** the lowest privilege that may use the register. A guest
-  (V = 1) that needs HS gets a virtual-instruction exception, everyone
-  else an illegal-instruction exception. "read-only" registers trap on a
-  write; in all others, writes to read-only fields are ignored.
+- **Access:** the lowest privilege that may use the register; below it,
+  an access traps as an illegal instruction. "read-only" registers trap
+  on a write; in all others, writes to read-only fields are ignored.
 - **Field access:** *rw* writable, *ro* fixed, *hw* set by the core only.
 - Bits without a field read 0 and ignore writes.
 - Reset values that are not 0 are given in the table.
@@ -97,15 +96,6 @@ selectors, and the debug trigger registers (`tselect`, `tdata1` to
 | 0x143 | [`stval`](#stval) | S | Supervisor trap value |
 | 0x144 | [`sip`](#sip) | S | Supervisor interrupt pending |
 | 0x180 | [`satp`](#satp) | S | Address translation |
-| 0x200 | [`vsstatus`](#vsstatus) | HS | Guest sstatus |
-| 0x204 | [`vsie`](#vsie) | HS | Guest sie |
-| 0x205 | [`vstvec`](#vstvec) | HS | Guest stvec |
-| 0x240 | [`vsscratch`](#vsscratch) | HS | Guest sscratch |
-| 0x241 | [`vsepc`](#vsepc) | HS | Guest sepc |
-| 0x242 | [`vscause`](#vscause) | HS | Guest scause |
-| 0x243 | [`vstval`](#vstval) | HS | Guest stval |
-| 0x244 | [`vsip`](#vsip) | HS | Guest sip |
-| 0x280 | [`vsatp`](#vsatp) | HS | Guest satp |
 | 0x300 | [`mstatus`](#mstatus) | M | Machine status |
 | 0x301 | [`misa`](#misa) | M | Instruction set |
 | 0x302 | [`medeleg`](#medeleg) | M | Exceptions delegated to S-mode |
@@ -122,25 +112,10 @@ selectors, and the debug trigger registers (`tselect`, `tdata1` to
 | 0x342 | [`mcause`](#mcause) | M | Machine trap cause |
 | 0x343 | [`mtval`](#mtval) | M | Machine trap value |
 | 0x344 | [`mip`](#mip) | M | Machine interrupt pending |
-| 0x34A | [`mtinst`](#mtinst) | M | Trapping instruction, transformed |
-| 0x34B | [`mtval2`](#mtval2) | M | Guest physical address of a trap, shifted right by 2 |
 | 0x3A0 | [`pmpcfg0`](#pmpcfg0) | M | Memory protection, entries 0 to 7 |
 | 0x3A2 | [`pmpcfg2`](#pmpcfg2) | M | Memory protection, entries 8 to 15 |
 | 0x3B0 to 0x3BF | [`pmpaddr0 to pmpaddr15`](#pmpaddr) | M | Memory protection address |
 | 0x5A8 | [`scontext`](#scontext) | S | Supervisor debug context |
-| 0x600 | [`hstatus`](#hstatus) | HS | Hypervisor status |
-| 0x602 | [`hedeleg`](#hedeleg) | HS | Exceptions delegated to the guest |
-| 0x603 | [`hideleg`](#hideleg) | HS | Interrupts delegated to the guest |
-| 0x604 | [`hie`](#hie) | HS | Guest interrupts enabled |
-| 0x605 | [`htimedelta`](#htimedelta) | HS | Guest time offset |
-| 0x606 | [`hcounteren`](#hcounteren) | HS | Counters a guest may read |
-| 0x607 | [`hgeie`](#hgeie) | HS | Guest external interrupt enable |
-| 0x60A | [`henvcfg`](#henvcfg) | HS | Hypervisor environment configuration |
-| 0x643 | [`htval`](#htval) | HS | Guest physical address of a trap, shifted right by 2 |
-| 0x644 | [`hip`](#hip) | HS | Guest interrupts pending |
-| 0x645 | [`hvip`](#hvip) | HS | Guest interrupts raised by the hypervisor |
-| 0x64A | [`htinst`](#htinst) | HS | Trapping instruction, transformed |
-| 0x680 | [`hgatp`](#hgatp) | HS | Guest physical address translation |
 | 0x7A0 | [`tselect`](#tselect) | M | Trigger select |
 | 0x7A1 | [`tdata1`](#tdata1) | M | Trigger data 1 |
 | 0x7A2 | [`tdata2`](#tdata2) | M | Trigger data 2 |
@@ -163,7 +138,6 @@ selectors, and the debug trigger registers (`tselect`, `tdata1` to
 | 0xC22 | [`vlenb`](#vlenb) | U, read-only | Vector register size in bytes |
 | 0xCC0 | [`sloptime`](#sloptime) | U, read-only | Block timer |
 | 0xCC1 | [`sloptraps`](#sloptraps) | U, read-only | Traps taken |
-| 0xE12 | [`hgeip`](#hgeip) | HS, read-only | Guest external interrupt pending |
 | 0xF11 | [`mvendorid`](#mvendorid) | M, read-only | Vendor |
 | 0xF12 | [`marchid`](#marchid) | M, read-only | Architecture |
 | 0xF13 | [`mimpid`](#mimpid) | M, read-only | Implementation version |
@@ -258,7 +232,7 @@ Specification: V: Vector Control and Status Register vcsr.
 <a id="sstatus"></a>
 ### `sstatus` (0x100)
 
-Supervisor status. Access: S. Same storage as [`mstatus`](#mstatus). In a guest, this number accesses [`vsstatus`](#vsstatus).
+Supervisor status. Access: S. Same storage as [`mstatus`](#mstatus).
 
 Specification: Supervisor: Supervisor Status (sstatus) Register.
 
@@ -277,7 +251,7 @@ Specification: Supervisor: Supervisor Status (sstatus) Register.
 <a id="sie"></a>
 ### `sie` (0x104)
 
-Supervisor interrupt enable. Access: S. Same storage as [`mie`](#mie). A bit works only where [`mideleg`](#mideleg) delegates that interrupt; otherwise it reads 0 and ignores writes. In a guest, this number accesses [`vsie`](#vsie).
+Supervisor interrupt enable. Access: S. Same storage as [`mie`](#mie). A bit works only where [`mideleg`](#mideleg) delegates that interrupt; otherwise it reads 0 and ignores writes.
 
 Specification: Supervisor: Supervisor Interrupt (sip and sie) Registers.
 
@@ -290,7 +264,7 @@ Specification: Supervisor: Supervisor Interrupt (sip and sie) Registers.
 <a id="stvec"></a>
 ### `stvec` (0x105)
 
-Supervisor trap vector. Access: S. In a guest, this number accesses [`vstvec`](#vstvec).
+Supervisor trap vector. Access: S.
 
 Specification: Supervisor: Supervisor Trap Vector Base Address (stvec) Register.
 
@@ -327,7 +301,7 @@ Specification: Supervisor: Supervisor Environment Configuration (senvcfg) Regist
 <a id="sscratch"></a>
 ### `sscratch` (0x140)
 
-Supervisor scratch. Access: S. In a guest, this number accesses [`vsscratch`](#vsscratch).
+Supervisor scratch. Access: S.
 
 Specification: Supervisor: Supervisor Scratch (sscratch) Register.
 
@@ -338,7 +312,7 @@ Specification: Supervisor: Supervisor Scratch (sscratch) Register.
 <a id="sepc"></a>
 ### `sepc` (0x141)
 
-Supervisor exception PC. Access: S. In a guest, this number accesses [`vsepc`](#vsepc).
+Supervisor exception PC. Access: S.
 
 Specification: Supervisor: Supervisor Exception Program Counter (sepc) Register.
 
@@ -349,7 +323,7 @@ Specification: Supervisor: Supervisor Exception Program Counter (sepc) Register.
 <a id="scause"></a>
 ### `scause` (0x142)
 
-Supervisor trap cause. Access: S. In a guest, this number accesses [`vscause`](#vscause).
+Supervisor trap cause. Access: S.
 
 Specification: Supervisor: Supervisor Cause (scause) Register.
 
@@ -361,7 +335,7 @@ Specification: Supervisor: Supervisor Cause (scause) Register.
 <a id="stval"></a>
 ### `stval` (0x143)
 
-Supervisor trap value. Access: S. In a guest, this number accesses [`vstval`](#vstval).
+Supervisor trap value. Access: S.
 
 Specification: Supervisor: Supervisor Trap Value (stval) Register.
 
@@ -372,7 +346,7 @@ Specification: Supervisor: Supervisor Trap Value (stval) Register.
 <a id="sip"></a>
 ### `sip` (0x144)
 
-Supervisor interrupt pending. Access: S. Same storage as [`mip`](#mip). A bit works only where [`mideleg`](#mideleg) delegates that interrupt; otherwise it reads 0 and ignores writes. In a guest, this number accesses [`vsip`](#vsip).
+Supervisor interrupt pending. Access: S. Same storage as [`mip`](#mip). A bit works only where [`mideleg`](#mideleg) delegates that interrupt; otherwise it reads 0 and ignores writes.
 
 Specification: Supervisor: Supervisor Interrupt (sip and sie) Registers.
 
@@ -385,124 +359,9 @@ Specification: Supervisor: Supervisor Interrupt (sip and sie) Registers.
 <a id="satp"></a>
 ### `satp` (0x180)
 
-Address translation. Access: S. Traps in S-mode while `mstatus.TVM` is 1 and in a guest while `hstatus.VTVM` is 1. In a guest, this number accesses [`vsatp`](#vsatp).
+Address translation. Access: S. Traps in S-mode while `mstatus.TVM` is 1.
 
 Specification: Supervisor: Supervisor Address Translation and Protection (satp) Register.
-
-| Bits | Field | Access | Reset | |
-|---|---|---|---|---|
-| 63:60 | MODE | rw | 0 | 0 = Bare (No translation), 8 = Sv39. A write with any other value is ignored. |
-| 59:44 | ASID | rw | 0 | Address space number. |
-| 43:0 | PPN | rw | 0 | Page number of the root page table. |
-
-<a id="vsstatus"></a>
-### `vsstatus` (0x200)
-
-Guest sstatus. Access: HS.
-
-Specification: Hypervisor: Virtual Supervisor Status (vsstatus) Register.
-
-| Bits | Field | Access | Reset | |
-|---|---|---|---|---|
-| 63 | SD | hw | 0 | 1 when FS or VS is Dirty. |
-| 33:32 | UXL | ro | 2 | U-mode is 64-bit. |
-| 19 | MXR | rw | 0 | Loads may read execute-only pages. |
-| 18 | SUM | rw | 0 | S-mode may access user pages. |
-| 14:13 | FS | rw | 0 | State of the FP unit. 0 = Off (Unit disabled: its instructions and CSRs trap), 1 = Initial, 2 = Clean, 3 = Dirty. |
-| 10:9 | VS | rw | 0 | State of the vector unit. 0 = Off (Unit disabled: its instructions and CSRs trap), 1 = Initial, 2 = Clean, 3 = Dirty. |
-| 8 | SPP | rw | 0 | Privilege before the last trap: 0 = U, 1 = S. |
-| 5 | SPIE | rw | 0 | SIE before the last trap. |
-| 1 | SIE | rw | 0 | Interrupts enabled in S-mode. |
-
-<a id="vsie"></a>
-### `vsie` (0x204)
-
-Guest sie. Access: HS. Same storage as [`mie`](#mie), shifted right by 1. A bit works only where [`hideleg`](#hideleg) delegates that interrupt; otherwise it reads 0 and ignores writes.
-
-Specification: Hypervisor: Virtual Supervisor Interrupt (vsip and vsie) Registers.
-
-| Bits | Field | Access | Reset | |
-|---|---|---|---|---|
-| 9 | SEIE | rw | 0 | External interrupt. |
-| 5 | STIE | rw | 0 | Timer interrupt. |
-| 1 | SSIE | rw | 0 | Software interrupt. |
-
-<a id="vstvec"></a>
-### `vstvec` (0x205)
-
-Guest stvec. Access: HS.
-
-Specification: Hypervisor: Virtual Supervisor Trap Vector Base Address (vstvec) Register.
-
-| Bits | Field | Access | Reset | |
-|---|---|---|---|---|
-| 63:2 | BASE | rw | 0 | Handler address, bits 63:2. |
-| 1:0 | MODE | rw | 0 | 0 = Direct (All traps go to BASE), 1 = Vectored (Interrupts go to BASE + 4 x cause). Any other value is stored as 0. |
-
-<a id="vsscratch"></a>
-### `vsscratch` (0x240)
-
-Guest sscratch. Access: HS.
-
-Specification: Hypervisor: Virtual Supervisor Scratch (vsscratch) Register.
-
-| Bits | Field | Access | Reset | |
-|---|---|---|---|---|
-| 63:0 | VALUE | rw | 0 |  |
-
-<a id="vsepc"></a>
-### `vsepc` (0x241)
-
-Guest sepc. Access: HS.
-
-Specification: Hypervisor: Virtual Supervisor Exception Program Counter (vsepc) Register.
-
-| Bits | Field | Access | Reset | |
-|---|---|---|---|---|
-| 63:1 | PC | rw | 0 | Address, bits 63:1. |
-
-<a id="vscause"></a>
-### `vscause` (0x242)
-
-Guest scause. Access: HS.
-
-Specification: Hypervisor: Virtual Supervisor Cause (vscause) Register.
-
-| Bits | Field | Access | Reset | |
-|---|---|---|---|---|
-| 63 | IRQ | rw | 0 | 1 = interrupt, 0 = exception. |
-| 62:0 | CODE | rw | 0 | Cause number. |
-
-<a id="vstval"></a>
-### `vstval` (0x243)
-
-Guest stval. Access: HS.
-
-Specification: Hypervisor: Virtual Supervisor Trap Value (vstval) Register.
-
-| Bits | Field | Access | Reset | |
-|---|---|---|---|---|
-| 63:0 | VALUE | rw | 0 |  |
-
-<a id="vsip"></a>
-### `vsip` (0x244)
-
-Guest sip. Access: HS. Same storage as [`mip`](#mip), shifted right by 1. A bit works only where [`hideleg`](#hideleg) delegates that interrupt; otherwise it reads 0 and ignores writes.
-
-Specification: Hypervisor: Virtual Supervisor Interrupt (vsip and vsie) Registers.
-
-| Bits | Field | Access | Reset | |
-|---|---|---|---|---|
-| 9 | SEIP | hw | 0 | External interrupt. |
-| 5 | STIP | hw | 0 | Timer interrupt. |
-| 1 | SSIP | rw | 0 | Software interrupt. |
-
-<a id="vsatp"></a>
-### `vsatp` (0x280)
-
-Guest satp. Access: HS.
-
-Specification: Hypervisor: Virtual Supervisor Address Translation and Protection (vsatp) Register.
 
 | Bits | Field | Access | Reset | |
 |---|---|---|---|---|
@@ -520,13 +379,11 @@ Specification: Machine: Machine Status (mstatus and mstatush) Registers.
 | Bits | Field | Access | Reset | |
 |---|---|---|---|---|
 | 63 | SD | hw | 0 | 1 when FS or VS is Dirty. |
-| 39 | MPV | rw | 0 | The last trap to M came from a guest; mret returns to one. |
-| 38 | GVA | rw | 0 | mtval holds a guest virtual address. |
 | 35:34 | SXL | ro | 2 | S-mode is 64-bit. |
 | 33:32 | UXL | ro | 2 | U-mode is 64-bit. |
 | 22 | TSR | rw | 0 | Trap S-mode sret. |
 | 21 | TW | rw | 0 | Trap wfi below M-mode. |
-| 20 | TVM | rw | 0 | Trap S-mode satp, hgatp and sfence.vma. |
+| 20 | TVM | rw | 0 | Trap S-mode satp and sfence.vma. |
 | 19 | MXR | rw | 0 | Loads may read execute-only pages. |
 | 18 | SUM | rw | 0 | S-mode may access user pages. |
 | 17 | MPRV | rw | 0 | M-mode loads and stores use the privilege in MPP. |
@@ -542,14 +399,14 @@ Specification: Machine: Machine Status (mstatus and mstatush) Registers.
 <a id="misa"></a>
 ### `misa` (0x301)
 
-Instruction set. RV64 with A, B, C, D, F, H, I, M, S, U and V. Cannot be changed. Access: M.
+Instruction set. RV64 with A, B, C, D, F, I, M, S, U and V. Cannot be changed. Access: M.
 
 Specification: Machine: Machine ISA (misa) Register.
 
 | Bits | Field | Access | Reset | |
 |---|---|---|---|---|
 | 63:62 | MXL | ro | 2 | 2 = 64-bit. |
-| 25:0 | EXTENSIONS | ro | 0x3411AF | One bit per letter, A = bit 0. |
+| 25:0 | EXTENSIONS | ro | 0x34112F | One bit per letter, A = bit 0. |
 
 <a id="medeleg"></a>
 ### `medeleg` (0x302)
@@ -560,16 +417,11 @@ Specification: Machine: Machine Trap Delegation (medeleg and mideleg) Registers.
 
 | Bits | Field | Access | Reset | |
 |---|---|---|---|---|
-| 23 | STORE_GUEST_PAGE | rw | 0 | Store guest page fault. |
-| 22 | VIRTUAL_INST | rw | 0 | Virtual instruction. |
-| 21 | LOAD_GUEST_PAGE | rw | 0 | Load guest page fault. |
-| 20 | INST_GUEST_PAGE | rw | 0 | Instruction guest page fault. |
 | 15 | STORE_PAGE | rw | 0 | Store page fault. |
 | 13 | LOAD_PAGE | rw | 0 | Load page fault. |
 | 12 | INST_PAGE | rw | 0 | Instruction page fault. |
-| 10 | ECALL_VS | rw | 0 | ecall from VS. |
 | 9 | ECALL_S | rw | 0 | ecall from S. |
-| 8 | ECALL_U | rw | 0 | ecall from U or VU. |
+| 8 | ECALL_U | rw | 0 | ecall from U. |
 | 6 | STORE_MISALIGNED | rw | 0 | Store address misaligned. |
 | 4 | LOAD_MISALIGNED | rw | 0 | Load address misaligned. |
 | 3 | BREAKPOINT | rw | 0 | Breakpoint. |
@@ -585,11 +437,8 @@ Specification: Machine: Machine Trap Delegation (medeleg and mideleg) Registers.
 
 | Bits | Field | Access | Reset | |
 |---|---|---|---|---|
-| 10 | VSEI | ro | 1 | Guest external interrupt: always delegated. |
 | 9 | SEI | rw | 0 | Supervisor external interrupt. |
-| 6 | VSTI | ro | 1 | Guest timer interrupt: always delegated. |
 | 5 | STI | rw | 0 | Supervisor timer interrupt. |
-| 2 | VSSI | ro | 1 | Guest software interrupt: always delegated. |
 | 1 | SSI | rw | 0 | Supervisor software interrupt. |
 
 <a id="mie"></a>
@@ -602,13 +451,10 @@ Specification: Machine: Machine Interrupt (mip and mie) Registers.
 | Bits | Field | Access | Reset | |
 |---|---|---|---|---|
 | 11 | MEIE | rw | 0 | Machine external interrupt. |
-| 10 | VSEIE | rw | 0 | Guest external interrupt. |
 | 9 | SEIE | rw | 0 | Supervisor external interrupt. |
 | 7 | MTIE | rw | 0 | Machine timer interrupt. |
-| 6 | VSTIE | rw | 0 | Guest timer interrupt. |
 | 5 | STIE | rw | 0 | Supervisor timer interrupt. |
 | 3 | MSIE | rw | 0 | Machine software interrupt. |
-| 2 | VSSIE | rw | 0 | Guest software interrupt. |
 | 1 | SSIE | rw | 0 | Supervisor software interrupt. |
 
 <a id="mtvec"></a>
@@ -738,36 +584,11 @@ Specification: Machine: Machine Interrupt (mip and mie) Registers.
 | Bits | Field | Access | Reset | |
 |---|---|---|---|---|
 | 11 | MEIP | hw | 0 | Machine external interrupt. |
-| 10 | VSEIP | rw | 0 | Guest external interrupt. |
 | 9 | SEIP | rw | 0 | Supervisor external interrupt. |
 | 7 | MTIP | hw | 0 | Machine timer interrupt. |
-| 6 | VSTIP | rw | 0 | Guest timer interrupt. |
 | 5 | STIP | rw | 0 | Supervisor timer interrupt. |
 | 3 | MSIP | hw | 0 | Machine software interrupt. |
-| 2 | VSSIP | rw | 0 | Guest software interrupt. |
 | 1 | SSIP | rw | 0 | Supervisor software interrupt. |
-
-<a id="mtinst"></a>
-### `mtinst` (0x34A)
-
-Trapping instruction, transformed. Access: M.
-
-Specification: Hypervisor: Machine Trap Instruction (mtinst) Register.
-
-| Bits | Field | Access | Reset | |
-|---|---|---|---|---|
-| 63:0 | VALUE | rw | 0 |  |
-
-<a id="mtval2"></a>
-### `mtval2` (0x34B)
-
-Guest physical address of a trap, shifted right by 2. Access: M.
-
-Specification: Hypervisor: Machine Second Trap Value (mtval2) Register.
-
-| Bits | Field | Access | Reset | |
-|---|---|---|---|---|
-| 63:0 | VALUE | rw | 0 |  |
 
 <a id="pmpcfg0"></a>
 ### `pmpcfg0` (0x3A0)
@@ -858,182 +679,6 @@ Specification: Debug: Trigger Module Registers.
 | Bits | Field | Access | Reset | |
 |---|---|---|---|---|
 | 63:0 | ZERO | ro | 0 |  |
-
-<a id="hstatus"></a>
-### `hstatus` (0x600)
-
-Hypervisor status. Access: HS.
-
-Specification: Hypervisor: Hypervisor Status (hstatus) Register.
-
-| Bits | Field | Access | Reset | |
-|---|---|---|---|---|
-| 33:32 | VSXL | ro | 2 | Guests are 64-bit. |
-| 22 | VTSR | rw | 0 | Trap guest sret. |
-| 21 | VTW | rw | 0 | Trap guest wfi. |
-| 20 | VTVM | rw | 0 | Trap guest satp and sfence.vma. |
-| 9 | HU | rw | 0 | U-mode may use hlv, hlvx and hsv. |
-| 8 | SPVP | rw | 0 | Guest privilege before the last trap from a guest. |
-| 7 | SPV | rw | 0 | The last trap came from a guest; sret returns to one. |
-| 6 | GVA | rw | 0 | stval holds a guest virtual address. |
-
-<a id="hedeleg"></a>
-### `hedeleg` (0x602)
-
-Exceptions delegated to the guest. Access: HS.
-
-Specification: Hypervisor: Hypervisor Trap Delegation (hedeleg and hideleg) Registers.
-
-| Bits | Field | Access | Reset | |
-|---|---|---|---|---|
-| 19 | HW_ERROR | rw | 0 | Hardware error. |
-| 18 | SW_CHECK | rw | 0 | Software check. |
-| 15 | STORE_PAGE | rw | 0 | Store page fault. |
-| 13 | LOAD_PAGE | rw | 0 | Load page fault. |
-| 12 | INST_PAGE | rw | 0 | Instruction page fault. |
-| 8 | ECALL_U | rw | 0 | ecall from U or VU. |
-| 7 | STORE_ACCESS | rw | 0 | Store access fault. |
-| 6 | STORE_MISALIGNED | rw | 0 | Store address misaligned. |
-| 5 | LOAD_ACCESS | rw | 0 | Load access fault. |
-| 4 | LOAD_MISALIGNED | rw | 0 | Load address misaligned. |
-| 3 | BREAKPOINT | rw | 0 | Breakpoint. |
-| 2 | ILLEGAL | rw | 0 | Illegal instruction. |
-| 1 | INST_ACCESS | rw | 0 | Instruction access fault. |
-
-<a id="hideleg"></a>
-### `hideleg` (0x603)
-
-Interrupts delegated to the guest. Access: HS.
-
-Specification: Hypervisor: Hypervisor Trap Delegation (hedeleg and hideleg) Registers.
-
-| Bits | Field | Access | Reset | |
-|---|---|---|---|---|
-| 10 | VSEI | rw | 0 | Guest external interrupt. |
-| 6 | VSTI | rw | 0 | Guest timer interrupt. |
-| 2 | VSSI | rw | 0 | Guest software interrupt. |
-
-<a id="hie"></a>
-### `hie` (0x604)
-
-Guest interrupts enabled. Access: HS. Same storage as [`mie`](#mie).
-
-Specification: Hypervisor: Hypervisor Interrupt (hvip, hip, and hie) Registers.
-
-| Bits | Field | Access | Reset | |
-|---|---|---|---|---|
-| 10 | VSEIE | rw | 0 | Guest external interrupt. |
-| 6 | VSTIE | rw | 0 | Guest timer interrupt. |
-| 2 | VSSIE | rw | 0 | Guest software interrupt. |
-
-<a id="htimedelta"></a>
-### `htimedelta` (0x605)
-
-Guest time offset. Access: HS.
-
-Specification: Hypervisor: Hypervisor Time Delta (htimedelta) Register.
-
-| Bits | Field | Access | Reset | |
-|---|---|---|---|---|
-| 63:0 | VALUE | rw | 0 |  |
-
-<a id="hcounteren"></a>
-### `hcounteren` (0x606)
-
-Counters a guest may read. Access: HS.
-
-Specification: Hypervisor: Hypervisor Counter-Enable (hcounteren) Register.
-
-| Bits | Field | Access | Reset | |
-|---|---|---|---|---|
-| 10:3 | HPM | rw | 0 | Bit i: allow hpmcounter i. |
-| 2 | IR | rw | 0 | Allow instret. |
-| 1 | TM | rw | 0 | Allow time. |
-| 0 | CY | rw | 0 | Allow cycle. |
-
-<a id="hgeie"></a>
-### `hgeie` (0x607)
-
-Guest external interrupt enable. There are no guest external interrupt lines (GEILEN = 0). Access: HS.
-
-Specification: Hypervisor: Hypervisor Guest External Interrupt Registers.
-
-| Bits | Field | Access | Reset | |
-|---|---|---|---|---|
-| 63:0 | ZERO | ro | 0 |  |
-
-<a id="henvcfg"></a>
-### `henvcfg` (0x60A)
-
-Hypervisor environment configuration. Storage only: nothing in the core depends on it. Access: HS.
-
-Specification: Hypervisor: Hypervisor Environment Configuration (henvcfg) Register.
-
-| Bits | Field | Access | Reset | |
-|---|---|---|---|---|
-| 63:0 | VALUE | rw | 0 |  |
-
-<a id="htval"></a>
-### `htval` (0x643)
-
-Guest physical address of a trap, shifted right by 2. Access: HS.
-
-Specification: Hypervisor: Hypervisor Trap Value (htval) Register.
-
-| Bits | Field | Access | Reset | |
-|---|---|---|---|---|
-| 63:0 | VALUE | rw | 0 |  |
-
-<a id="hip"></a>
-### `hip` (0x644)
-
-Guest interrupts pending. Access: HS. Same storage as [`mip`](#mip).
-
-Specification: Hypervisor: Hypervisor Interrupt (hvip, hip, and hie) Registers.
-
-| Bits | Field | Access | Reset | |
-|---|---|---|---|---|
-| 10 | VSEIP | hw | 0 | Guest external interrupt. |
-| 6 | VSTIP | hw | 0 | Guest timer interrupt. |
-| 2 | VSSIP | rw | 0 | Guest software interrupt. |
-
-<a id="hvip"></a>
-### `hvip` (0x645)
-
-Guest interrupts raised by the hypervisor. Access: HS. Same storage as [`mip`](#mip).
-
-Specification: Hypervisor: Hypervisor Interrupt (hvip, hip, and hie) Registers.
-
-| Bits | Field | Access | Reset | |
-|---|---|---|---|---|
-| 10 | VSEIP | rw | 0 | Guest external interrupt. |
-| 6 | VSTIP | rw | 0 | Guest timer interrupt. |
-| 2 | VSSIP | rw | 0 | Guest software interrupt. |
-
-<a id="htinst"></a>
-### `htinst` (0x64A)
-
-Trapping instruction, transformed. Access: HS.
-
-Specification: Hypervisor: Hypervisor Trap Instruction (htinst) Register.
-
-| Bits | Field | Access | Reset | |
-|---|---|---|---|---|
-| 63:0 | VALUE | rw | 0 |  |
-
-<a id="hgatp"></a>
-### `hgatp` (0x680)
-
-Guest physical address translation. Access: HS. Traps in S-mode while `mstatus.TVM` is 1.
-
-Specification: Hypervisor: Hypervisor Guest Address Translation and Protection (hgatp) Register.
-
-| Bits | Field | Access | Reset | |
-|---|---|---|---|---|
-| 63:60 | MODE | rw | 0 | 0 = Bare (No translation), 8 = Sv39x4. A write with any other value is ignored. |
-| 59:58 | RESERVED | rw | 0 | The specification wants these to read 0; this core stores them. |
-| 57:44 | VMID | rw | 0 | Guest number. |
-| 43:0 | PPN | rw | 0 | Page number of the root page table. |
 
 <a id="tselect"></a>
 ### `tselect` (0x7A0)
@@ -1170,7 +815,7 @@ Specification: Machine: Hardware Performance Monitor.
 <a id="cycle"></a>
 ### `cycle` (0xC00)
 
-Clock cycles. Read-only copy of mcycle. Access: U, read-only. Below M-mode it needs bit 0 of `mcounteren`, in U-mode of `scounteren` too, in a guest of `hcounteren` too. Same storage as [`mcycle`](#mcycle).
+Clock cycles. Read-only copy of mcycle. Access: U, read-only. Below M-mode it needs bit 0 of `mcounteren`, in U-mode of `scounteren` too. Same storage as [`mcycle`](#mcycle).
 
 Specification: Zicntr.
 
@@ -1181,7 +826,7 @@ Specification: Zicntr.
 <a id="time"></a>
 ### `time` (0xC01)
 
-Real time. Runs at the core clock and does not stop with mcountinhibit. In a guest, htimedelta is added. Access: U, read-only. Below M-mode it needs bit 1 of `mcounteren`, in U-mode of `scounteren` too, in a guest of `hcounteren` too.
+Real time. Runs at the core clock and does not stop with mcountinhibit. Access: U, read-only. Below M-mode it needs bit 1 of `mcounteren`, in U-mode of `scounteren` too.
 
 Specification: Zicntr.
 
@@ -1192,7 +837,7 @@ Specification: Zicntr.
 <a id="instret"></a>
 ### `instret` (0xC02)
 
-Retired instructions. Read-only copy of minstret. Access: U, read-only. Below M-mode it needs bit 2 of `mcounteren`, in U-mode of `scounteren` too, in a guest of `hcounteren` too. Same storage as [`minstret`](#minstret).
+Retired instructions. Read-only copy of minstret. Access: U, read-only. Below M-mode it needs bit 2 of `mcounteren`, in U-mode of `scounteren` too. Same storage as [`minstret`](#minstret).
 
 Specification: Zicntr.
 
@@ -1203,7 +848,7 @@ Specification: Zicntr.
 <a id="hpmcounter"></a>
 ### `hpmcounter3 to hpmcounter10` (0xC03 to 0xC0A)
 
-Event counter. Read-only copy of mhpmcounter. Access: U, read-only. Below M-mode it needs bit i of `mcounteren`, in U-mode of `scounteren` too, in a guest of `hcounteren` too. Same storage as [`mhpmcounter`](#mhpmcounter).
+Event counter. Read-only copy of mhpmcounter. Access: U, read-only. Below M-mode it needs bit i of `mcounteren`, in U-mode of `scounteren` too. Same storage as [`mhpmcounter`](#mhpmcounter).
 
 Specification: Zihpm.
 
@@ -1214,7 +859,7 @@ Specification: Zihpm.
 <a id="hpmcounter_unused"></a>
 ### `hpmcounter11 to hpmcounter31` (0xC0B to 0xC1F)
 
-Event counter that is not there. Only M-mode can read it: its counteren bits are always 0. Access: U, read-only. Below M-mode it needs bit i of `mcounteren`, in U-mode of `scounteren` too, in a guest of `hcounteren` too.
+Event counter that is not there. Only M-mode can read it: its counteren bits are always 0. Access: U, read-only. Below M-mode it needs bit i of `mcounteren`, in U-mode of `scounteren` too.
 
 Specification: Zihpm.
 
@@ -1262,7 +907,7 @@ Specification: V: Vector Byte Length vlenb.
 <a id="sloptime"></a>
 ### `sloptime` (0xCC0)
 
-Block timer. Clock cycles since reset. Never stops and cannot be set. A read takes effect after all older instructions. Access: U, read-only. Below M-mode it needs bit 1 of `mcounteren`, in U-mode of `scounteren` too, in a guest of `hcounteren` too.
+Block timer. Clock cycles since reset. Never stops and cannot be set. A read takes effect after all older instructions. Access: U, read-only. Below M-mode it needs bit 1 of `mcounteren`, in U-mode of `scounteren` too.
 
 Specification: Slopcore custom.
 
@@ -1273,7 +918,7 @@ Specification: Slopcore custom.
 <a id="sloptraps"></a>
 ### `sloptraps` (0xCC1)
 
-Traps taken. Tells whether a timed block was disturbed. Access: U, read-only. Below M-mode it needs bit 1 of `mcounteren`, in U-mode of `scounteren` too, in a guest of `hcounteren` too.
+Traps taken. Tells whether a timed block was disturbed. Access: U, read-only. Below M-mode it needs bit 1 of `mcounteren`, in U-mode of `scounteren` too.
 
 Specification: Slopcore custom.
 
@@ -1281,17 +926,6 @@ Specification: Slopcore custom.
 |---|---|---|---|---|
 | 63:32 | EXCEPTIONS | hw | 0 | Exceptions since reset. |
 | 31:0 | INTERRUPTS | hw | 0 | Interrupts since reset. |
-
-<a id="hgeip"></a>
-### `hgeip` (0xE12)
-
-Guest external interrupt pending. Access: HS, read-only.
-
-Specification: Hypervisor: Hypervisor Guest External Interrupt Registers.
-
-| Bits | Field | Access | Reset | |
-|---|---|---|---|---|
-| 63:0 | ZERO | ro | 0 |  |
 
 <a id="mvendorid"></a>
 ### `mvendorid` (0xF11)

@@ -143,7 +143,7 @@ struct Reg {
     if (count == 1) return inst;
     return (str("base_name").empty() ? inst : str("base_name")) + num(val("first_index") + static_cast<uint64_t>(i));
   }
-  string level() const { static const char* const k[] = {"U", "S", "HS", "M"}; return k[addr >> 8 & 3]; }
+  string level() const { static const char* const k[] = {"U", "S", "reserved", "M"}; return k[addr >> 8 & 3]; }
   bool read_only() const { return addr >> 10 == 3; }
 };
 
@@ -358,7 +358,7 @@ class Parser {
       if (r.addr < free) fail(r.inst + ": its number is taken");
       free = r.addr + r.count;
       if (r.str("name").empty() || r.str("spec").empty()) fail(r.inst + ": needs name and spec");
-      for (const char* p : {"view_of", "delegated_by", "guest"})
+      for (const char* p : {"view_of", "delegated_by"})
         if (!r.str(p).empty() && !known.count(r.str(p)))
           fail(r.inst + ": " + p + " names unknown register " + r.str(p));
       if (!r.str("view_of").empty() && find(r.str("view_of"))->count != r.count)
@@ -489,8 +489,7 @@ struct CsrReg {
   uint64_t reset;
   bool counts;
   int view_of, view_shift;            // index into kCsrs, or -1
-  int delegated_by, delegated_shift;  // same
-  int guest;                          // same
+  int delegated_by;                   // same
   char needs;                         // 'F' FS, 'V' VS, 'T' TVM, 0 nothing
   int counter_bit;                    // or -1
   const CsrField* fields;
@@ -512,7 +511,7 @@ struct CsrReg {
     for (int i = 0; i < r.count; ++i)
       o += "    {\"" + r.name(i) + "\", 0x" + hex(static_cast<uint64_t>(r.addr + i), 3) + ", 0x" + hex(r.reset) +
            "ULL, " + yes(counts) + ", " + ref(r.str("view_of"), i) + ", " + num(r.val("view_shift")) + ", " +
-           ref(r.str("delegated_by")) + ", " + num(r.val("delegated_shift")) + ", " + ref(r.str("guest")) + ", " +
+           ref(r.str("delegated_by")) + ", " +
            letter(r.str("needs")) + ", " + (r.props.count("counter_bit") ? num(r.val("counter_bit") + static_cast<uint64_t>(i)) : "-1") +
            ", kF_" + r.inst + ", " + num(r.fields.size()) + "},\n";
   }
@@ -546,22 +545,20 @@ string markdown(const vector<Reg>& regs, const string& intro) {
     o += "\n<a id=\"" + r.inst + "\"></a>\n### `" + label(r) + "` (" + number(r) + ")\n\n" + r.str("name") + ".";
     if (!r.str("desc").empty()) o += " " + r.str("desc");
     o += " Access: " + access(r) + ".";
-    const string needs = r.str("needs"), guest = r.str("guest");
+    const string needs = r.str("needs");
     if (needs == "TVM")
-      o += string(" Traps in S-mode while `mstatus.TVM` is 1") +
-           (guest.empty() ? "." : " and in a guest while `hstatus.VTVM` is 1.");
+      o += " Traps in S-mode while `mstatus.TVM` is 1.";
     else if (!needs.empty())
       o += " Traps while `mstatus." + needs + "` is Off.";
     if (r.props.count("counter_bit"))
       o += " Below M-mode it needs bit " + (r.count == 1 ? num(r.val("counter_bit")) : "i") +
-           " of `mcounteren`, in U-mode of `scounteren` too, in a guest of `hcounteren` too.";
+           " of `mcounteren`, in U-mode of `scounteren` too.";
     if (!r.str("view_of").empty())
       o += " Same storage as " + link(r.str("view_of")) +
            (r.val("view_shift") != 0 ? ", shifted right by " + num(r.val("view_shift")) : "") + ".";
     if (!r.str("delegated_by").empty())
       o += " A bit works only where " + link(r.str("delegated_by")) +
            " delegates that interrupt; otherwise it reads 0 and ignores writes.";
-    if (!guest.empty()) o += " In a guest, this number accesses " + link(guest) + ".";
     o += "\n\nSpecification: " + r.str("spec") + ".\n\n| Bits | Field | Access | Reset | |\n|---|---|---|---|---|\n";
     for (auto f = r.fields.rbegin(); f != r.fields.rend(); ++f) {
       string d;

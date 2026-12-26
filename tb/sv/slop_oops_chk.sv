@@ -52,7 +52,7 @@ module slop_oops_chk (
     input wire [63:0] fetch_va,
     input wire [63:0] mem_va,
     // trace only (+oopstrace)
-    input wire [2:0]  mmu_state,
+    input wire [1:0]  mmu_state,
     input wire        miss_d,
     input wire        miss_f,
     input wire        walk_req,

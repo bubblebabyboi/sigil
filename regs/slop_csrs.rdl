@@ -24,7 +24,6 @@ enum tvec_mode_e {
   Vectored = 1 { desc = "Interrupts go to BASE + 4 x cause"; };
 };
 enum satp_mode_e { Bare = 0 { desc = "No translation"; }; Sv39 = 8; };
-enum hgatp_mode_e { Bare = 0 { desc = "No translation"; }; Sv39x4 = 8; };
 enum mpp_e { U = 0; S = 1; M = 3; };
 enum perm_e { None = 0; R = 1; RW = 3; X = 4; RX = 5; RWX = 7; };
 enum pmp_a_e {
@@ -203,7 +202,7 @@ addrmap slop_csrs {
   } cycle @ 0xC00*8;
   reg {
     name = "Real time"; spec = "Zicntr"; counter_bit = 1;
-    desc = "Runs at the core clock and does not stop with mcountinhibit. In a guest, htimedelta is added.";
+    desc = "Runs at the core clock and does not stop with mcountinhibit.";
     field { sw = r; hw = w; counter; } COUNT[63:0] = 0;
   } \time @ 0xC01*8;
   reg {
@@ -237,13 +236,12 @@ addrmap slop_csrs {
   // ---- supervisor ----
   sstatus_t sstatus @ 0x100*8;
   sstatus->name = "Supervisor status"; sstatus->spec = "Supervisor: Supervisor Status (sstatus) Register";
-  sstatus->view_of = "mstatus"; sstatus->guest = "vsstatus";
+  sstatus->view_of = "mstatus";
   sie_t sie @ 0x104*8;
   sie->name = "Supervisor interrupt enable"; sie->spec = "Supervisor: Supervisor Interrupt (sip and sie) Registers";
-  sie->view_of = "mie"; sie->delegated_by = "mideleg"; sie->guest = "vsie";
+  sie->view_of = "mie"; sie->delegated_by = "mideleg";
   tvec_t stvec @ 0x105*8;
   stvec->name = "Supervisor trap vector"; stvec->spec = "Supervisor: Supervisor Trap Vector Base Address (stvec) Register";
-  stvec->guest = "vstvec";
   counteren_t scounteren @ 0x106*8;
   scounteren->name = "Counters U-mode may read"; scounteren->spec = "Supervisor: Counter-Enable (scounteren) Register";
   word_t senvcfg @ 0x10A*8;
@@ -251,124 +249,21 @@ addrmap slop_csrs {
   senvcfg->desc = "Storage only: nothing in the core depends on it.";
   word_t sscratch @ 0x140*8;
   sscratch->name = "Supervisor scratch"; sscratch->spec = "Supervisor: Supervisor Scratch (sscratch) Register";
-  sscratch->guest = "vsscratch";
   epc_t sepc @ 0x141*8;
   sepc->name = "Supervisor exception PC"; sepc->spec = "Supervisor: Supervisor Exception Program Counter (sepc) Register";
-  sepc->guest = "vsepc";
   cause_t scause @ 0x142*8;
   scause->name = "Supervisor trap cause"; scause->spec = "Supervisor: Supervisor Cause (scause) Register";
-  scause->guest = "vscause";
   word_t stval @ 0x143*8;
   stval->name = "Supervisor trap value"; stval->spec = "Supervisor: Supervisor Trap Value (stval) Register";
-  stval->guest = "vstval";
   sip_t sip @ 0x144*8;
   sip->name = "Supervisor interrupt pending"; sip->spec = "Supervisor: Supervisor Interrupt (sip and sie) Registers";
-  sip->view_of = "mip"; sip->delegated_by = "mideleg"; sip->guest = "vsip";
+  sip->view_of = "mip"; sip->delegated_by = "mideleg";
   satp_t satp @ 0x180*8;
   satp->name = "Address translation"; satp->spec = "Supervisor: Supervisor Address Translation and Protection (satp) Register";
-  satp->needs = "TVM"; satp->guest = "vsatp";
+  satp->needs = "TVM";
   zero_t scontext @ 0x5A8*8;
   scontext->name = "Supervisor debug context"; scontext->spec = "Debug: Trigger Module Registers";
   scontext->desc = "No triggers are implemented.";
-
-  // ---- guest supervisor ----
-  sstatus_t vsstatus @ 0x200*8;
-  vsstatus->name = "Guest sstatus"; vsstatus->spec = "Hypervisor: Virtual Supervisor Status (vsstatus) Register";
-  sie_t vsie @ 0x204*8;
-  vsie->name = "Guest sie"; vsie->spec = "Hypervisor: Virtual Supervisor Interrupt (vsip and vsie) Registers";
-  vsie->view_of = "mie"; vsie->view_shift = 1; vsie->delegated_by = "hideleg"; vsie->delegated_shift = 1;
-  tvec_t vstvec @ 0x205*8;
-  vstvec->name = "Guest stvec"; vstvec->spec = "Hypervisor: Virtual Supervisor Trap Vector Base Address (vstvec) Register";
-  word_t vsscratch @ 0x240*8;
-  vsscratch->name = "Guest sscratch"; vsscratch->spec = "Hypervisor: Virtual Supervisor Scratch (vsscratch) Register";
-  epc_t vsepc @ 0x241*8;
-  vsepc->name = "Guest sepc"; vsepc->spec = "Hypervisor: Virtual Supervisor Exception Program Counter (vsepc) Register";
-  cause_t vscause @ 0x242*8;
-  vscause->name = "Guest scause"; vscause->spec = "Hypervisor: Virtual Supervisor Cause (vscause) Register";
-  word_t vstval @ 0x243*8;
-  vstval->name = "Guest stval"; vstval->spec = "Hypervisor: Virtual Supervisor Trap Value (vstval) Register";
-  sip_t vsip @ 0x244*8;
-  vsip->name = "Guest sip"; vsip->spec = "Hypervisor: Virtual Supervisor Interrupt (vsip and vsie) Registers";
-  vsip->view_of = "mip"; vsip->view_shift = 1; vsip->delegated_by = "hideleg"; vsip->delegated_shift = 1;
-  satp_t vsatp @ 0x280*8;
-  vsatp->name = "Guest satp"; vsatp->spec = "Hypervisor: Virtual Supervisor Address Translation and Protection (vsatp) Register";
-
-  // ---- hypervisor ----
-  reg {
-    name = "Hypervisor status"; spec = "Hypervisor: Hypervisor Status (hstatus) Register";
-    field { desc = "stval holds a guest virtual address"; } GVA[6:6] = 0;
-    field { desc = "The last trap came from a guest; sret returns to one"; } SPV[7:7] = 0;
-    field { desc = "Guest privilege before the last trap from a guest"; } SPVP[8:8] = 0;
-    field { desc = "U-mode may use hlv, hlvx and hsv"; } HU[9:9] = 0;
-    field { desc = "Trap guest satp and sfence.vma"; } VTVM[20:20] = 0;
-    field { desc = "Trap guest wfi"; } VTW[21:21] = 0;
-    field { desc = "Trap guest sret"; } VTSR[22:22] = 0;
-    field { sw = r; hw = na; desc = "Guests are 64-bit"; } VSXL[33:32] = 2;
-  } hstatus @ 0x600*8;
-  reg {
-    name = "Exceptions delegated to the guest"; spec = "Hypervisor: Hypervisor Trap Delegation (hedeleg and hideleg) Registers";
-    field { desc = "Instruction access fault"; } INST_ACCESS[1:1] = 0;
-    field { desc = "Illegal instruction"; } ILLEGAL[2:2] = 0;
-    field { desc = "Breakpoint"; } BREAKPOINT[3:3] = 0;
-    field { desc = "Load address misaligned"; } LOAD_MISALIGNED[4:4] = 0;
-    field { desc = "Load access fault"; } LOAD_ACCESS[5:5] = 0;
-    field { desc = "Store address misaligned"; } STORE_MISALIGNED[6:6] = 0;
-    field { desc = "Store access fault"; } STORE_ACCESS[7:7] = 0;
-    field { desc = "ecall from U or VU"; } ECALL_U[8:8] = 0;
-    field { desc = "Instruction page fault"; } INST_PAGE[12:12] = 0;
-    field { desc = "Load page fault"; } LOAD_PAGE[13:13] = 0;
-    field { desc = "Store page fault"; } STORE_PAGE[15:15] = 0;
-    field { desc = "Software check"; } SW_CHECK[18:18] = 0;
-    field { desc = "Hardware error"; } HW_ERROR[19:19] = 0;
-  } hedeleg @ 0x602*8;
-  reg {
-    name = "Interrupts delegated to the guest"; spec = "Hypervisor: Hypervisor Trap Delegation (hedeleg and hideleg) Registers";
-    field { desc = "Guest software interrupt"; } VSSI[2:2] = 0;
-    field { desc = "Guest timer interrupt"; } VSTI[6:6] = 0;
-    field { desc = "Guest external interrupt"; } VSEI[10:10] = 0;
-  } hideleg @ 0x603*8;
-  reg {
-    name = "Guest interrupts enabled"; spec = "Hypervisor: Hypervisor Interrupt (hvip, hip, and hie) Registers"; view_of = "mie";
-    field { desc = "Guest software interrupt"; } VSSIE[2:2] = 0;
-    field { desc = "Guest timer interrupt"; } VSTIE[6:6] = 0;
-    field { desc = "Guest external interrupt"; } VSEIE[10:10] = 0;
-  } hie @ 0x604*8;
-  word_t htimedelta @ 0x605*8;
-  htimedelta->name = "Guest time offset"; htimedelta->spec = "Hypervisor: Hypervisor Time Delta (htimedelta) Register";
-  counteren_t hcounteren @ 0x606*8;
-  hcounteren->name = "Counters a guest may read"; hcounteren->spec = "Hypervisor: Hypervisor Counter-Enable (hcounteren) Register";
-  zero_t hgeie @ 0x607*8;
-  hgeie->name = "Guest external interrupt enable"; hgeie->spec = "Hypervisor: Hypervisor Guest External Interrupt Registers";
-  hgeie->desc = "There are no guest external interrupt lines (GEILEN = 0).";
-  word_t henvcfg @ 0x60A*8;
-  henvcfg->name = "Hypervisor environment configuration"; henvcfg->spec = "Hypervisor: Hypervisor Environment Configuration (henvcfg) Register";
-  henvcfg->desc = "Storage only: nothing in the core depends on it.";
-  word_t htval @ 0x643*8;
-  htval->name = "Guest physical address of a trap, shifted right by 2"; htval->spec = "Hypervisor: Hypervisor Trap Value (htval) Register";
-  reg {
-    name = "Guest interrupts pending"; spec = "Hypervisor: Hypervisor Interrupt (hvip, hip, and hie) Registers"; view_of = "mip";
-    field { desc = "Guest software interrupt"; } VSSIP[2:2] = 0;
-    field { sw = r; hw = w; desc = "Guest timer interrupt"; } VSTIP[6:6] = 0;
-    field { sw = r; hw = w; desc = "Guest external interrupt"; } VSEIP[10:10] = 0;
-  } hip @ 0x644*8;
-  reg {
-    name = "Guest interrupts raised by the hypervisor"; spec = "Hypervisor: Hypervisor Interrupt (hvip, hip, and hie) Registers"; view_of = "mip";
-    field { desc = "Guest software interrupt"; } VSSIP[2:2] = 0;
-    field { desc = "Guest timer interrupt"; } VSTIP[6:6] = 0;
-    field { desc = "Guest external interrupt"; } VSEIP[10:10] = 0;
-  } hvip @ 0x645*8;
-  word_t htinst @ 0x64A*8;
-  htinst->name = "Trapping instruction, transformed"; htinst->spec = "Hypervisor: Hypervisor Trap Instruction (htinst) Register";
-  reg {
-    name = "Guest physical address translation"; needs = "TVM";
-    spec = "Hypervisor: Hypervisor Guest Address Translation and Protection (hgatp) Register";
-    field { encode = hgatp_mode_e; illegal = "drop"; } MODE[63:60] = 0;
-    field { desc = "The specification wants these to read 0; this core stores them"; } RESERVED[59:58] = 0;
-    field { desc = "Guest number"; } VMID[57:44] = 0;
-    field { desc = "Page number of the root page table"; } PPN[43:0] = 0;
-  } hgatp @ 0x680*8;
-  zero_t hgeip @ 0xE12*8;
-  hgeip->name = "Guest external interrupt pending"; hgeip->spec = "Hypervisor: Hypervisor Guest External Interrupt Registers";
 
   // ---- machine ----
   reg {
@@ -384,19 +279,17 @@ addrmap slop_csrs {
     field { desc = "M-mode loads and stores use the privilege in MPP"; } MPRV[17:17] = 0;
     field { desc = "S-mode may access user pages"; } SUM[18:18] = 0;
     field { desc = "Loads may read execute-only pages"; } MXR[19:19] = 0;
-    field { desc = "Trap S-mode satp, hgatp and sfence.vma"; } TVM[20:20] = 0;
+    field { desc = "Trap S-mode satp and sfence.vma"; } TVM[20:20] = 0;
     field { desc = "Trap wfi below M-mode"; } TW[21:21] = 0;
     field { desc = "Trap S-mode sret"; } TSR[22:22] = 0;
     field { sw = r; hw = na; desc = "U-mode is 64-bit"; } UXL[33:32] = 2;
     field { sw = r; hw = na; desc = "S-mode is 64-bit"; } SXL[35:34] = 2;
-    field { desc = "mtval holds a guest virtual address"; } GVA[38:38] = 0;
-    field { desc = "The last trap to M came from a guest; mret returns to one"; } MPV[39:39] = 0;
     field { sw = r; hw = w; desc = "1 when FS or VS is Dirty"; } SD[63:63] = 0;
   } mstatus @ 0x300*8;
   reg {
     name = "Instruction set"; spec = "Machine: Machine ISA (misa) Register";
-    desc = "RV64 with A, B, C, D, F, H, I, M, S, U and V. Cannot be changed.";
-    field { sw = r; hw = na; desc = "One bit per letter, A = bit 0"; } EXTENSIONS[25:0] = 0x3411AF;
+    desc = "RV64 with A, B, C, D, F, I, M, S, U and V. Cannot be changed.";
+    field { sw = r; hw = na; desc = "One bit per letter, A = bit 0"; } EXTENSIONS[25:0] = 0x34112F;
     field { sw = r; hw = na; desc = "2 = 64-bit"; } MXL[63:62] = 2;
   } misa @ 0x301*8;
   reg {
@@ -407,36 +300,25 @@ addrmap slop_csrs {
     field { desc = "Breakpoint"; } BREAKPOINT[3:3] = 0;
     field { desc = "Load address misaligned"; } LOAD_MISALIGNED[4:4] = 0;
     field { desc = "Store address misaligned"; } STORE_MISALIGNED[6:6] = 0;
-    field { desc = "ecall from U or VU"; } ECALL_U[8:8] = 0;
+    field { desc = "ecall from U"; } ECALL_U[8:8] = 0;
     field { desc = "ecall from S"; } ECALL_S[9:9] = 0;
-    field { desc = "ecall from VS"; } ECALL_VS[10:10] = 0;
     field { desc = "Instruction page fault"; } INST_PAGE[12:12] = 0;
     field { desc = "Load page fault"; } LOAD_PAGE[13:13] = 0;
     field { desc = "Store page fault"; } STORE_PAGE[15:15] = 0;
-    field { desc = "Instruction guest page fault"; } INST_GUEST_PAGE[20:20] = 0;
-    field { desc = "Load guest page fault"; } LOAD_GUEST_PAGE[21:21] = 0;
-    field { desc = "Virtual instruction"; } VIRTUAL_INST[22:22] = 0;
-    field { desc = "Store guest page fault"; } STORE_GUEST_PAGE[23:23] = 0;
   } medeleg @ 0x302*8;
   reg {
     name = "Interrupts delegated to S-mode"; spec = "Machine: Machine Trap Delegation (medeleg and mideleg) Registers";
     field { desc = "Supervisor software interrupt"; } SSI[1:1] = 0;
-    field { sw = r; hw = na; desc = "Guest software interrupt: always delegated"; } VSSI[2:2] = 1;
     field { desc = "Supervisor timer interrupt"; } STI[5:5] = 0;
-    field { sw = r; hw = na; desc = "Guest timer interrupt: always delegated"; } VSTI[6:6] = 1;
     field { desc = "Supervisor external interrupt"; } SEI[9:9] = 0;
-    field { sw = r; hw = na; desc = "Guest external interrupt: always delegated"; } VSEI[10:10] = 1;
   } mideleg @ 0x303*8;
   reg {
     name = "Machine interrupt enable"; spec = "Machine: Machine Interrupt (mip and mie) Registers";
     field { desc = "Supervisor software interrupt"; } SSIE[1:1] = 0;
-    field { desc = "Guest software interrupt"; } VSSIE[2:2] = 0;
     field { desc = "Machine software interrupt"; } MSIE[3:3] = 0;
     field { desc = "Supervisor timer interrupt"; } STIE[5:5] = 0;
-    field { desc = "Guest timer interrupt"; } VSTIE[6:6] = 0;
     field { desc = "Machine timer interrupt"; } MTIE[7:7] = 0;
     field { desc = "Supervisor external interrupt"; } SEIE[9:9] = 0;
-    field { desc = "Guest external interrupt"; } VSEIE[10:10] = 0;
     field { desc = "Machine external interrupt"; } MEIE[11:11] = 0;
   } mie @ 0x304*8;
   tvec_t mtvec @ 0x305*8;
@@ -473,19 +355,12 @@ addrmap slop_csrs {
     name = "Machine interrupt pending"; spec = "Machine: Machine Interrupt (mip and mie) Registers";
     desc = "SEIP and STIP read as the written bit ORed with the interrupt pin.";
     field { desc = "Supervisor software interrupt"; } SSIP[1:1] = 0;
-    field { desc = "Guest software interrupt"; } VSSIP[2:2] = 0;
     field { sw = r; hw = w; desc = "Machine software interrupt"; } MSIP[3:3] = 0;
     field { hw = rw; desc = "Supervisor timer interrupt"; } STIP[5:5] = 0;
-    field { desc = "Guest timer interrupt"; } VSTIP[6:6] = 0;
     field { sw = r; hw = w; desc = "Machine timer interrupt"; } MTIP[7:7] = 0;
     field { hw = rw; desc = "Supervisor external interrupt"; } SEIP[9:9] = 0;
-    field { desc = "Guest external interrupt"; } VSEIP[10:10] = 0;
     field { sw = r; hw = w; desc = "Machine external interrupt"; } MEIP[11:11] = 0;
   } mip @ 0x344*8;
-  word_t mtinst @ 0x34A*8;
-  mtinst->name = "Trapping instruction, transformed"; mtinst->spec = "Hypervisor: Machine Trap Instruction (mtinst) Register";
-  word_t mtval2 @ 0x34B*8;
-  mtval2->name = "Guest physical address of a trap, shifted right by 2"; mtval2->spec = "Hypervisor: Machine Second Trap Value (mtval2) Register";
   pmpcfg_t pmpcfg0 @ 0x3A0*8;
   pmpcfg0->name = "Memory protection, entries 0 to 7"; pmpcfg0->spec = "Machine: Physical Memory Protection CSRs";
   pmpcfg_t pmpcfg2 @ 0x3A2*8;

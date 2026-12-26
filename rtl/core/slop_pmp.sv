@@ -24,7 +24,7 @@ module slop_pmp #(
     input  wire               kill_i,
     input  wire [PORTS-1:0]        vld_i,    // an access is there: start on a miss
     input  wire [PORTS-1:0][55:2]  pa_i,
-    input  wire [PORTS-1:0][1:0]   acc_i,    // 0 read 1 write 2 exec 3 read+exec
+    input  wire [PORTS-1:0][1:0]   acc_i,    // 0 read 1 write 2 exec
     input  wire [PORTS-1:0]        m_i,      // M mode
     input  wire [PORTS-1:0]        wide_i,   // 8-byte access
     output logic [PORTS-1:0]       rdy_o,
@@ -38,8 +38,7 @@ module slop_pmp #(
     unique case (acc)
       2'd0:    return xwr[0];
       2'd1:    return xwr[1];
-      2'd2:    return xwr[2];
-      default: return xwr[0] && xwr[2];
+      default: return xwr[2];
     endcase
   endfunction
 

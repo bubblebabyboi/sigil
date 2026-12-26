@@ -13,9 +13,9 @@
 // the consumption).
 //
 // Coverage (PTWCOV, printed at the end): the cycles where the MMU
-// preempts a fetch walk (W_VS_READ / W_G_READ, fetch walk, data
-// miss), split by what the data port is doing in that cycle, which
-// are exactly the cases the drop condition must get right:
+// preempts a fetch walk (W_READ, fetch walk, data miss), split by
+// what the data port is doing in that cycle, which are exactly the
+// cases the drop condition must get right:
 //   inflight     fetch request in flight, no response this cycle
 //   inflight_drp request in flight that is already dropped
 //   rsp_same     the fetch request's response arrives this cycle
@@ -24,8 +24,7 @@
 //   issue_nacc   walk_issue offered but not accepted (ready low)
 //   trap         trap_take in the same cycle
 //   idle         nothing on the port for the walker
-// plus W_G_READ exits on a GPA width fault (gw) and how many of
-// them issued a request in the same cycle (gw_issue).
+// and by the level of the walk (l2 = root, l1, l0).
 // The preempt condition is recomputed from MMU internals, so the
 // module is the same on patched and unpatched RTL.
 `default_nettype none
@@ -43,10 +42,10 @@ module slop_ptw_inv (
     input wire        walk_rsp,
     input wire [63:0] walk_addr,
     input wire        walk_we,
-    input wire [2:0]  mmu_state,
+    input wire [1:0]  mmu_state,
+    input wire [1:0]  mmu_level,
     input wire        mmu_is_data,
     input wire        miss_d,
-    input wire        g_width_fault,
     input wire        dq_pend,
     input wire        dq_walk,
     input wire        dq_drop,
@@ -68,15 +67,15 @@ module slop_ptw_inv (
     input wire        ex_hold,
     input wire [63:0] fetch_va
 );
-  localparam logic [2:0] W_IDLE = 3'd0, W_VS_READ = 3'd1, W_G_READ = 3'd3;
+  localparam logic [1:0] W_IDLE = 2'd0, W_READ = 2'd1;
 
   longint      cyc_q;
   logic [63:0] rq_addr_q;
   logic        rq_we_q;
   longint      n_viol, n_pre, n_inflight, n_inflight_drp, n_rsp_same, n_rsp_drp_same,
-               n_issue_acc, n_issue_nacc, n_trap, n_idle, n_gw, n_gw_issue;
+               n_issue_acc, n_issue_nacc, n_trap, n_idle, n_level[3];
   int          max_rep;
-  bit          ev_trace;  // +ptwcovtrace: one line per preemption / width-fault exit
+  bit          ev_trace;  // +ptwcovtrace: one line per preemption
   longint      pipe_from, pipe_to;  // +ptwpipe_from=N +ptwpipe_to=M: per-cycle pipeline trace
   initial begin
     if (!$value$plusargs("ptwpipe_from=%d", pipe_from)) pipe_from = -1;
@@ -84,14 +83,13 @@ module slop_ptw_inv (
     ev_trace = $test$plusargs("ptwcovtrace");
     n_viol = 0; n_pre = 0; n_inflight = 0; n_inflight_drp = 0; n_rsp_same = 0;
     n_rsp_drp_same = 0;
-    n_issue_acc = 0; n_issue_nacc = 0; n_trap = 0; n_idle = 0; n_gw = 0;
-    n_gw_issue = 0;
+    n_issue_acc = 0; n_issue_nacc = 0; n_trap = 0; n_idle = 0;
+    n_level = '{0, 0, 0};
     if (!$value$plusargs("ptwinvmax=%d", max_rep)) max_rep = 20;
   end
 
   logic pre, live;
-  assign pre = ((mmu_state == W_VS_READ) || (mmu_state == W_G_READ)) &&
-               !mmu_is_data && miss_d && !sfence_fire;
+  assign pre = (mmu_state == W_READ) && !mmu_is_data && miss_d && !sfence_fire;
   assign live = dq_pend && dq_walk && !dq_drop;
 
   always @(posedge clk_i) begin
@@ -120,13 +118,14 @@ module slop_ptw_inv (
                  mmu_state, mmu_is_data, miss_d, walk_addr, walk_issue, dq_pend, dq_walk,
                  dq_drop, drsp_valid);
       end
-      if (ev_trace && (pre || ((mmu_state == W_G_READ) && g_width_fault))) begin
-        $display("PTWEV cyc=%0d %s st=%0d pend=%0d walk=%0d drop=%0d rsp=%0d issue=%0d ready=%0d trap=%0d walker_pte=%h",
-                 cyc_q, pre ? "preempt" : "gwidth", mmu_state, dq_pend, dq_walk, dq_drop,
+      if (ev_trace && pre) begin
+        $display("PTWEV cyc=%0d preempt level=%0d pend=%0d walk=%0d drop=%0d rsp=%0d issue=%0d ready=%0d trap=%0d walker_pte=%h",
+                 cyc_q, mmu_level, dq_pend, dq_walk, dq_drop,
                  drsp_valid, walk_issue, dreq_ready, trap_take, walk_addr);
       end
       if (pre) begin
         n_pre <= n_pre + 1;
+        n_level[mmu_level] <= n_level[mmu_level] + 1;
         if (dq_pend && dq_walk && !dq_drop && !drsp_valid) n_inflight <= n_inflight + 1;
         if (dq_pend && dq_walk && dq_drop && !drsp_valid) n_inflight_drp <= n_inflight_drp + 1;
         if (dq_pend && dq_walk && !dq_drop && drsp_valid) n_rsp_same <= n_rsp_same + 1;
@@ -136,17 +135,13 @@ module slop_ptw_inv (
         if (trap_take) n_trap <= n_trap + 1;
         if (!dq_pend && !walk_issue) n_idle <= n_idle + 1;
       end
-      if ((mmu_state == W_G_READ) && g_width_fault && !pre && !trap_take) begin
-        n_gw <= n_gw + 1;
-        if (walk_issue && dreq_ready) n_gw_issue <= n_gw_issue + 1;
-      end
     end
   end
 
   final begin
-    $display("PTWCOV pre=%0d inflight=%0d inflight_drp=%0d rsp_same=%0d rsp_drp_same=%0d issue_acc=%0d issue_nacc=%0d trap=%0d idle=%0d gw=%0d gw_issue=%0d",
+    $display("PTWCOV pre=%0d inflight=%0d inflight_drp=%0d rsp_same=%0d rsp_drp_same=%0d issue_acc=%0d issue_nacc=%0d trap=%0d idle=%0d l2=%0d l1=%0d l0=%0d",
              n_pre, n_inflight, n_inflight_drp, n_rsp_same, n_rsp_drp_same, n_issue_acc,
-             n_issue_nacc, n_trap, n_idle, n_gw, n_gw_issue);
+             n_issue_nacc, n_trap, n_idle, n_level[2], n_level[1], n_level[0]);
     $display("PTWINV violations=%0d", n_viol);
   end
 endmodule
@@ -166,9 +161,9 @@ bind slop_cpu slop_ptw_inv u_ptw_inv (
     .walk_addr     (u_core.walk_addr),
     .walk_we       (u_core.walk_we),
     .mmu_state     (u_core.u_mmu.state_q),
+    .mmu_level     (u_core.u_mmu.level_q),
     .mmu_is_data   (u_core.u_mmu.req_is_data_q),
     .miss_d        (u_core.u_mmu.miss_d),
-    .g_width_fault (u_core.u_mmu.g_width_fault),
     .dq_pend       (u_core.dq_pend_q),
     .dq_walk       (u_core.dq_walk_q),
     .dq_drop       (u_core.dq_drop_q),

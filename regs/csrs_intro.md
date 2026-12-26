@@ -40,7 +40,6 @@ around it.
 | Floating point and vector | `fflags`, `frm`, `fcsr`; `vstart`, `vxsat`, `vxrm`, `vcsr`, `vl`, `vtype`, `vlenb` |
 | Machine mode | status, ISA, delegation, interrupts, traps, environment configuration, identity |
 | Supervisor mode | status, interrupts, traps, environment configuration, `satp` |
-| Hypervisor and guest | the `h*` registers and the guest's `vs*` copies |
 | Memory protection | 16 PMP entries: `pmpcfg0`, `pmpcfg2`, `pmpaddr0` to `pmpaddr15` |
 | Counters | `mcycle`, `minstret`, `cycle`, `time`, `instret`, `mcountinhibit` and the enable registers |
 | Event counters | eight, `mhpmcounter3` to `mhpmcounter10`, each counting one of [24 events](#mhpmevent) |
@@ -54,12 +53,13 @@ selectors, and the debug trigger registers (`tselect`, `tdata1` to
 
 | Registers | What they are for |
 |---|---|
-| `stimecmp`, `vstimecmp` | Timer interrupts set directly by S-mode (Sstc) |
+| `stimecmp` | Timer interrupts set directly by S-mode (Sstc) |
 | `scountovf`, `mcyclecfg`, `minstretcfg` | Counter overflow interrupts and filtering by mode |
 | `pmpcfg4` and up, `pmpaddr16` and up | PMP entries 16 to 63 |
 | `mseccfg` | Stricter machine-mode protection (Smepmp) |
-| `mstateen0`, `hstateen0`, `sstateen0` | State enable |
+| `mstateen0`, `sstateen0` | State enable |
 | `miselect`, `siselect`, `mtopei`, `stopei`, `mtopi`, `stopi` | Advanced interrupt architecture |
+| `hstatus` and the other `h*`, `vsstatus` and the other `vs*`, `mtinst`, `mtval2` | Virtual machines (H) |
 | `seed` | Entropy source |
 | `ssp`, `jvt` | Shadow stack, table jumps |
 | `mnscratch` and the other `mn*` | Resumable non-maskable interrupts |
@@ -67,10 +67,9 @@ selectors, and the debug trigger registers (`tselect`, `tdata1` to
 
 ## How to read this
 
-- **Access:** the lowest privilege that may use the register. A guest
-  (V = 1) that needs HS gets a virtual-instruction exception, everyone
-  else an illegal-instruction exception. "read-only" registers trap on a
-  write; in all others, writes to read-only fields are ignored.
+- **Access:** the lowest privilege that may use the register; below it,
+  an access traps as an illegal instruction. "read-only" registers trap
+  on a write; in all others, writes to read-only fields are ignored.
 - **Field access:** *rw* writable, *ro* fixed, *hw* set by the core only.
 - Bits without a field read 0 and ignore writes.
 - Reset values that are not 0 are given in the table.
