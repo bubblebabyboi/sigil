@@ -1,11 +1,12 @@
 /* sha256: SHA-256 in plain C and with the CPU's Zknh instructions.
  *
  *   C      plain C (GCC uses Zbb rotates)
- *   Zknh   the same with sha256sig0/sig1/sum0/sum1
+ *   Zknh   the same with sha256sig0/sig1/sum0/sum1 (slop_crypto.h)
  * Checks both against FIPS 180-4 answers ("", "abc", the 56-byte
  * two-block message) and Python hashlib (55 and 200 bytes), then
  * prints cycle counts for one block. */
 #include "slop.h"
+#include "slop_crypto.h"
 
 /* ---------------- software SHA-256 (FIPS 180-4) ---------------- */
 static const uint32_t K[64] = {
@@ -23,18 +24,6 @@ static const uint32_t K[64] = {
 
 static inline uint32_t ror(uint32_t x, int n) { return (x >> n) | (x << (32 - n)); }
 
-/* Zknh: one instruction per sigma function (RV64: low 32 bits). */
-#define ZKNH(op)                                              \
-  static inline uint32_t zk_##op(uint32_t x) {                \
-    uint64_t r;                                               \
-    __asm__(#op " %0, %1" : "=r"(r) : "r"((uint64_t)x));      \
-    return (uint32_t)r;                                       \
-  }
-ZKNH(sha256sig0)
-ZKNH(sha256sig1)
-ZKNH(sha256sum0)
-ZKNH(sha256sum1)
-
 /* One compression; `zk` is a compile-time constant at each call site,
  * so this inlines into two specialised versions. */
 static inline __attribute__((always_inline)) void compress(uint32_t h[8],
@@ -46,17 +35,17 @@ static inline __attribute__((always_inline)) void compress(uint32_t h[8],
            ((uint32_t)blk[4 * i + 2] << 8) | blk[4 * i + 3];
   }
   for (int i = 16; i < 64; i++) {
-    uint32_t s0 = zk ? zk_sha256sig0(w[i - 15])
+    uint32_t s0 = zk ? slop_sha256sig0(w[i - 15])
                      : ror(w[i - 15], 7) ^ ror(w[i - 15], 18) ^ (w[i - 15] >> 3);
-    uint32_t s1 = zk ? zk_sha256sig1(w[i - 2])
+    uint32_t s1 = zk ? slop_sha256sig1(w[i - 2])
                      : ror(w[i - 2], 17) ^ ror(w[i - 2], 19) ^ (w[i - 2] >> 10);
     w[i] = w[i - 16] + s0 + w[i - 7] + s1;
   }
   uint32_t a = h[0], b = h[1], c = h[2], d = h[3];
   uint32_t e = h[4], f = h[5], g = h[6], hh = h[7];
   for (int i = 0; i < 64; i++) {
-    uint32_t S1 = zk ? zk_sha256sum1(e) : ror(e, 6) ^ ror(e, 11) ^ ror(e, 25);
-    uint32_t S0 = zk ? zk_sha256sum0(a) : ror(a, 2) ^ ror(a, 13) ^ ror(a, 22);
+    uint32_t S1 = zk ? slop_sha256sum1(e) : ror(e, 6) ^ ror(e, 11) ^ ror(e, 25);
+    uint32_t S0 = zk ? slop_sha256sum0(a) : ror(a, 2) ^ ror(a, 13) ^ ror(a, 22);
     uint32_t t1 = hh + S1 + ((e & f) ^ (~e & g)) + K[i] + w[i];
     uint32_t t2 = S0 + ((a & b) ^ (a & c) ^ (b & c));
     hh = g;

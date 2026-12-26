@@ -105,9 +105,9 @@ TESTS    := rv64i_directed rv64m_directed md_directed md_irq_directed md_kill_di
 .PHONY: core-single all alu muldiv muldiv_mc decoder regfile csr csr-desc plic mmu fpu fpu-ds1 bext rvc vec vec-xinit icache dcache core core-par core-quick core-quick-fpga core-par-fpga core-ds1 core-xinit sw coverage clean riscv-tests riscv-dv \
         core-mdcomb srammacro directed-bins \
         axibridge fpgatop-quick fpgatop-f2-quick fpgatop fpgatop-rvtests fpgatop-hello \
-        fpgaocl-quick fpgaocl examples examples-bins fpgatop-examples fpgatop-f2-examples
+        fpgaocl-quick fpgaocl examples examples-bins crypto-header fpgatop-examples fpgatop-f2-examples
 all: alu muldiv muldiv_mc decoder regfile csr plic mmu fpu fpu-ds1 bext rvc vec vec-xinit icache dcache core core-ds1 core-single core-mdcomb core-xinit srammacro axibridge fpgatop-quick fpgatop-f2-quick fpgatop-f2-examples fpgaocl-quick \
-     examples fpgatop-example-hello fpgatop-example-timer_irq coverage
+     examples crypto-header fpgatop-example-hello fpgatop-example-timer_irq coverage
 
 ## ---- Stage gate: upstream riscv-tests (not part of `all`) -------------
 # Caches on, seeded random bus latency/gaps/backpressure.
@@ -441,10 +441,11 @@ $(BUILD)/soc_rtl_tb: $(ROOT)/tb/cpp/soc_rtl_tb.cpp $(ROOT)/tb/cpp/mbus_model.h $
 
 # cpu_soc_test: SHA-256, AES-128 and X25519 on the CPU, known answers.
 $(SOCFW)/cpu_soc_test.bin: $(ROOT)/sw/soc-tests/cpu_soc_test.c \
+		$(ROOT)/sw/sdk/include/slop_crypto.h \
 		$(ROOT)/sw/soc-tests/crt.S $(ROOT)/sw/soc-tests/link.ld
 	mkdir -p $(SOCFW)
 	$(RISCV_GCC) -march=rv64imafdc_zkne_zknd_zknh -mabi=lp64 -mcmodel=medany \
-	  -nostdlib -ffreestanding -fno-builtin -O2 -mstrict-align \
+	  -I$(ROOT)/sw/sdk/include -nostdlib -ffreestanding -fno-builtin -O2 -mstrict-align \
 	  -fno-tree-loop-distribute-patterns \
 	  -T $(ROOT)/sw/soc-tests/link.ld \
 	  $(ROOT)/sw/soc-tests/crt.S $< -o $(SOCFW)/cpu_soc_test.elf
@@ -466,7 +467,7 @@ socrtl: $(BUILD)/soc_rtl_tb $(SOCFW)/cpu_soc_test.bin
 # line, a trap or EXAMPLE_MAX_CYCLES without PASS fails the target.
 # Independent per-example targets, so `make -j` runs them in parallel.
 # Logs: build/examples/<name>.log.
-EXAMPLES     := hello timer_irq sha256 vector_dot fp_math block_timer event_counters
+EXAMPLES     := hello timer_irq sha256 crypto_instr vector_dot fp_math block_timer event_counters
 # Examples that need the F2 memory map (DDR4 64 GiB + HBM 16 GiB): built
 # by examples-bins, run on fpga_top_tb_f2 (fpgatop-f2-examples), not on
 # the 128 MiB window of soc_rtl_tb / fpga_top_tb.
@@ -500,6 +501,10 @@ $(addprefix example-,$(EXAMPLES)): example-%: example-bin-% $(BUILD)/soc_rtl_tb
 
 examples: $(addprefix example-,$(EXAMPLES))
 	@echo "ALL $(words $(EXAMPLES)) EXAMPLES PASS on soc_rtl_tb"
+
+# slop_crypto.h: warnings, C++ and the intended compile errors (seconds).
+crypto-header:
+	bash $(ROOT)/sw/sdk/tests/crypto_header.sh $(RISCV_GCC)
 
 ## ---- FPGA SoC top + mbus->AXI4 bridge (issue #52) ---------------------
 FPGADIR    := $(ROOT)/rtl/fpga

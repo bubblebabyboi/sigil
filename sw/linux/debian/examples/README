@@ -13,6 +13,8 @@ Slopcore Linux examples (docs/LINUX.md in the Slopcore repository)
                  under numactl --membind=1 / --interleave=0,1)
   rvv_vadd.c     user-space vector (Zve64d, VLEN 512) with RVV intrinsics
   autovec.c      plain C loops GCC vectorizes with -march=..._zve64d_zvl512b
+  crypto_instr.c the AES, SHA and carry-less multiply instructions from C
+                 (slop_crypto.h), each checked against plain C
 
   make && make run
   numactl --hardware             # the two memory nodes

@@ -80,10 +80,9 @@ installs the same packages as above.
 
 The SDK finds `riscv64-unknown-elf-gcc` first and falls back to
 `riscv64-elf-gcc`. Override the choice with `RISCV_PREFIX=...`.
-Ubuntu 24.04's packaged `gcc-riscv64-unknown-elf` is GCC 13. It builds
-the repository's assembly tests in CI, but the SDK examples have only
-been built with GCC 16. The vector intrinsics (`vector_dot`) need GCC
-13 or newer.
+Ubuntu 24.04's packaged `gcc-riscv64-unknown-elf` is GCC 13. CI builds
+and runs the examples with it on every pull request. The vector
+intrinsics (`vector_dot`) need GCC 13 or newer.
 
 Compiler flags (`sw/sdk/sdk.mk`):
 
@@ -115,11 +114,11 @@ Output:
 ```text
 Hello from Slopcore!
 misa = 0x80000000003411af: RV64ABCDFHIMSUV
-loop of 1000 iterations: 2002 instructions, 8037 cycles
-5000-cycle delay: mtime +5035, mcycle +5034, time CSR 34290
-total: 44391 cycles, 11755 instructions retired
+loop of 1000 iterations: 2002 instructions, 2012 cycles
+5000-cycle delay: mtime +5027, mcycle +5027, time CSR 27288
+total: 36907 cycles, 19587 instructions retired
 SLOP TEST PASS hello
-SOC RTL TB PASS (exit string at 55920 cycles)
+SOC RTL TB PASS (exit string at 48115 cycles)
 ```
 
 To write your own program, copy the template:
@@ -173,11 +172,14 @@ RAM between the end of the stack (`_end`) and the end of RAM.
 
 ## 5. SDK reference
 
-Include `slop.h` and nothing else. The SDK sources are:
+Include `slop.h`; timing blocks of code, counting hardware events and the
+crypto instructions have headers of their own. The SDK sources are:
 
 | File | Contents |
 |---|---|
-| `sw/sdk/include/slop.h` | the whole API (documented inline) |
+| `sw/sdk/include/slop.h` | the API below (documented inline) |
+| `sw/sdk/include/slop_crypto.h` | AES, SHA, carry-less multiply and lookup instructions ([section 9](#9-cryptography)) |
+| `sw/sdk/include/slop_time.h`, `slop_events.h` | timer for blocks of code, event counters ([section 13](#13-performance-counters)) |
 | `sw/sdk/lib/crt0.S` | `_start`, trap vector `slop_trap_entry` |
 | `sw/sdk/lib/runtime.c` | UART, printf-lite, pass/fail, trap dispatch, delays, allocator, `memcpy`/`memset`/`memmove`/`memcmp`/`strlen`/`strcmp` |
 | `sw/sdk/link.ld`, `sw/sdk/sdk.mk` | link script, build rules |
@@ -303,10 +305,12 @@ the real DDR timing and clock.
 
 | Target | What it runs | Wall time (M-series Mac) |
 |---|---|---|
-| `make -C sim examples` | every example on `soc_rtl_tb`, random memory latency, 60M-cycle limit each; fails on any FAIL, trap or timeout | ~28 s sequential |
+| `make -C sim examples` | every example on `soc_rtl_tb`, random memory latency, 60M-cycle limit each; fails on any FAIL, trap or timeout | 17 s sequential |
 | `make -C sim fpgatop-examples` | every example on `fpga_top_tb` (DDR-like AXI timing) | ~22 s with `-j4` |
 | `make -C sim fpgatop-f2-examples` | the F2-map examples (`hbm_touch`) on `fpga_top_tb_f2` (the F2's 80 GiB window over a sparse memory model) | 19 s run on the Linux build instance |
 | `make core-test` | includes `examples`, `fpgatop-example-hello` / `-timer_irq` and `fpgatop-f2-examples` | adds ~30 s, plus the `hbm_touch` run, to a ~34 min suite |
+
+CI runs `examples` on every pull request.
 
 Logs are written to `build/examples/<name>.log`. Add a new example by
 creating `sw/examples/<name>/{<name>.c,Makefile}` and adding the name
@@ -482,20 +486,95 @@ Things to know:
 
 ## 9. Cryptography
 
-Use the CPU's instructions: `sha256sum0` and friends (Zknh), `aes64esm`
-and friends (Zkne/Zknd), `clmul` (Zbc) for GHASH, and `mul`/`mulhu` for
-elliptic curves. GCC has no portable C for the first three, so use
-inline assembly as in `sw/examples/sha256` and
-`sw/soc-tests/cpu_soc_test.c`. Measured on `soc_rtl_tb` with random
-memory latency:
+`slop_crypto.h` has one C function for each AES, SHA-2, carry-less
+multiply and lookup instruction of the core: one call, one instruction, no
+assembly. This program encrypts the example block of the AES standard:
+
+```c
+#include "slop.h"
+#include "slop_crypto.h"
+
+/* AES-128, one block. Keys and data are two 64-bit halves. */
+static void aes128(const uint64_t key[2], const uint64_t in[2], uint64_t out[2]) {
+  uint64_t k0 = key[0], k1 = key[1], lo = in[0] ^ k0, hi = in[1] ^ k1, t;
+#define NEXT_KEY(round)                               \
+  k0 = slop_aes64ks2(slop_aes64ks1i(k1, round), k0);  \
+  k1 = slop_aes64ks2(k0, k1)
+#define ROUND(round)                                  \
+  NEXT_KEY(round);                                    \
+  t = slop_aes64esm(lo, hi) ^ k0;                     \
+  hi = slop_aes64esm(hi, lo) ^ k1;                    \
+  lo = t
+  ROUND(0); ROUND(1); ROUND(2); ROUND(3); ROUND(4);
+  ROUND(5); ROUND(6); ROUND(7); ROUND(8);
+  NEXT_KEY(9);
+  out[0] = slop_aes64es(lo, hi) ^ k0;
+  out[1] = slop_aes64es(hi, lo) ^ k1;
+}
+
+int main(void) {
+  const uint64_t key[2] = {0x0706050403020100, 0x0f0e0d0c0b0a0908};
+  const uint64_t text[2] = {0x7766554433221100, 0xffeeddccbbaa9988};
+  uint64_t out[2];
+  aes128(key, text, out);
+  slop_print_hex(out, 16);  /* 69c4e0d86a7b0430d8cdb78070b4c55a */
+  slop_putc('\n');
+  return 0;
+}
+```
+
+[`crypto_instr`](../sw/examples/crypto_instr/crypto_instr.c) uses all of
+them: AES-128 and AES-256 in both directions, SHA-256 and SHA-512.
+
+**Compiling.** With `sdk.mk` there is nothing to do. Elsewhere the compiler
+has to be told that the CPU has the instructions. On Linux, copy
+`slop_crypto.h` next to your program; it needs nothing else from the SDK:
+
+```sh
+gcc -O2 -march=rv64gc_zkn_zbc prog.c      # everything
+gcc -O2 -march=rv64gc_zknh prog.c         # only SHA
+```
+
+If a part is missing, using one of its functions is a compile error that
+names it: `add _zbc (carry-less multiply) to -march`. The header works in C
+and C++, with GCC 13 and newer.
+
+| Function | Part of `-march` | What it computes |
+|---|---|---|
+| `slop_aes64esm(a, b)` | `_zkne` | AES encryption round, half of the new state |
+| `slop_aes64es(a, b)` | `_zkne` | last encryption round |
+| `slop_aes64dsm(a, b)` | `_zknd` | AES decryption round |
+| `slop_aes64ds(a, b)` | `_zknd` | last decryption round |
+| `slop_aes64im(key)` | `_zknd` | turns an encryption round key into a decryption one |
+| `slop_aes64ks1i(key, rnum)` | `_zkne` or `_zknd` | key schedule, first half; `rnum` is a constant: 0 to 9 for the round, 10 for the extra step of AES-256 |
+| `slop_aes64ks2(a, b)` | `_zkne` or `_zknd` | key schedule, second half |
+| `slop_sha256sig0(x)`, `slop_sha256sig1(x)` | `_zknh` | SHA-256 message schedule |
+| `slop_sha256sum0(x)`, `slop_sha256sum1(x)` | `_zknh` | SHA-256 round |
+| `slop_sha512sig0(x)`, `slop_sha512sig1(x)` | `_zknh` | SHA-512 message schedule |
+| `slop_sha512sum0(x)`, `slop_sha512sum1(x)` | `_zknh` | SHA-512 round |
+| `slop_clmul(a, b)` | `_zbc` or `_zbkc` | carry-less product, bits 0 to 63 (GHASH, CRC) |
+| `slop_clmulh(a, b)` | `_zbc` or `_zbkc` | bits 64 to 126 |
+| `slop_clmulr(a, b)` | `_zbc` | bits 63 to 126, for numbers in reversed bit order |
+| `slop_brev8(x)` | `_zbkb` | reverses the bits in each byte, between GCM's bit order and that of `slop_clmul` |
+| `slop_xperm4(table, index)` | `_zbkx` | 16 lookups in a table of 16 nibbles |
+| `slop_xperm8(table, index)` | `_zbkx` | 8 lookups in a table of 8 bytes; 0 for an index above 7 |
+
+The SHA-256 functions take and return `uint32_t`, everything else is
+`uint64_t`. In AES, `f(lo, hi)` gives the low half of the new state and
+`f(hi, lo)` the high half; XOR the round key in afterwards. For elliptic
+curves, use `unsigned __int128` products: the compiler turns them into `mul`
+and `mulhu`.
+
+Measured with `make -C sim socrtl` (`sw/soc-tests/cpu_soc_test.c`, GCC 16.2,
+random memory latency):
 
 | Work | Cycles |
 |---|---:|
-| SHA-256, two blocks (Zknh) | 18,881 |
-| AES-128 key schedule and one block (Zkne) | 218 |
-| X25519 key exchange (plain C, 64-bit multiplies) | 1,263,262 |
+| SHA-256, two blocks (Zknh) | 9,734 |
+| AES-128 key schedule and one block (Zkne) | 179 |
+| X25519 key exchange (plain C, 64-bit multiplies) | 602,595 |
 
-That is 12.6 ms per X25519 key exchange at 100 MHz. The code is test
+That is 6.0 ms per X25519 key exchange at 100 MHz. The code is test
 code and has had no side-channel review.
 
 The hash and field engine at `0x2000_0000`, with its `slop_sha256()`,
@@ -539,7 +618,7 @@ How the trap vector behaves:
   `docs/CORE.md`).
 
 Measured in `timer_irq`: from the deadline to the handler's first
-instruction takes about 200 cycles, mostly the register save. For
+instruction takes up to 87 cycles, mostly the register save. For
 software interrupts, write 1 to `SLOP_CLINT_MSIP` and enable
 `SLOP_MIE_MSIE`.
 
@@ -567,16 +646,17 @@ on this core VLEN is 512 bits: `vlenb` = 64, and an `e32,m1` register
 holds 16 elements.
 
 The vector unit is **element-serial**. It processes one element per
-cycle for simple ops, more for multiplies, divides and FP, and two
-cycles per element for vector loads and stores (`docs/CORE.md`,
-"Vector unit"). Vector code is correct and needs far fewer
+cycle for simple ops, integer multiplies and FP add, multiply and
+multiply-add, and needs more for divides and the other FP ops. Loads and
+stores of consecutive elements move up to 8 bytes per access
+(`docs/CORE.md`, "Vector unit"). Vector code needs far fewer
 instructions, but it is not dramatically faster yet. Measured in
 `vector_dot`:
 
 | Work | Vector | Scalar |
 |---|---|---|
-| int32 dot product, n = 1000 (`vwmacc` into 64-bit lanes) | 12,692 cycles, 145 instructions | 19,036 cycles, 7,012 instructions |
-| copy 4096 bytes | 24,816 cycles (`vle8`/`vse8`) | 7,262 cycles (SDK `memcpy`, 8 bytes per `ld`/`sd`) |
+| int32 dot product, n = 1000 (`vwmacc` into 64-bit lanes) | 3,457 cycles, 146 instructions | 6,014 cycles, 7,012 instructions |
+| copy 4096 bytes | 2,149 cycles (`vle8`/`vse8`) | 2,107 cycles (SDK `memcpy`, 8 bytes per `ld`/`sd`) |
 
 ## 12. Floating point
 
@@ -750,14 +830,15 @@ which PASS was printed, including startup and UART output.
 
 | Example | What it shows and checks | Key numbers | Total cycles |
 |---|---|---|---|
-| [`hello`](../sw/examples/hello/hello.c) | UART, `misa` (RV64 IMAFDC+V present), exact `instret` of a known loop (2N+2), cycles ≥ instructions, `mtime` tracks `mcycle` | 1000-iteration loop: 2,002 instructions, 8,037 cycles | 56k |
-| [`timer_irq`](../sw/examples/timer_irq/timer_irq.c) | CLINT timer: pending but not taken while masked, exactly 10 periodic interrupts while sleeping in `wfi`, none after `slop_timer_off()`, one `msip` software interrupt | latency ~206 cycles, 10 ticks in 18,312 cycles (9 × 2000 period) | 51k |
+| [`hello`](../sw/examples/hello/hello.c) | UART, `misa` (RV64 IMAFDC+V present), exact `instret` of a known loop (2N+2), at most two instructions per cycle, `mtime` tracks `mcycle` | 1000-iteration loop: 2,002 instructions, 2,012 cycles | 48k |
+| [`timer_irq`](../sw/examples/timer_irq/timer_irq.c) | CLINT timer: pending but not taken while masked, exactly 10 periodic interrupts while sleeping in `wfi`, none after `slop_timer_off()`, one `msip` software interrupt | latency up to 87 cycles, 10 ticks in 18,062 cycles (9 × 2000 period) | 50k |
 | [`block_timer`](../sw/examples/block_timer/block_timer.c) | `slop_time.h`: named, repeated and nested blocks; an empty block takes 0 cycles, n dependent additions take n; an interrupt inside a block is reported; writes to `mtime` and `mcycle` do not disturb the timer | exact to the cycle | 71k |
-| [`sha256`](../sw/examples/sha256/sha256.c) | SHA-256 in plain C and with Zknh: FIPS vectors, 55 and 200 bytes vs hashlib, cycle counts for one block | 55 B: C 10,284 / Zknh 6,588 cycles | 199k |
-| [`vector_dot`](../sw/examples/vector_dot/vector_dot.c) | RVV intrinsics: VLEN = 512, int32 dot product == scalar for lengths 0..100 and 1000, vector byte copy at unaligned offsets with guard bytes intact | see [section 11](#11-vector-code) | 811k |
+| [`sha256`](../sw/examples/sha256/sha256.c) | SHA-256 in plain C and with Zknh: FIPS vectors, 55 and 200 bytes vs hashlib, cycle counts for one block | 55 B: C 8,216 / Zknh 4,022 cycles | 150k |
+| [`crypto_instr`](../sw/examples/crypto_instr/crypto_instr.c) | every function of `slop_crypto.h`: AES-128 and AES-256 both ways (FIPS 197), SHA-256 and SHA-512 (FIPS 180-4), carry-less products and an S-box from the literature, and all 21 functions against plain C on 2,064 pairs of values | — | 3.84M |
+| [`vector_dot`](../sw/examples/vector_dot/vector_dot.c) | RVV intrinsics: VLEN = 512, int32 dot product == scalar for lengths 0..100 and 1000, vector byte copy at unaligned offsets with guard bytes intact | see [section 11](#11-vector-code) | 256k |
 | [`hbm_touch`](../sw/examples/hbm_touch/hbm_touch.c) | **F2 memory map only** ([section 8.1](#81-the-f2-memory-map-64-gib-ddr4-and-16-gib-hbm)): a bump allocator over HBM, 256 KiB written and read back at the start and end of HBM and in DDR4 at +32 GiB, no aliasing | `fpga_top_tb_f2`: ~190 cycles per line written, 180 read (simulated AXI timing, not F2 latency) | 5.37M (`fpga_top_tb_f2`, GCC 16.1; 6.15M with Ubuntu's GCC 13.2) |
-| [`fp_math`](../sw/examples/fp_math/fp_math.c) | correctly rounded `fsqrt.d`/`fsqrt.s`, Newton sqrt(2) within 1 ulp in ≤ 6 steps (takes 5), e from its series within 2 ulp, exact dot product, `fmadd` rounds once, `frm` round-up and the NX flag, conversions | 100-element dot: ~2.5k cycles | 47k |
+| [`fp_math`](../sw/examples/fp_math/fp_math.c) | correctly rounded `fsqrt.d`/`fsqrt.s`, Newton sqrt(2) within 1 ulp in ≤ 6 steps (takes 5), e from its series within 2 ulp, exact dot product, `fmadd` rounds once, `frm` round-up and the NX flag, conversions | 100-element dot: 1,134 cycles | 37k |
 
 The starting point for your own code is `sw/sdk/template/`. For lower-level
-references, see `sw/soc-tests/cpu_soc_test.c` (SHA-256, AES-128 and X25519 without
-the SDK).
+references, see `sw/soc-tests/cpu_soc_test.c` (SHA-256, AES-128 and X25519;
+of the SDK it uses only `slop_crypto.h`).

@@ -9,6 +9,8 @@
  * Builds with crt.S + link.ld. */
 #include <stdint.h>
 
+#include "slop_crypto.h"
+
 #define UART ((volatile uint8_t *)0x10000000UL)
 
 static void putc(char c) {
@@ -65,17 +67,6 @@ static const uint32_t K[64] = {
     0x5b9cca4f, 0x682e6ff3, 0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208,
     0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2};
 
-#define UNARY(op)                                     \
-  static inline uint32_t op(uint32_t x) {             \
-    uint64_t r;                                       \
-    __asm__(#op " %0, %1" : "=r"(r) : "r"((uint64_t)x)); \
-    return (uint32_t)r;                               \
-  }
-UNARY(sha256sig0)
-UNARY(sha256sig1)
-UNARY(sha256sum0)
-UNARY(sha256sum1)
-
 static void sha256(const uint8_t *m, int len, uint8_t out[32]) { /* len <= 119 */
   uint32_t h[8] = {0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a,
                    0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19};
@@ -91,11 +82,11 @@ static void sha256(const uint8_t *m, int len, uint8_t out[32]) { /* len <= 119 *
       w[i] = ((uint32_t)b[4 * i] << 24) | ((uint32_t)b[4 * i + 1] << 16) |
              ((uint32_t)b[4 * i + 2] << 8) | b[4 * i + 3];
     for (int i = 16; i < 64; i++)
-      w[i] = w[i - 16] + sha256sig0(w[i - 15]) + w[i - 7] + sha256sig1(w[i - 2]);
+      w[i] = w[i - 16] + slop_sha256sig0(w[i - 15]) + w[i - 7] + slop_sha256sig1(w[i - 2]);
     for (int i = 0; i < 8; i++) s[i] = h[i];
     for (int i = 0; i < 64; i++) {
-      uint32_t t1 = s[7] + sha256sum1(s[4]) + ((s[4] & s[5]) ^ (~s[4] & s[6])) + K[i] + w[i];
-      uint32_t t2 = sha256sum0(s[0]) + ((s[0] & s[1]) ^ (s[0] & s[2]) ^ (s[1] & s[2]));
+      uint32_t t1 = s[7] + slop_sha256sum1(s[4]) + ((s[4] & s[5]) ^ (~s[4] & s[6])) + K[i] + w[i];
+      uint32_t t2 = slop_sha256sum0(s[0]) + ((s[0] & s[1]) ^ (s[0] & s[2]) ^ (s[1] & s[2]));
       for (int j = 7; j > 0; j--) s[j] = s[j - 1];
       s[4] += t1;
       s[0] = t1 + t2;
@@ -106,37 +97,25 @@ static void sha256(const uint8_t *m, int len, uint8_t out[32]) { /* len <= 119 *
 }
 
 /* ---- AES-128 (one block, encrypt) ---- */
-#define BINARY(op)                                                  \
-  static inline uint64_t op(uint64_t a, uint64_t b) {               \
-    uint64_t r;                                                     \
-    __asm__(#op " %0, %1, %2" : "=r"(r) : "r"(a), "r"(b));          \
-    return r;                                                       \
-  }
-BINARY(aes64ks2)
-BINARY(aes64esm)
-BINARY(aes64es)
-
 static void aes128(const uint64_t key[2], const uint64_t in[2], uint64_t out[2]) {
   uint64_t k0 = key[0], k1 = key[1], a = in[0] ^ k0, b = in[1] ^ k1;
 #define NEXT_KEY(i)                                                 \
   do {                                                              \
-    uint64_t t;                                                     \
-    __asm__("aes64ks1i %0, %1, " #i : "=r"(t) : "r"(k1));           \
-    k0 = aes64ks2(t, k0);                                           \
-    k1 = aes64ks2(k0, k1);                                          \
+    k0 = slop_aes64ks2(slop_aes64ks1i(k1, i), k0);                  \
+    k1 = slop_aes64ks2(k0, k1);                                     \
   } while (0)
 #define ROUND(i)                                                    \
   do {                                                              \
     NEXT_KEY(i);                                                    \
-    uint64_t x = aes64esm(a, b) ^ k0;                               \
-    b = aes64esm(b, a) ^ k1;                                        \
+    uint64_t x = slop_aes64esm(a, b) ^ k0;                          \
+    b = slop_aes64esm(b, a) ^ k1;                                   \
     a = x;                                                          \
   } while (0)
   ROUND(0); ROUND(1); ROUND(2); ROUND(3); ROUND(4);
   ROUND(5); ROUND(6); ROUND(7); ROUND(8);
   NEXT_KEY(9);
-  out[0] = aes64es(a, b) ^ k0;
-  out[1] = aes64es(b, a) ^ k1;
+  out[0] = slop_aes64es(a, b) ^ k0;
+  out[1] = slop_aes64es(b, a) ^ k1;
 }
 
 /* ---- X25519: field elements as five 51-bit limbs ---- */
