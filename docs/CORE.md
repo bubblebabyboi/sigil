@@ -239,8 +239,8 @@ Pipeline behaviour:
   to the D$ (`dpre_*`), which reads its arrays while the instruction
   moves to MEM. Translation, PMP and the tag compare then share the
   first MEM cycle. While MEM keeps the pipeline for itself the
-  look-ahead names MEM's own next access: the vector element about to
-  be accessed (two cycles per element on a hit) or an AMO's write
+  look-ahead names MEM's own next access: the vector access about to
+  be made (two cycles per access on a hit) or an AMO's write
   phase. It is only a hint: a wrong, lost or repeated one costs a
   cycle and changes no result, so flushes and traps ignore it.
 - **Page-table walker** requests share the data port and go
@@ -272,13 +272,13 @@ Pipeline behaviour:
   physically indexed and tagged, so TLB invalidation is the
   whole job (as before).
 - Misaligned accesses still trap in EX and never reach a port.
-  Vector loads/stores issue one element access per response.
+  Vector loads/stores issue one access per response.
 - The vector load/store sequencer in MEM issues one D$
-  request per active element (or segment field) and completes
-  that element only on its response (`vls_elem_done` waits for
-  `mem_port_done`); MEM is frozen while it waits. Vector
-  accesses to I/O addresses go out as single uncached beats
-  like scalar ones.
+  request per element group (see "Packing" below) or per active
+  element (or segment field) and completes it only on its response
+  (`vls_elem_done` waits for `mem_port_done`); MEM is frozen while
+  it waits. Vector accesses to I/O addresses go out as single
+  uncached beats per element, like scalar ones.
 - Front-end holds: IF consumes its word only when ID can
   accept it (`!stall && !ex_hold` and no MEM stall), so a word
   that arrives while EX is held stays buffered. `ex_hold` is
@@ -604,8 +604,8 @@ MEM, so its element writes are precise; its CSR side effects
 cycle it leaves EX. Interrupts are injected in ID and so are
 taken at the instruction boundary after the op (latency
 bound = the op's cycle count, at most 5,124 cycles for
-`vdiv` e8 m8 vl=512). The MEM sequencer steps one element/field
-at a time through the MMU/PMP/data port: RD cycle (VRF
+`vdiv` e8 m8 vl=512). The MEM sequencer steps one element group,
+element or segment field at a time through the MMU/PMP/data port: RD cycle (VRF
 reads for index and store data), ACC cycle (held across TLB
 misses), load elements written to the VRF as they complete
 (gated by `!trap_fire`); segment loads buffer one element's
@@ -620,18 +620,31 @@ long as a vector load/store is in MEM (the pipeline is
 frozen by `mem_stall` for all but its last cycle anyway), so
 it observes that instruction's `vstart`/`vl` updates.
 
+Packing (#111): in a consecutive access (unit-stride, whole-register,
+mask and fault-only-first, no segments) all elements that share a
+64-bit memory word and a 64-bit register word form one group and move
+in one access, with a byte lane per active element. If memory and
+register offsets differ, a word takes two accesses. A group starts at
+an active element, so a page fault is reported for the right one. A
+group must lie in cacheable memory and pass the PMP as a whole 8-byte
+word. If it does not, nothing is accessed and the rest of the
+instruction goes one element at a time: device registers see each
+element once at its own width, and a PMP boundary inside a word faults
+on the exact element. `vls_pack_directed.S` compares every offset,
+width, `vl`, `vstart` and mask with a scalar model.
+
 Interrupt latency: a vector arithmetic op delays an
 interrupt by at most its own cycle count (max 5,124 cycles,
 `vdiv` e8 m8 vl=512). A vector load/store in MEM also blocks
 interrupt injection while it runs: 2 cycles per active
-element or segment field (3 with `SRAM_OREG` when it reads the
+element, element group or segment field (3 with `SRAM_OREG` when it reads the
 VRF: stores and indexed accesses), 1 per skipped element, *nf* per
 segment element for write-out, plus page-table walks on TLB
 misses. Without misses the worst case is 1,537 cycles (a
 segment load moving 512 fields: 2 cycles per field plus 1
 write-out cycle per field, plus the final cycle; 2,049 for an
-indexed one with `SRAM_OREG`); an
-unmasked `vle8.v` with vl=512 takes 1,025.
+indexed one with `SRAM_OREG`); an aligned
+unmasked `vle8.v` with vl=512 takes 129 from cacheable memory.
 
 **Cycle counts** (vector unit, from `start` to `done`
 inclusive; `vec_tb` prints these probes; N = elements in
@@ -651,6 +664,6 @@ inclusive; `vec_tb` prints these probes; N = elements in
 
 The core adds no further cycles: the op occupies EX for
 exactly these cycles. MEM vector loads/stores take 2 cycles
-per active element (or field), 1 per skipped (masked-off or
-below `vstart`) element, plus *nf* write-out cycles per
+per active element, element group or field, 1 per skipped
+(masked-off or below `vstart`) element or group, plus *nf* write-out cycles per
 element for segment loads and 1 final cycle.

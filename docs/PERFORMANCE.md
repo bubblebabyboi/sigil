@@ -39,8 +39,23 @@ give the same scalar counts):
 | Independent loads, stores (`micro_pipe`) | 8,278 / 8,282 | 4,193 / 4,210 | 1.97x |
 | Byte vector load or store, 512 elements (`micro_vec`) | 393,526 | 262,450 | 1.50x |
 
-None of the 172 measured regions got slower in either configuration. The
-tables in §11–14 are from before these three changes.
+None of the 172 measured regions got slower in either configuration.
+
+Packed vector loads and stores (#111) are built too. Measured the same
+way, against #110, in the `fpga` configuration:
+
+| Cycles | Before | After | Speedup |
+|---|---:|---:|---:|
+| Byte copy with RVV (memcpy-e8) | 82,379 | 10,699 | 7.70x |
+| Byte fill with RVV (memset-e8) | 51,537 | 8,529 | 6.04x |
+| `vadd_i32` | 34,130 | 19,794 | 1.72x |
+| `mac_i8` | 165,403 | 108,059 | 1.53x |
+| Dhrystone `sdk` (vector struct copy), 2,000 runs | 1,880,231 | 1,390,231 | 1.35x |
+| `sgemm` | 1,376,180 | 1,238,964 | 1.11x |
+
+64-bit elements and scalar code are unchanged, and none of the regions
+measured (CoreMark, Dhrystone, kernels, `micro_vec`) got slower. The
+tables in §11–14 are from before these four changes.
 
 The hash and field engine ("accelerator") was removed on 2026-12-26.
 Its rows in §11–14 are kept as the record of what was measured;
