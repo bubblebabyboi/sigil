@@ -516,12 +516,6 @@ module slop_csr #(
   logic counter_blocked, counter_virt;
   logic [5:0] counter_bit;
   assign counter_bit = (addr_i[11:5] == 7'h60) ? {1'b0, addr_i[4:0]} : 6'd1;
-  logic [2:0]  hpm_tr_idx;
-  logic [63:0] hpm_tr_cnt;
-  logic [4:0]  hpm_tr_sel;
-  assign hpm_tr_idx = trace_waddr_q[2:0] - 3'd3;
-  assign hpm_tr_cnt = hpm_exists(trace_waddr_q[4:0]) ? hpm_cnt_q[hpm_tr_idx] : 64'd0;
-  assign hpm_tr_sel = hpm_exists(trace_waddr_q[4:0]) ? hpm_sel_q[hpm_tr_idx] : 5'd0;
   always_comb begin
     counter_blocked = 1'b0;
     counter_virt = 1'b0;
@@ -584,6 +578,12 @@ module slop_csr #(
   // read of the same CSR through the real port must agree.
   logic [11:0] trace_waddr_q;
   logic [63:0] trace_wval;
+  logic [2:0]  hpm_tr_idx;
+  logic [63:0] hpm_tr_cnt;
+  logic [4:0]  hpm_tr_sel;
+  assign hpm_tr_idx = trace_waddr_q[2:0] - 3'd3;
+  assign hpm_tr_cnt = hpm_exists(trace_waddr_q[4:0]) ? hpm_cnt_q[hpm_tr_idx] : 64'd0;
+  assign hpm_tr_sel = hpm_exists(trace_waddr_q[4:0]) ? hpm_sel_q[hpm_tr_idx] : 5'd0;
   always_ff @(posedge clk_i) if (wr_en_i) trace_waddr_q <= addr_i;
   always_comb begin : trace_rd_mux
     trace_wval = 64'd0;
