@@ -153,6 +153,10 @@ static void mock_release(void) {
     memcpy(mock_mem + off, text, n);
     mock_uart_puts("MOCK SOC: stamp now '%s'\r\n", text);
   }
+  if (getenv("MOCK_RUN_ON")) {  // a program that never ends
+    mock_uart_puts("MOCK SOC: running\r\n");
+    return;
+  }
   mock_uart_puts("MOCK SOC: %s, power off\r\n", ok ? "images ok" : "image check failed");
   mock_fin = true;
   mock_fin_value = ok ? 0x5555u : (1u << 16) | 0x3333u;
@@ -251,6 +255,7 @@ static void mock_wr(uint64_t off, uint32_t v) {
   switch (off) {
     case R_CTRL:
       mock_ctrl = v;
+      if (v & CTRL_TX_DROP) mock_log("drop mode");
       if (v & CTRL_RESET_REQ) {
         if (!mock_in_reset) mock_log("hold");
         mock_in_reset = true;
