@@ -478,34 +478,16 @@ module slop_csr #(
       end
     end
   end
-  // Implemented H/VS/supervisor CSRs, for virtual-instruction
-  // classification of accesses from VS/VU.
-  logic is_h_csr, is_vs_csr, is_s_csr, csr_virt_inst;
-  always_comb begin
-    is_h_csr = (addr_i == 12'h600) || (addr_i == 12'h602) ||
-               (addr_i == 12'h603) || (addr_i == 12'h604) ||
-               (addr_i == 12'h605) || (addr_i == 12'h606) ||
-               (addr_i == 12'h607) || (addr_i == 12'h60A) ||
-               (addr_i == 12'h643) || (addr_i == 12'h644) ||
-               (addr_i == 12'h645) || (addr_i == 12'h64A) ||
-               (addr_i == 12'h680) || (addr_i == 12'hE12);
-    is_vs_csr = (addr_i == 12'h200) || (addr_i == 12'h204) ||
-                (addr_i == 12'h205) || (addr_i == 12'h240) ||
-                (addr_i == 12'h241) || (addr_i == 12'h242) ||
-                (addr_i == 12'h243) || (addr_i == 12'h244) ||
-                (addr_i == 12'h280);
-    is_s_csr = (addr_i == 12'h100) || (addr_i == 12'h104) ||
-               (addr_i == 12'h105) || (addr_i == 12'h106) ||
-               (addr_i == 12'h10A) || (addr_i == 12'h140) ||
-               (addr_i == 12'h141) || (addr_i == 12'h142) ||
-               (addr_i == 12'h143) || (addr_i == 12'h144) ||
-               (addr_i == 12'h180);
-    csr_virt_inst = virt_q && csr_exists &&
-                    (is_h_csr || is_vs_csr ||
-                     ((priv_q == PRIV_U) && is_s_csr) ||
-                     ((addr_i == 12'h180) && (priv_q == PRIV_S) &&
-                      h_vtvm_q) || counter_virt);
-  end
+  // A guest access that HS-mode would be allowed is a virtual
+  // instruction. A write to a read-only CSR never is: it is illegal in
+  // every mode.
+  logic csr_virt_inst;
+  assign csr_virt_inst = virt_q && csr_exists &&
+                         !(csr_write_attempt && (addr_i[11:10] == 2'b11)) &&
+                         ((addr_i[9:8] == 2'd2) ||
+                          ((priv_q == PRIV_U) && (addr_i[9:8] == 2'd1)) ||
+                          ((addr_i == 12'h180) && (priv_q == PRIV_S) && h_vtvm_q) ||
+                          counter_virt);
   // TVM: satp/hgatp access from HS-mode is illegal while TVM=1.
   assign illegal_o = !csr_exists || !csr_priv_ok || counter_blocked ||
                      (((addr_i == 12'h001) || (addr_i == 12'h002) ||
@@ -1334,7 +1316,7 @@ module slop_csr #(
                    else stval_q <= wdata_i;
           12'h144: if (virt_q) begin
             if (hideleg_q[2]) hvip_q[2] <= wdata_i[1];
-          end else begin
+          end else if (mideleg_q[1]) begin
             mip_ssip_q <= wdata_i[1];
           end
           12'h180: begin  // satp MODE is WARL: only Bare/Sv39 stick
