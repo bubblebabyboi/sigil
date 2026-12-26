@@ -199,7 +199,10 @@ module slop_pmp #(
       end else if (kill_i) begin
         b_v_q <= '0;
         x_v_q <= 1'b0;
-      end else if (c2_v_q && (c2_p_q == PW'(p))) begin
+      end else if (c2_v_q && (c2_p_q == PW'(p)) && miss[p]) begin
+        // Only while the port waits: the access that asked may be gone
+        // (a cancelled walk, a trap), and the one there now may be using
+        // the entry that this would replace.
         if (v2m.whole || v4k.whole) begin
           b_v_q[b_ptr_q] <= 1'b1;
           b_big_q[b_ptr_q] <= v2m.whole;
@@ -218,7 +221,18 @@ module slop_pmp #(
       end
     end
 `ifndef SYNTHESIS
+    // A known answer stays known while the access is there: its request
+    // may be in flight, and it is judged again when the data comes back.
+    logic held_q;
+    logic [55:2] h_pa_q;
+    logic [1:0] h_acc_q;
+    logic h_m_q, h_wide_q;
     always_ff @(posedge clk_i) begin
+      held_q <= chk_q && vld_i[p] && rdy_o[p] && !kill_i;
+      {h_pa_q, h_acc_q, h_m_q, h_wide_q} <= {pa_i[p], acc_i[p], m_i[p], wide_i[p]};
+      if (chk_q && held_q && vld_i[p] && !rdy_o[p] &&
+          ({h_pa_q, h_acc_q, h_m_q, h_wide_q} == {pa_i[p], acc_i[p], m_i[p], wide_i[p]}))
+        $error("slop_pmp: port %0d lost an answer in use, pa %0h", p, {pa_i[p], 2'b00});
       if (chk_q && ((b_hit & (b_hit - 1'b1)) != '0))
         $error("slop_pmp: port %0d hits two blocks", p);
     end
