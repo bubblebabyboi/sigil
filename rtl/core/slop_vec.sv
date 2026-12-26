@@ -19,7 +19,6 @@
 //   S2  execute + write-back: single-cycle integer ALU,
 //       fixed-point (vxrm/vxsat), compare/mask-bit and
 //       reduction accumulators, or a multi-cycle sub-unit:
-//       radix-2^16 iterative multiplier (1-4 steps by SEW),
 //       radix-2 restoring divider (SEW steps), or the FP
 //       element sub-step(s) (widening FP ops take 2-3:
 //       source conversions, then the operation), each one
@@ -107,6 +106,13 @@ module slop_vec
     output logic         fpu_req_o,
     output logic         fpu_strm_o,   // streamed op (#112), one per cycle
     input  wire          fpu_sdone_i,  // its result, in order
+    // Shared multiplier (slop_mul_pipe), one element per cycle: the
+    // product of the operands given two cycles ago.
+    output logic         mul_req_o,
+    output logic [1:0]   mul_sgn_o,    // funct3[1:0]: signedness
+    output logic [63:0]  mul_a_o,
+    output logic [63:0]  mul_b_o,
+    input  wire  [127:0] mul_prod_i,
     output logic [4:0]   fpu_op_o,
     output logic         fpu_fmt_d_o,
     output logic [2:0]   fpu_rm_o,
@@ -314,11 +320,9 @@ module slop_vec
   logic [6:0]  s2_step_q;
 
   // Multi-cycle datapath registers.
-  logic [63:0]  mx_q, my_q;         // multiplier / divider magnitudes
-  logic         mneg_q, rneg_q;     // product/quotient and remainder signs
-  logic [127:0] macc_q;             // product accumulator / signed product
-  logic [63:0]  mres_q;             // post-processed multiply result
-  logic         msat_q;             // vsmul saturated
+  logic [127:0] mprod_q;            // signed product
+  logic [63:0]  my_q;               // divisor magnitude
+  logic         mneg_q, rneg_q;     // quotient and remainder signs
   logic [63:0]  drem_q;             // divider partial remainder
   logic [63:0]  dquo_q;             // dividend in / quotient out
   logic [63:0]  fa_q, fb_q;         // FP converted operands
@@ -569,37 +573,44 @@ module slop_vec
       default: ;
     endcase
   end
+  // The operands go to the shared multiplier extended to 64 bits, so
+  // up to SEW=32 the product is exact however the top half is signed.
+  // Its signed/unsigned code has the signed operand first.
   logic [63:0] mxv, myv;
-  logic        mxn, myn;
+  logic        mul_swap;
   assign mxv = mul_sx ? sext_el(mul_x & ones_s, sew_q) : (mul_x & ones_s);
   assign myv = mul_sy ? sext_el(mul_y & ones_s, sew_q) : (mul_y & ones_s);
-  assign mxn = mul_sx && mxv[63];
-  assign myn = mul_sy && myv[63];
-  // Steps: 0 prep, 1..nch accumulate (top chunk first),
-  // nch+1 sign, nch+2 post (round/saturate/accumulate),
-  // nch+3 write.
-  logic [6:0] mul_nch;
-  assign mul_nch = (sew_q <= 3'd1) ? 7'd1 : (sew_q == 3'd2) ? 7'd2 : 7'd4;
-  logic [1:0]  mul_ci;
-  logic [15:0] mul_chunk;
-  logic [79:0] mul_pp;
-  assign mul_ci = 2'(mul_nch - s2_step_q);
-  assign mul_chunk = my_q[{mul_ci, 4'b0000} +: 16];
-  assign mul_pp = 80'(mx_q) * 80'(mul_chunk);
+  assign mul_swap = mul_sy && !mul_sx;
+  assign mul_a_o = mul_swap ? myv : mxv;
+  assign mul_b_o = mul_swap ? mxv : myv;
+  assign mul_sgn_o = (mul_sx && mul_sy) ? 2'b01 : (mul_sx || mul_sy) ? 2'b10 : 2'b11;
+  assign mul_req_o = s2_v_q && (s2_kind_q == K_ELEM) && src_act && is_mul;
+  // Stages: operands, partial products, product (mprod_q). The last
+  // one is post-processed with the element's addend and written.
+  logic [2:0]  mv_q;
+  logic        mul_out;
+  logic [63:0] mul_add;       // vd (macc, nmsac) or vs2 (madd, nmsub)
+  assign mul_out = mv_q[2];
+  always_ff @(posedge clk_i or negedge rst_ni) begin
+    if (!rst_ni)     mv_q <= 3'b000;
+    else if (kill_i) mv_q <= 3'b000;
+    else             mv_q <= {mv_q[1:0], mul_req_o};
+  end
+  always_ff @(posedge clk_i) mprod_q <= mul_prod_i;
   // Post-processing of the signed 128-bit product.
   logic [63:0] r_mul;
   logic        sat_mul;
   always_comb begin
     logic signed [127:0] p;
-    p = signed'(macc_q);
+    p = signed'(mprod_q);
     sat_mul = 1'b0;
     unique case (op_q)
       VOP_MULH, VOP_MULHU, VOP_MULHSU: r_mul = 64'(p >>> (7'd8 << sew_q));
       VOP_MACC, VOP_WMACC, VOP_WMACCU, VOP_WMACCSU, VOP_WMACCUS:
-        r_mul = old_el + p[63:0];
-      VOP_NMSAC: r_mul = old_el - p[63:0];
-      VOP_MADD: r_mul = p[63:0] + a;
-      VOP_NMSUB: r_mul = a - p[63:0];
+        r_mul = mul_add + p[63:0];
+      VOP_NMSAC: r_mul = mul_add - p[63:0];
+      VOP_MADD: r_mul = p[63:0] + mul_add;
+      VOP_NMSUB: r_mul = mul_add - p[63:0];
       VOP_SMUL: r_mul = sat_s(signed'(rnd_shift(128'(p), (8 << sew_q) - 1,
                                                 1'b1, vxrm_q)),
                               sew_q, sat_mul);
@@ -795,10 +806,17 @@ module slop_vec
   assign fp_need = s2_v_q && (s2_kind_q == K_ELEM) && is_fp && src_act && !is_strm;
   // A streamed element leaves S2 in one cycle. Its write address waits
   // in sf_* (at most six are in flight) and its result is written when
-  // it comes out of the FPU. An element's sources never depend on an
-  // earlier element's result: source and destination have the same EEW.
+  // it comes out of the FPU. Integer multiplies do the same through the
+  // multiplier, with their addend in sa_q. An element's sources never depend on an
+  // earlier element's result: RVV only allows overlaps in which a result
+  // lands on sources of its own or earlier elements.
   logic [2:0]  sf_wp_q, sf_rp_q;
   logic [10:0] sf_q [8];
+  logic [63:0] sa_q [8];
+  logic        sf_push, sf_pop;
+  assign sf_push = fpu_strm_o || mul_req_o;
+  assign sf_pop = fpu_sdone_i || mul_out;
+  assign mul_add = sa_q[sf_rp_q];
   assign fpu_strm_o = s2_v_q && (s2_kind_q == K_ELEM) && src_act && is_strm;
   always_ff @(posedge clk_i or negedge rst_ni) begin
     if (!rst_ni) begin
@@ -808,12 +826,13 @@ module slop_vec
       sf_wp_q <= 3'd0;
       sf_rp_q <= 3'd0;
     end else begin
-      if (fpu_strm_o) sf_wp_q <= sf_wp_q + 3'd1;
-      if (fpu_sdone_i) sf_rp_q <= sf_rp_q + 3'd1;
+      if (sf_push) sf_wp_q <= sf_wp_q + 3'd1;
+      if (sf_pop) sf_rp_q <= sf_rp_q + 3'd1;
     end
   end
   always_ff @(posedge clk_i) begin
-    if (fpu_strm_o) sf_q[sf_wp_q] <= {el_addr(vd_q, s2_i_q, dw_q), el_off(s2_i_q, dw_q)};
+    if (sf_push) sf_q[sf_wp_q] <= {el_addr(vd_q, s2_i_q, dw_q), el_off(s2_i_q, dw_q)};
+    if (mul_req_o) sa_q[sf_wp_q] <= ((op_q == VOP_MADD) || (op_q == VOP_NMSUB)) ? a : old_el;
   end
   assign fp_wait = fp_need && !fr_v_q;
   assign fp_ok = fr_v_q && fp_last;
@@ -971,9 +990,8 @@ module slop_vec
               active = s2_bbit_q && cnt_ok_q;
               wi = cnt_q;
             end
-            if (is_mul && active) begin
-              s2_done = (s2_step_q == (mul_nch + 7'd3));
-              r_el = mres_q;
+            if (is_mul) begin
+              s2_done = 1'b1;
             end else if (is_div && active) begin
               s2_done = (s2_step_q == (div_n + 7'd1));
               r_el = r_div;
@@ -983,7 +1001,7 @@ module slop_vec
             end else begin
               s2_done = 1'b1;
             end
-            if (active && s2_done && !is_strm) begin
+            if (active && s2_done && !is_strm && !is_mul) begin
               s2_we = 1'b1;
               s2_waddr = el_addr(vd_q, wi, dw_q);
               s2_woff = el_off(wi, dw_q);
@@ -994,10 +1012,10 @@ module slop_vec
       endcase
     end
     // A streamed result (nothing else in the instruction writes).
-    if (fpu_sdone_i) begin
+    if (sf_pop) begin
       s2_we = 1'b1;
       {s2_waddr, s2_woff} = sf_q[sf_rp_q];
-      s2_wdata = fpu_result_i;
+      s2_wdata = is_mul ? r_mul : fpu_result_i;
     end
   end
 
@@ -1189,7 +1207,7 @@ module slop_vec
     end
     if (s2_we) begin
       w_crow_q <= s2_crow_q;
-      w_cok_q <= s2_cok_q && !s2_crow_hit && !is_strm;
+      w_cok_q <= s2_cok_q && !s2_crow_hit && !is_strm && !is_mul;
       w_cw_q <= s2_cw_q;
     end
   end
@@ -1378,21 +1396,6 @@ module slop_vec
 
       // ---- S2 multi-cycle datapaths ----
       if (s2_v_q && (s2_kind_q == K_ELEM)) begin
-        if (is_mul) begin
-          if (s2_step_q == 7'd0) begin
-            mx_q <= mxn ? (64'd0 - mxv) : mxv;
-            my_q <= myn ? (64'd0 - myv) : myv;
-            mneg_q <= mxn ^ myn;
-            macc_q <= '0;
-          end else if (s2_step_q <= mul_nch) begin
-            macc_q <= (macc_q << 16) + {48'd0, mul_pp};
-          end else if (s2_step_q == (mul_nch + 7'd1)) begin
-            macc_q <= mneg_q ? (128'd0 - macc_q) : macc_q;
-          end else if (s2_step_q == (mul_nch + 7'd2)) begin
-            mres_q <= r_mul;
-            msat_q <= sat_mul;
-          end
-        end
         if (is_div) begin
           if (s2_step_q == 7'd0) begin
             mneg_q <= dvd_n ^ dvs_n;
@@ -1419,6 +1422,7 @@ module slop_vec
       end
 
       if (fpu_sdone_i) ff_q <= ff_q | fpu_flags_i;
+      if (mul_out && sat_mul) sat_q <= 1'b1;
 
       // ---- Op-level accumulators (on element completion) ----
       if (s2_v_q && s2_done) begin
@@ -1459,7 +1463,7 @@ module slop_vec
             endcase
           end
           if (active) begin
-            if ((is_mul && msat_q) || (!is_mul && !is_div && !is_fp && sat_int))
+            if (!is_mul && !is_div && !is_fp && sat_int)
               sat_q <= 1'b1;
             if (is_fp && !is_strm) ff_q <= ff_q | fp_res.flags | ((fp_nst > 7'd1) ? fl_q : 5'd0);
           end
@@ -1486,8 +1490,7 @@ module slop_vec
 
   // Unused-by-design bits (lint).
   logic unused;
-  assign unused = ^{s2_cw_q[0],
-                    mul_pp[79:76]};
+  assign unused = s2_cw_q[0];
 
 endmodule
 `default_nettype wire
