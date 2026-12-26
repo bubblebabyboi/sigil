@@ -110,9 +110,9 @@ module slop_csr #(
     input  wire [1:0]  pmp_acc_a_i,   // 0 read 1 write 2 exec
     input  wire [1:0]  pmp_priv_a_i,
     output logic       pmp_allow_a_o,
-    // Fetch, whole aligned doubleword (prefetch and one-cycle
-    // assembly of an instruction across two fetch words).
-    input  wire [63:0] pmp_addr_d_i,
+    // Fetch, whole 4 KiB page (prefetch and one-cycle assembly of an
+    // instruction across two fetch words): PA[55:12].
+    input  wire [43:0] pmp_page_d_i,
     output logic       pmp_allow_d_o,
     input  wire [63:0] pmp_addr_b_i,
     input  wire [1:0]  pmp_acc_b_i,
@@ -984,17 +984,66 @@ module slop_csr #(
   endfunction
   /* verilator lint_on UNUSEDSIGNAL */
 
+  // Whether the PMP allows instruction fetch from all of a page. The
+  // lowest-numbered entry that matches any byte of the page must match
+  // all of it and permit. An entry may be taken to match when it does
+  // not (a TOR entry whose bounds cross inside the page): that only
+  // refuses, and a refused page is fetched word by word under the
+  // exact check above.
+  /* verilator lint_off UNUSEDSIGNAL */
+  function automatic logic pmp_page_ok(
+      input logic [43:0] page,
+      input logic [1:0]  priv);
+    logic [53:0] enc, napot_mask;
+    logic [15:0] gt, eq, lo0, any, full, perm, first;
+    logic        same;
+    for (int i = 0; i < 16; i++) begin
+      gt[i] = (pmpaddr_q[i][53:10] > page);
+      eq[i] = (pmpaddr_q[i][53:10] == page);
+      lo0[i] = (pmpaddr_q[i][9:0] == 10'd0);
+    end
+    for (int i = 0; i < 16; i++) begin
+      enc = pmpaddr_q[i][53:0];
+      napot_mask = enc ^ (enc + 54'd1);
+      same = ((page ^ enc[53:10]) & ~napot_mask[53:10]) == 44'd0;
+      unique case (pmpcfg_q[i][4:3])
+        2'b00: begin                                                // OFF
+          any[i] = 1'b0;
+          full[i] = 1'b0;
+        end
+        2'b01: begin                                                // TOR
+          any[i] = ((i == 0) || !gt[(i + 15) % 16]) && (gt[i] || (eq[i] && !lo0[i]));
+          full[i] = ((i == 0) || (!gt[(i + 15) % 16] &&
+                                  (!eq[(i + 15) % 16] || lo0[(i + 15) % 16]))) && gt[i];
+        end
+        2'b10: begin                                                // NA4
+          any[i] = eq[i];
+          full[i] = 1'b0;
+        end
+        default: begin                                              // NAPOT
+          any[i] = same;
+          full[i] = same && (&enc[8:0]);                            // at least 4 KiB
+        end
+      endcase
+      perm[i] = ((priv == PRIV_M) && !pmpcfg_q[i][7]) || pmpcfg_q[i][2];
+    end
+    for (int i = 0; i < 16; i++) begin
+      first[i] = any[i] && ((any & ((16'd1 << i) - 16'd1)) == 16'd0);
+    end
+    return ((priv == PRIV_M) && (any == 16'd0)) || |(first & perm & full);
+  endfunction
+  /* verilator lint_on UNUSEDSIGNAL */
+  assign pmp_allow_d_o = pmp_page_ok(pmp_page_d_i, pmp_priv_a_i);
+
   if (FPGA_TIMING) begin : g_pmp_par
     // Fetch: one 4-byte word per check.
     assign pmp_allow_a_o = pmp_check_par(pmp_addr_a_i, pmp_acc_a_i, pmp_priv_a_i, 1'b0);
-    assign pmp_allow_d_o = pmp_check_par(pmp_addr_d_i, pmp_acc_a_i, pmp_priv_a_i, 1'b1);
     assign pmp_allow_b_o = pmp_check_par(pmp_addr_b_i, pmp_acc_b_i, pmp_priv_b_i, pmp_wide_b_i);
     assign pmp_allow_c_o = pmp_check_par(pmp_addr_c_i, pmp_acc_c_i, pmp_priv_c_i, pmp_wide_c_i);
 `ifndef SYNTHESIS
     // Every cycle: the parallel verdict equals main's serial one.
     always_ff @(posedge clk_i) begin
       if ((pmp_allow_a_o != pmp_check(pmp_addr_a_i, pmp_acc_a_i, pmp_priv_a_i, 1'b0)) ||
-          (pmp_allow_d_o != pmp_check(pmp_addr_d_i, pmp_acc_a_i, pmp_priv_a_i, 1'b1)) ||
           (pmp_allow_b_o != pmp_check(pmp_addr_b_i, pmp_acc_b_i, pmp_priv_b_i, pmp_wide_b_i)) ||
           (pmp_allow_c_o != pmp_check(pmp_addr_c_i, pmp_acc_c_i, pmp_priv_c_i, pmp_wide_c_i)))
         $error("slop_csr: parallel PMP verdict differs from pmp_check");
@@ -1003,7 +1052,6 @@ module slop_csr #(
   end else begin : g_pmp_par_off
     // Fetch: one 4-byte word per check.
     assign pmp_allow_a_o = pmp_check(pmp_addr_a_i, pmp_acc_a_i, pmp_priv_a_i, 1'b0);
-    assign pmp_allow_d_o = pmp_check(pmp_addr_d_i, pmp_acc_a_i, pmp_priv_a_i, 1'b1);
     assign pmp_allow_b_o = pmp_check(pmp_addr_b_i, pmp_acc_b_i, pmp_priv_b_i, pmp_wide_b_i);
     assign pmp_allow_c_o = pmp_check(pmp_addr_c_i, pmp_acc_c_i, pmp_priv_c_i, pmp_wide_c_i);
   end
