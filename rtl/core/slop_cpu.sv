@@ -96,9 +96,13 @@ module slop_cpu import slop_cache_pkg::*; #(
   logic        dreq_may, dreq_fast, dpre_valid, dpre_load;
   logic [11:0] dpre_addr;
 
-  slop_core u_core (
+  slop_core #(
+      .C0_BASE(C0_BASE), .C0_SIZE(C0_SIZE),
+      .C1_BASE(C1_BASE), .C1_SIZE(C1_SIZE)
+  ) u_core (
       .clk_i          (clk_i),
       .rst_ni         (rst_ni),
+      .cache_en_i     (cache_en_i),
       .boot_pc_i      (boot_pc_i),
       .ireq_valid_o   (ireq_valid),
       .ireq_ready_i   (ireq_ready),
