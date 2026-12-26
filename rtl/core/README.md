@@ -31,9 +31,10 @@ definition and one datapath. Build with
 `-I rtl/core` (the Makefiles do). Synthesis check:
 `scripts/synth_fpu.sh` (sv2v + Yosys + OpenSTA, Nangate45).
 
-M unit (muldiv-multicycle): `slop_muldiv_mc.sv` is the
-multi-cycle RV64M unit on the same handshake (2-cycle pipelined
-multiplier, radix-4 early-terminating divider). The
+M unit: `slop_mul_pipe.sv` is the multiplier, which moves with
+the pipeline and does not hold EX (#135). `slop_muldiv_mc.sv` is
+the multi-cycle divider on the same handshake as the FPU (radix-4,
+early-terminating). The
 combinational `slop_muldiv.sv` stays as its `COMB=1` mode and
 as the simulation cross-check reference. Block synthesis:
 `scripts/synth_unit_nangate45.sh`.

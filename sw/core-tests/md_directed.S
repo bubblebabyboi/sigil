@@ -276,6 +276,27 @@ _start:
     li t2, 0x0000000000000000
     bne s11, t2, fail
 
+
+    // ---- 8: high multiply in WB and low multiply in EX while a load
+    // that misses holds MEM (#135): neither may disturb the other.
+    li t0, 8
+    li a0, 0x8123456789abcdef
+    li a1, 0x7edcba9876543211
+    li a2, 0x0000000100000003
+    mulhu s5, a0, a1
+    mul s6, a2, a1
+    li a5, 0x200000                 // lines nothing has touched
+    li a4, 16
+2:  mulhu s2, a0, a1
+    ld s3, 0(a5)
+    mul s4, a2, a1
+    bne s2, s5, fail
+    bne s4, s6, fail
+    lui t2, 1
+    add a5, a5, t2
+    addi a4, a4, -1
+    bnez a4, 2b
+
 pass:
     li t1, 0x10000000
     sd x0, 0(t1)

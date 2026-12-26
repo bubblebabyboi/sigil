@@ -447,11 +447,27 @@ and `trap_halt_i` freezes on the first trap for the
 with a store to `0x1000_0000` (0 = pass, nonzero = failing
 test number).
 
-## M unit: `slop_muldiv_mc` (multi-cycle)
+## M unit: `slop_mul_pipe` and `slop_muldiv_mc`
 
-`rtl/core/slop_muldiv_mc.sv` is the RV64M unit in EX
+Multiplies (#135) do not hold EX. `rtl/core/slop_mul_pipe.sv` samples
+the operands as the multiply leaves EX and moves with the pipeline
+registers, so a new multiply can start every cycle and traps and
+squashes need no handling of their own:
+
+| op | result ready | instructions that read it wait |
+|---|---|---|
+| MUL, MULW | end of MEM, like a load | 1 cycle |
+| MULH, MULHSU, MULHU | WB (`wb_result`) | 2 cycles, in ID; WB-to-ID bypass |
+
+`mul_stall` is that wait. A high half is never forwarded to EX
+(`a_mul_fwd`). The multiplier is 65×65 signed (per-op sign/zero
+extension) as four 33×33 signed partial products: 2×2 DSP48 tiles on
+FPGA, Booth arrays on ASIC. With `+define+SLOP_MULDIV_COMB` multiplies
+stay in the single-cycle unit. The rest of this section is the divider.
+
+`rtl/core/slop_muldiv_mc.sv` is the divider in EX
 (`u_muldiv`), on the generic multi-cycle handshake above:
-`muldiv_req = idex_valid && muldiv && !idex_exc && !ex_illegal`,
+`muldiv_req = idex_valid && muldiv && !idex_mul && !idex_exc && !ex_illegal`,
 its `req && !done` term is ORed into `ex_mc_busy`, `ack =
 ex_advance`, `kill = trap_take`. Operands are sampled in the
 issue cycle, so later forwarding changes are ignored;
@@ -476,18 +492,16 @@ the done cycle itself kills the unit in its done state. Covered by
 long divides, multiplies and x/0; x/0 behind a misaligned load)
 and `md_irq_directed.S`.
 
-| op | cycles in EX, default `COMB=0` (minimum 2: every M op stalls EX) |
+| op | cycles in EX, default `COMB=0` (minimum 2: every divide stalls EX) |
 |----|------------------------------------------------------------------|
-| MUL, MULH, MULHSU, MULHU, MULW | 3 |
 | DIV/REM(U)(W) by zero, signed overflow | 2 |
 | other DIV/REM(U)(W) | 3 + n, n = max(0, ceil((clz\|b\| − clz\|a\| + 1)/2)) |
 
 n is 0..32 (0..16 for W forms): |a| < |b| with a different MSB
 position takes 3 cycles, a full 64-bit quotient 35 (the unit's
-`done` is in cycle 2 / 1 / 2 + n counting the issue cycle as 0). Multiplier: 65×65
-signed (per-op sign/zero extension) as four 33×33 signed partial
-products registered in MUL1 (2×2 DSP48 tiles on FPGA, Booth arrays on
-ASIC), summed in MUL2. Divider: radix-4 restoring recurrence on
+`done` is in cycle 1 / 2 + n counting the issue cycle as 0). The core
+builds the unit with `MUL=0`; its own three-cycle multiplier remains for
+the unit test. Divider: radix-4 restoring recurrence on
 magnitudes (compare against d, 2d, 3d in parallel), normalized by
 leading-zero counts so only significant quotient digits iterate;
 FIX applies signs and the W sign extension. `COMB=1` keeps the legacy
