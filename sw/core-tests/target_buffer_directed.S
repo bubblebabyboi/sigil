@@ -40,6 +40,7 @@
 _start:
     la t0, handler
     csrw mtvec, t0
+    li s2, 0                         // 1: the handler reports s0
     li t0, -1
     csrw pmpaddr0, t0
     li t0, 0x1f
