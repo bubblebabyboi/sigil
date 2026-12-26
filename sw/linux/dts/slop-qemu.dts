@@ -5,8 +5,7 @@
  * disk and devices as slop-f2.dts. Deviations, all forced by QEMU:
  *   - timebase-frequency 10 MHz (QEMU's fixed ACLINT rate);
  *   - eight virtio-mmio slots (QEMU virt, IRQs 1-8) so a QEMU run can
- *     attach a network card for apt; the F2 has none;
- *   - no crypto engine (QEMU has flash at 0x2000_0000).
+ *     attach a network card for apt; the F2 has none.
  */
 /include/ "slop-f2.dts"
 
@@ -18,8 +17,6 @@
 	};
 
 	soc {
-		/delete-node/ crypto@20000000;
-
 		virtio_mmio@10001000 {
 			compatible = "virtio,mmio";
 			reg = <0x0 0x10001000 0x0 0x1000>;

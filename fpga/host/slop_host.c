@@ -719,7 +719,7 @@ static void usage(const char *p) {
 "  --boot-pc 0xADDR   reset PC (default 0x1000, the boot ROM)\n"
 "  --no-cache         L1 caches off\n"
 "  --exit TEXT        pass marker (repeatable; default: LINUX_BOOT_OK, SLOP TEST\n"
-"                     PASS, SOC CRYPTO PASS, SOC HASH PASS, FPGA SMOKE PASS,\n"
+"                     PASS, SOC CPU PASS, FPGA SMOKE PASS,\n"
 "                     HELLO FROM S-MODE, F2 PLATFORM PASS, F2 MEMTEST PASS)\n"
 "  --fail TEXT        failure marker (repeatable; default: FAIL, Kernel panic)\n"
 "  --no-markers       ignore UART markers (end on the finisher or the timeout)\n"
@@ -850,7 +850,7 @@ int main(int argc, char **argv) {
   if (nexit == 0) {
     static const char *dflt[] = {"LINUX_BOOT_OK", "SLOP TEST PASS",
                                  "SIGIL TEST PASS",  // pre-rename program binaries
-                                 "SOC CRYPTO PASS", "SOC HASH PASS",
+                                 "SOC CPU PASS", "SOC CRYPTO PASS", "SOC HASH PASS",
                                  "FPGA SMOKE PASS", "HELLO FROM S-MODE", "F2 PLATFORM PASS",
                                  "F2 MEMTEST PASS"};
     for (size_t k = 0; k < sizeof dflt / sizeof *dflt; k++) exits[nexit++] = dflt[k];

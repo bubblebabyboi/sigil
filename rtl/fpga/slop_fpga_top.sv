@@ -1,8 +1,8 @@
 // Slopcore FPGA SoC top (issue #52, FPGA F1; plan in docs/FPGA_F2.md).
 // The unit the AWS F2 Custom Logic wrapper (#54) instantiates:
 //
-//   slop_soc_top (core + L1s + boot ROM + CLINT + PLIC + 16550 +
-//   crypto, unchanged memory map / sw/linux/slop.dts)
+//   slop_soc_top (core + L1s + boot ROM + CLINT + PLIC + 16550,
+//   unchanged memory map / sw/linux/slop.dts)
 //     mem_* (RAM window 0x8000_0000) -> slop_mbus_axi4 -> m_axi_*
 //   + boot/control: SoC reset hold, boot PC, cache strap, a free-
 //     running cycle counter, status

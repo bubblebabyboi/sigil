@@ -348,9 +348,8 @@ yet (no bus-fault pin on the core, as before).
 `0x8000_0000`, the only cacheable window) unchanged to the
 SoC's external memory-bus port and turns every other request
 into one device access: the access is presented to the
-selected device (boot ROM, CLINT, PLIC, UART, crypto bridge)
-for one cycle, or until the crypto bridge stops stalling,
-with the read-enable/byte-enables asserted exactly once, and
+selected device (boot ROM, CLINT, PLIC, UART)
+for one cycle, with the read-enable/byte-enables asserted exactly once, and
 the captured data is returned as a single response beat one
 cycle later. Boot-ROM instruction fetches use the same path
 without a read-enable. The core's former `dmem_stall_i` input

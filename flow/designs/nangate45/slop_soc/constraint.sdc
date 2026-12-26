@@ -17,6 +17,6 @@ set_false_path -from [get_ports boot_pc_i]
 # other async-reset flop is driven from the synchronizer output and
 # is timed (recovery/removal) against core_clock.
 set_false_path -from [get_ports rst_ni]
-# Same repair guardband as slop_crypto (not signoff; liberty
+# Repair guardband (not signoff; liberty
 # limits via scripts/orfs_liberty_check.sh remain the gate).
 set_max_capacitance 21 [current_design]

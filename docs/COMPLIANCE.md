@@ -6,14 +6,7 @@ Last updated: 2026-10-22 (#20 close-out: in-house FPU TestFloat level-2 mulAdd a
 
 | Block | Suite | Status |
 |---|---|---|
-| SHA-256 core | FIPS 180-4 "abc"/empty KATs (`tb/cpp/sha256_tb.cpp`) | PASS (`make test`) |
-| SHA-512 core | FIPS 180-4 / hashlib KATs (`tb/cpp/sha512_tb.cpp`) | PASS (`make test`) |
-| Keccak-f1600 | Golden model vs hashlib SHA3-256 (`tb/cpp/keccak_tb.cpp`) | PASS (`make test`) |
-| Streaming hash (accelerator top) | 70 multi-block KATs through AXI-Lite: SHA-512, SHA3-256, SHAKE256 vs hashlib; Keccak-256 vs in-repo sponge checked against published vectors (`tb/cpp/hash_stream_tb.cpp`, `sw/hash_kat.py`); RTL SoC firmware `sw/hash-tests/` | PASS (`make test`, `make -C sim sochash`); see `docs/evidence/` (2026-10-20) |
-| EC field unit | Python mod-arith cross-check, edge cases | PASS (`make test`) |
-| Ed25519 (ref model) | RFC 8032 TEST 1+2 sign/verify (`sw/ec_ops.py`) | PASS (algorithm only; HW sequencer pending) |
-| secp256k1 (ref model) | `cryptography` ECDSA oracle vector | PASS (algorithm only) |
-| On-core crypto on the RTL SoC (B4, #4) | `sw/soc-tests/crypto_soc_test.c` (SHA-256, secp256k1 ECDSA verify + tampered-z reject) and `ed25519_soc_test.c` (RFC 8032 TEST 1+2 verify, tampered-S and S+L reject; SHA-512 in software on the core) on `soc_rtl_tb`, field ops on the accelerator | PASS cached and uncached (`make -C sim socrtl`); functional only, not constant-time; see `docs/evidence/soc-rtl-ed25519-4-2026-10-20.log` |
+| Cryptography on the CPU | `sw/soc-tests/cpu_soc_test.c` on `soc_rtl_tb`: SHA-256 (FIPS 180-4, Zknh), AES-128 (FIPS 197, Zkne), X25519 (RFC 7748) | PASS cached and uncached (`make -C sim socrtl`); functional only, no side-channel review |
 | ACT4 harness | riscv-arch-test ACT4, RV64I, DUT = Sail | 51/51 PASS on Sail — harness validation, **not** a hardware claim |
 | CVA6 host smoke (B1) | riscv-tests `rv64ui-p-add`, `rv64ui-p-simple` on Verilator model | PASS — `*** SUCCESS *** (tohost = 0)`; see `docs/evidence/` (smoke only) |
 | Spike solo (B2.1) | All 174 B2 directed-list ELFs on standalone tandem Spike, profile `matched` (config frozen in `docs/SPIKE_CONFIG.md`, B2.0) | 174/174 PASS exit 0 — validates ELFs + oracle only, **not** a CVA6 result; see `docs/evidence/` |
@@ -26,7 +19,7 @@ Last updated: 2026-10-22 (#20 close-out: in-house FPU TestFloat level-2 mulAdd a
 | RVV 1.0 (CVA6+Ara, superseded) | ACT4 vector suite (fixed VLEN) | Not claimed on the third-party stack; see in-house row below |
 | In-house core integer V (stage 8, #23) | Own vec TB (1,014,476 checks) + directed asm; ACT Vx8/16/32/64 + Vls8/16/32/64 self-checking ELFs (Zve32x/Zve64x, VLEN 512) on the core | PASS (integer subset) — 1872/1872 generated ELFs; 34 ordered-indexed tests not generatable (Sail trap-signature overflow) and 9 Vx64 tests deselected (require full V), listed in `docs/evidence/act-vector-core-genfail-2026-10-14.csv`; FP vector (Zve32f/Zve64f/Zve64d) **not implemented / not claimed**; see stage-8 section of `docs/evidence/README.md` |
 | Privileged/Sv39 (sweep, #7), CVA6 model | ACT privileged suites for this config (134: Sv/Svbare/Svade/Svnapot/SvSm/SvPMP, PMP S/U/Sm/F/Za, ExceptionsSv*) on the CVA6 model | 126/134 PASS solo — `docs/evidence/act-priv-cva6-2026-10-13.csv`; 8 waived (6 LR cause-class, 1 PMP G=1 readback, 1 PA0 data); Misalign/Svadu/Svinval/Svpbmt/Zicbo suites deselected (not implemented); Linux boot not yet claimed |
-| OpenROAD macro (B3, #3) | ORFS nangate45, `slop_crypto_top` @ 100 MHz | PASS — detail-route DRC 0, antenna 0, liberty max-cap/slew/fanout 0 (signoff script in repo), setup WS +4.52 ns / hold WS +0.039 ns @ 10 ns, TNS 0; 61,590 cells, 95,431 µm², 20.16 mW; GDS in GitHub release `b3-nangate45-2026-10-13`; see `docs/evidence/b3-openroad-nangate45-2026-10-13.log`. Local Docker (emulated amd64) run, not a foundry signoff |
+| OpenROAD macro (B3, #3; the macro was removed on 2026-12-26) | ORFS nangate45, `slop_crypto_top` @ 100 MHz | PASS — detail-route DRC 0, antenna 0, liberty max-cap/slew/fanout 0 (signoff script in repo), setup WS +4.52 ns / hold WS +0.039 ns @ 10 ns, TNS 0; 61,590 cells, 95,431 µm², 20.16 mW; GDS in GitHub release `b3-nangate45-2026-10-13`; see `docs/evidence/b3-openroad-nangate45-2026-10-13.log`. Local Docker (emulated amd64) run, not a foundry signoff |
 | In-house core scalar+priv (stages 1–6, #18/#21) | Own C++ Verilator TBs + directed asm (`make core-test`), riscv-tests, ACT, OpenSBI/Linux boot in `soc_tb` | PASS — riscv-tests 123/123, ACT 543/544 (1 PA0 waiver), Linux 6.6 to `/init` at 508,905,040 cycles; see stage-6 section of `docs/evidence/README.md` |
 | In-house core H hypervisor (stage 7, #22) | Own CSR/MMU/decoder TBs + `hyp_directed.S`; Linux KVM ioctl/entry/exit smoke in `soc_tb`. No ACT H suite exists in the pinned ACT tree | PASS (smoke scope) — KVM reports Sv39x4/VMID14, a 4-instruction VS guest exits via `KVM_EXIT_MMIO` with the expected data, `SOC TB PASS` at 502,972,620 cycles; ACT H **not yet claimed** (no suite to run); see stage-7 section of `docs/evidence/README.md` |
 | In-house FPU TestFloat (#32, #20) | Berkeley TestFloat 3e (`a9c849f1`) vectors through `fpu_tb --testfloat` on `slop_fpu`, result bits + all five flags exact vs SoftFloat 3e RISCV: level 1 for all 36 F/D functions in all 5 rounding modes; level 2 `f32_mulAdd` complete stream (RNE) and every 13th grid triple (RTZ/RDN/RUP/RMM), `f64_mulAdd` every 97th grid triple (all 5 modes), plus fmadd/fmsub/fnmsub/fnmadd rotation passes | PASS — level 1 64,648,560/64,648,560 (`docs/evidence/fpu-multicycle-upstream-2026-10-15.log`); level 2 29,952,200,254 cases, 0 mismatches (`docs/evidence/testfloat-l2-muladd-core-2026-10-22.csv`). Complete level 2 is claimed for `f32_mulAdd` RNE only; full f64 level 2 (9.0e11 cases) not run; `roundToInt` not applicable (no Zfa) |
@@ -40,7 +33,7 @@ no instruction to test and stays unclaimed. See `docs/SPEC.md` §2.
 Reproduce locally:
 
 ```sh
-make test                 # crypto KATs (done today)
+make test                 # quick unit and host-tool tests
 make lint                 # Verilator -Wall clean
 make compliance           # ACT4 RV64I on Sail (harness only)
 ./scripts/cva6_docker.sh  # CVA6 model + ISA smoke tests (B1, long)
@@ -53,7 +46,7 @@ SPIKE_TANDEM=1 TEST_LISTS=asm,amo,mul RUN_NAME=tandem ./scripts/cva6_docker.sh r
 ./scripts/testfloat_fpu_l2.sh build && ./scripts/testfloat_fpu_l2.sh validate   # in-house FPU: level-2 mulAdd generator check
 FMT=32 STRIDE=1 OP=fma RMODES=0 ./scripts/testfloat_fpu_l2.sh run              # ... and a level-2 run (long; see evidence)
 EXTENSIONS=Zalrsc ./scripts/build_act4_core.sh && ./scripts/act_zalrsc_sc_probe.sh   # in-house core: ACT Zalrsc-sc case-level probe
-make openroad             # ORFS on slop_crypto (B3, long)
+make openroad             # ORFS on the whole SoC (long)
 ```
 
 Pinned sources: CVA6 `81245a47`, Ara `34bd3bc1`,

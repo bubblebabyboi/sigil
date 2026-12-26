@@ -1,7 +1,6 @@
 # Roadmap
 
-Detailed, ordered remaining work: [REMAINING-WORK-PLAN.md](REMAINING-WORK-PLAN.md).
-Issue status: [TASKS.md](TASKS.md).
+Open work: [TASKS.md](TASKS.md).
 
 ## Phase 0 — Foundation (2026-10-12) ✅
 - [x] Repo scaffold, spec, locked decisions (RV64GCV / dual-curve / sim+OpenROAD)
@@ -26,18 +25,19 @@ Issue status: [TASKS.md](TASKS.md).
       caches, element-serial vector, SRAM-macro arrays; SoC synthesizes
       (`docs/SOC_AREA.md`)
 
-## Phase 2 — Hardened crypto
-- [ ] Streaming SHA-512/Keccak into the accelerator top (#6, W3)
-- [ ] Constant-time hardware scalar-mul sequencer (#5, W2)
-- [ ] Side-channel/fault security review before any key handling (#12, W4)
-- [ ] SHA-256 chain benchmark: scalar vs vector vs accelerator (#10, W6)
+## Phase 2 — Hardened crypto: dropped
+The hash and field engine was removed on 2026-12-26 (#25, #5 and #12
+closed as not planned). SSH and HTTPS run on the CPU's AES, SHA-2 and
+multiply instructions; a faster multiplier is part of #61.
 
-## Phase 3 — Verification hardening
-- [ ] riscv-dv random regression + branch protection (#8, W5)
-- [ ] ISA follow-ups and legacy waivers (#20, W5)
+## Phase 3 — Verification hardening ✅
+- [x] riscv-dv random regression + branch protection (#8)
+- [x] ISA follow-ups and legacy waivers (#20)
 
 ## Phase 4 — Physical proof
-- [ ] FPGA: AWS F2 bring-up, ≥100 MHz, bare-metal → Linux (#32, W8)
-- [ ] ASIC: full-SoC OpenROAD closure (#11), then MPW go/no-go (#13) (W7).
-      Area check first: if RV64GCV+crypto exceeds the harness, ship the
-      crypto macro + RV64GC host and keep vector as FPGA/ASIC-v2.
+- [x] FPGA: AWS F2, 100 MHz, bare metal and Debian (#32)
+- [x] nangate45 whole-SoC GDS (#11). The sky130 layout and MPW (#13) are
+      not planned
+
+## Next
+The open epics are in [TASKS.md](TASKS.md).

@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/assets/slop-logo.png" alt="Slopcore — RV64GCV signature and hash SoC" width="820">
+  <img src="docs/assets/slop-logo.png" alt="Slopcore — open RV64GCV system-on-chip" width="820">
 </p>
 
 <p align="center">
@@ -14,9 +14,8 @@
 
 # Slopcore
 
-Slopcore is an open, from-scratch RISC-V system-on-chip built to **hash and
-verify signatures in hardware**. It pairs an in-house 64-bit RISC-V
-application core with a crypto/hash engine, boots Linux, runs on a real
+Slopcore is an open, from-scratch RISC-V system-on-chip. It is built
+around an in-house 64-bit application core, boots Linux, runs on a real
 FPGA in the cloud, and has a placed-and-routed GDS — with every claim
 backed by a reproducible gate and a dated log in
 [`docs/evidence/`](docs/evidence/README.md).
@@ -27,9 +26,6 @@ backed by a reproducible gate and a dated log in
   Zicond + scalar crypto (Zbk*/Zkn*), RVV 1.0 vector (Zve64d, VLEN 512),
   M/S/U + H hypervisor, Sv39/Sv39x4, PMP, L1 I$/D$. riscv-tests 123/123,
   RISC-V ACT 2,577/2,578 (one documented waiver).
-- **Crypto/hash engine on the SoC** — SHA-256, streaming SHA-512 /
-  SHA3-256 / Keccak-256 / SHAKE256 with hardware padding, and 256-bit
-  field arithmetic for **Ed25519 and secp256k1** signature verification.
 - **Linux** — **Debian 13 with gcc 14 and glibc 2.41** on Linux 6.12
   LTS **on real AWS F2 FPGA hardware**, with the DDR4 and the HBM as two
   NUMA nodes and a persistent disk: login prompt 3 min 58 s after the SoC
@@ -48,21 +44,19 @@ backed by a reproducible gate and a dated log in
  +-----------------------------------------------------------------------+
  | slop_soc_top                                                          |
  |                                                                       |
- |  +------------------------------------------+   +------------------+  |
- |  | slop_cpu                                 |   | slop_crypto_top  |  |
- |  |  5-stage core  IF ID EX MEM WB           |   |  SHA-256         |  |
- |  |  RV64IMAFDC B Zicond Zbk*/Zkn* H         |   |  hash stream:    |  |
- |  |  RVV 1.0 (Zve64d, VLEN 512) on a         |   |   SHA-512, SHA3, |  |
- |  |   multi-cycle shared FPU                 |   |   Keccak, SHAKE  |  |
- |  |  Sv39/Sv39x4 MMU, PMP, CSRs, traps       |   |  EC field unit   |  |
- |  |  L1 I$ + D$ (write-back)                 |   |  (Ed25519 /      |  |
- |  +---------------------+--------------------+   |   secp256k1)     |  |
- |                        | memory bus             +--------+---------+  |
- |  +---------------------v-----------------------+ AXI-Lite|            |
- |  | fabric: boot ROM 0x1000 | CLINT 0x0200_0000 |<--------+            |
- |  | PLIC 0x0C00_0000 | UART 16550 0x1000_0000   |                      |
- |  | crypto 0x2000_0000 | RAM 0x8000_0000 (ext.) |                      |
- |  +---------------------------------------------+                      |
+ |  +-----------------------------------------------------------------+  |
+ |  | slop_cpu                                                        |  |
+ |  |  5-stage core  IF ID EX MEM WB, branch prediction               |  |
+ |  |  RV64IMAFDC B Zicond Zbk*/Zkn* H                                |  |
+ |  |  RVV 1.0 (Zve64d, VLEN 512) on a multi-cycle shared FPU         |  |
+ |  |  Sv39/Sv39x4 MMU, PMP, CSRs, traps                              |  |
+ |  |  L1 I$ + D$ (write-back)                                        |  |
+ |  +---------------------+-------------------------------------------+  |
+ |                        | memory bus                                   |
+ |  +---------------------v-------------------------------------------+  |
+ |  | fabric: boot ROM 0x1000 | CLINT 0x0200_0000 | PLIC 0x0C00_0000  |  |
+ |  | UART 16550 0x1000_0000 | RAM 0x8000_0000 (external)             |  |
+ |  +-----------------------------------------------------------------+  |
  +-----------------------------------------------------------------------+
         |                         |                          |
    Verilator sims          AWS F2 FPGA (VU47P)        OpenROAD / ORFS
@@ -72,7 +66,6 @@ backed by a reproducible gate and a dated log in
 
 Key files: [`rtl/core/slop_core.sv`](rtl/core/slop_core.sv),
 [`rtl/soc/slop_soc_top.sv`](rtl/soc/slop_soc_top.sv),
-[`rtl/crypto/slop_crypto_top.sv`](rtl/crypto/slop_crypto_top.sv),
 [`rtl/fpga/slop_fpga_top.sv`](rtl/fpga/slop_fpga_top.sv),
 [`fpga/cl_slop/`](fpga/cl_slop/). Design records:
 [`docs/CORE.md`](docs/CORE.md) · [`docs/SPEC.md`](docs/SPEC.md) ·
@@ -94,15 +87,15 @@ cd slopcore
 ./scripts/install_deps.sh          # once; then in every shell on Linux: source deps/env.sh
 
 make lint                          # Verilator lint of all RTL
-make test                          # crypto/hash engine known-answer tests
+make test                          # quick unit and host-tool tests
 make -C sim examples               # build the example C programs and run each on the RTL SoC
 make core-test                     # full core + SoC regression (~30 min)
 ```
 
-Run the signature-verify firmware on the full RTL SoC:
+Run SHA-256, AES-128 and X25519 on the full RTL SoC:
 
 ```sh
-make -C sim socrtl                 # secp256k1 ECDSA + Ed25519 verify -> "SOC CRYPTO PASS"
+make -C sim socrtl                 # known answers -> "SOC CPU PASS"
 ```
 
 Upstream compliance and the Linux boot are longer runs:
@@ -207,9 +200,7 @@ part of the regression):
 |---|---|
 | `hello` | UART output, `misa`, cycle/instret counters |
 | `timer_irq` | CLINT timer + software interrupts, `wfi` |
-| `sha256_accel` | SHA-256 on the engine vs plain C vs Zknh instructions |
-| `hash_stream` | SHA-512 / SHA3-256 / SHAKE256 of any length |
-| `ed25519_verify` | signature verification with the field unit |
+| `sha256` | SHA-256 in plain C vs with the CPU's Zknh instructions |
 | `vector_dot` | RVV 1.0 vector code vs scalar |
 | `fp_math` | IEEE-754 double precision, rounding modes, FMA |
 | `hbm_touch` | F2 only: the 16 GiB of HBM and DDR4 beyond 128 MiB from bare-metal C ([`docs/PROGRAMMING.md` §8.1](docs/PROGRAMMING.md#81-the-f2-memory-map-64-gib-ddr4-and-16-gib-hbm)); passes on `fpga_top_tb_f2`, not yet run on the F2 |
@@ -259,10 +250,14 @@ on a branch and merges to `main` only with its gates and evidence.
 |---|---|
 | [#73 Linux OS on F2](https://github.com/bubblebabyboi/slopcore/issues/73) | **Done**: Debian 13 on Linux 6.12 boots on the F2 and passes 22/22 checks (release `sigil-linux-f2-2026-10-22`, AFI `agfi-0c8aa56fde1a48495`) with all 64 GiB DDR4 + 16 GiB HBM ([#65](https://github.com/bubblebabyboi/slopcore/issues/65)–[#67](https://github.com/bubblebabyboi/slopcore/issues/67); [#62](https://github.com/bubblebabyboi/slopcore/issues/62), [#63](https://github.com/bubblebabyboi/slopcore/issues/63), [#74](https://github.com/bubblebabyboi/slopcore/issues/74) fixed), Linux 6.12 + Debian 13 ([#68](https://github.com/bubblebabyboi/slopcore/issues/68)–[#70](https://github.com/bubblebabyboi/slopcore/issues/70), [#64](https://github.com/bubblebabyboi/slopcore/issues/64)); next: F2 platform quirks ([#75](https://github.com/bubblebabyboi/slopcore/issues/75)), Linux SDK ([#71](https://github.com/bubblebabyboi/slopcore/issues/71)), networking ([#72](https://github.com/bubblebabyboi/slopcore/issues/72)) |
 | [#32 FPGA on AWS F2](https://github.com/bubblebabyboi/slopcore/issues/32) | **Done**: whole SoC + Debian on hardware at 100 MHz ([#53](https://github.com/bubblebabyboi/slopcore/issues/53)), public AFI `agfi-001832f8948ac0d11`, release `slop-linux-f2-2026-12-26` |
-| [#26 SoC + physical](https://github.com/bubblebabyboi/slopcore/issues/26) | nangate45 GDS done; sky130 hierarchical in progress ([#11](https://github.com/bubblebabyboi/slopcore/issues/11)) → MPW go/no-go ([#13](https://github.com/bubblebabyboi/slopcore/issues/13)) |
-| [#61 Performance + microarchitecture](https://github.com/bubblebabyboi/slopcore/issues/61) | Next track: performance harness, then branch prediction, superscalar, multithreading, multicore |
-| [#25 Crypto + security](https://github.com/bubblebabyboi/slopcore/issues/25) | Streaming hashes and on-core verify done; constant-time scalar-mul ([#5](https://github.com/bubblebabyboi/slopcore/issues/5)); security review deferred ([#12](https://github.com/bubblebabyboi/slopcore/issues/12)) |
-| [#24 Verification + CI](https://github.com/bubblebabyboi/slopcore/issues/24) | riscv-dv + branch protection ([#8](https://github.com/bubblebabyboi/slopcore/issues/8)), ISA follow-ups ([#20](https://github.com/bubblebabyboi/slopcore/issues/20)) |
+| [#26 SoC + physical](https://github.com/bubblebabyboi/slopcore/issues/26) | **Closed**: nangate45 GDS released; the sky130 layout and MPW work ([#11](https://github.com/bubblebabyboi/slopcore/issues/11), [#13](https://github.com/bubblebabyboi/slopcore/issues/13)) are not planned |
+| [#61 Make the core fast](https://github.com/bubblebabyboi/slopcore/issues/61) | **In progress**: 64-bit fetch and branch prediction merged ([#109](https://github.com/bubblebabyboi/slopcore/issues/109), [#57](https://github.com/bubblebabyboi/slopcore/issues/57)); next: cache hits without stalling ([#110](https://github.com/bubblebabyboi/slopcore/issues/110)) |
+| [#71 SDK](https://github.com/bubblebabyboi/slopcore/issues/71) | Planned: one command to build, run and debug from your own computer |
+| [#72 Networking](https://github.com/bubblebabyboi/slopcore/issues/72) | Planned: Ethernet, TCP/UDP, SSH, HTTPS, email, text messages |
+| [#114 CSRs in SystemRDL](https://github.com/bubblebabyboi/slopcore/issues/114) | Planned |
+| [#115 Wall-clock timer](https://github.com/bubblebabyboi/slopcore/issues/115) | Planned |
+| [#25 Crypto engine](https://github.com/bubblebabyboi/slopcore/issues/25) | **Dropped**: engine removed, SSH and HTTPS use the CPU's AES, SHA-2 and multiply instructions |
+| [#24 Verification + CI](https://github.com/bubblebabyboi/slopcore/issues/24) | **Done** |
 | [#18 Core + software](https://github.com/bubblebabyboi/slopcore/issues/18) | RV64GCV feature set complete |
 
 More: [`docs/REMAINING-WORK-PLAN.md`](docs/REMAINING-WORK-PLAN.md) ·
@@ -272,16 +267,15 @@ More: [`docs/REMAINING-WORK-PLAN.md`](docs/REMAINING-WORK-PLAN.md) ·
 
 ```text
 rtl/core/      In-house RV64GCV core: pipeline, FPU, vector unit, MMU, L1 caches
-rtl/crypto/    SHA-256/512, Keccak, streaming hash engine, EC field unit
-rtl/soc/       SoC top, fabric, CLINT, PLIC, UART, boot ROM, crypto bridge
+rtl/soc/       SoC top, fabric, CLINT, PLIC, UART, boot ROM
 rtl/fpga/      FPGA top, memory-bus -> AXI4 bridge, OCL registers
 fpga/          AWS F2 Custom Logic (cl_slop), build scripts, host runtime (slop_host)
 sw/sdk/        Bare-metal SDK (slop.h, startup, drivers, template)
 sw/examples/   Self-checking example programs
-sw/            Firmware tests, Linux/OpenSBI inputs, ACT configs, golden models
+sw/            Firmware tests, Linux/OpenSBI inputs, ACT configs
 tb/            Verilator C++ testbenches and SV harnesses
 sim/           Simulation targets and suite runners
-flow/          OpenROAD (ORFS) designs: nangate45 / sky130hd SoC and crypto macro
+flow/          OpenROAD (ORFS) designs: nangate45 / sky130hd SoC
 scripts/       Setup, builds, synthesis helpers
 docs/          Specs, guides, plans, and evidence/
 ```
@@ -302,9 +296,8 @@ docs/          Specs, guides, plans, and evidence/
   The KVM result is an entry/exit smoke with a tiny guest.
 - ACT and riscv-tests results apply to the configurations and evidence
   files linked above; unchecked items are future work.
-- The crypto engine is a functional implementation. It has **not** had a
-  side-channel or fault-injection review and must not be used with real
-  keys.
+- The hash and field engine was removed on 2026-12-26. The nangate45 GDS
+  and the FPGA images published up to that date still contain it.
 
 ## Licence
 

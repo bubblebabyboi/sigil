@@ -38,11 +38,7 @@ export VERILOG_FILES = \
 # slop_fpu.sv.
 export VERILOG_INCLUDE_DIRS = $(DESIGN_HOME)/src/slop_soc/core
 # With the VRF banks and L1 arrays on macros, the core's largest inferred
-# memories are the 32x64 int/FP regfiles (2048 bits). W3 (#6) put sha512_block in the SoC: its 80x64 message schedule (5,120
-# bits, flops) and its 80-entry K table (padded to 128x64 = 8,192 bits,
-# constant logic) exceed ORFS's default 4096-bit inferred-memory guard.
-# Both are intended to build from flops/logic, as in the crypto macro.
-export SYNTH_MEMORY_MAX_BITS = 8192
+# memories are the 32x64 int/FP regfiles (2048 bits).
 export SDC_FILE      = $(DESIGN_HOME)/nangate45/slop_soc/constraint.sdc
 # First full-SoC closure attempt (issue #11 slice): start
 # sparse; the combinational FPU/vector datapaths, not
@@ -60,7 +56,6 @@ export RTLMP_PIN_AWARE_CHANNELS = 0
 export PLACE_DENSITY_LB_ADDON = 0.05
 export CLOCK_PERIOD = 10
 export EARLY_SIZING_CAP_RATIO = 0.8
-# Same weak-cell ban as the crypto macro (see slop_crypto
-# config.mk for the liberty evidence, #31).
+# Weak cells banned: these types caused liberty max-cap violations (#31).
 override export DONT_USE_CELLS = TAPCELL_X1 FILLCELL_X1 AOI211_X1 OAI211_X1 \
                         AOI221_X1 OAI221_X1 NOR3_X1 NOR4_X1 NOR4_X2

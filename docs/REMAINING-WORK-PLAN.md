@@ -1,5 +1,10 @@
 # Slopcore — Remaining Work Plan (agent handoff)
 
+> **Historical, from 2026-10-20.** Most packages are done; W2 (scalar
+> multiply sequencer), W4 (security review) and W7 (chip layout) are
+> dropped, and the crypto engine is gone. Open work lives in the GitHub
+> epics listed in `README.md`.
+
 - Date: 2026-10-20
 - Repo: `bubblebabyboi/slopcore` (local checkout: `Slopcore/`)
 - State at writing: local branch `integrate-prs`, 61 commits ahead of

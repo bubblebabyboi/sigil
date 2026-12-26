@@ -9,7 +9,7 @@ the hardware contract is [`docs/LINUX_PLATFORM.md`](../../docs/LINUX_PLATFORM.md
 |---|---|
 | `kernel/slop.config` | readable kernel config fragment (on top of riscv `defconfig`) |
 | `kernel/slop_defconfig` | the full defconfig the build uses (`--regen-defconfig` recreates it) |
-| `dts/slop.dtsi` | the one device-tree source: hart + ISA, CLINT, PLIC, UART, finisher, RTC, crypto |
+| `dts/slop.dtsi` | the one device-tree source: hart + ISA, CLINT, PLIC, UART, finisher, RTC |
 | `dts/slop-f2.dts` | AWS F2: 48 GiB DDR4 node 0 + 16 GiB pmem disk + 16 GiB HBM node 1, 62.5 MHz |
 | `dts/slop-f2-100.dts` | the same F2 board with the 100 MHz timebase, for AFIs whose core clock is 100 MHz (#53) |
 | `dts/slop-qemu.dts` | QEMU virt reference of the F2 map (10 MHz timebase, virtio slots) |

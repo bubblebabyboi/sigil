@@ -4,15 +4,13 @@
 #   fpga/scripts/sim_cl_slop.sh <fw_dir> <test> [<test> ...]
 #
 # <fw_dir> holds the firmware images the tests load through PCIS:
-#   hash_soc_test.bin fpga_smoke_test.bin crypto_soc_test.bin
-#   ed25519_soc_test.bin f2_platform_test.bin
+#   cpu_soc_test.bin fpga_smoke_test.bin f2_platform_test.bin
 #                              (make -C sim on the dev machine:
 #                               build/soc-tests/*.bin)
 #   fw_jump.bin slop.dtb s_hello.bin   (scripts/build_opensbi.sh /
 #                               make soc: build/linux/), test_slop_hello only
 # fpga_smoke_uart_in.txt is taken from sw/fpga-tests/.
-# Tests: test_slop_regs test_slop_hash test_slop_smoke
-#        test_slop_crypto test_slop_ed25519 test_slop_hello
+# Tests: test_slop_regs test_slop_cpu test_slop_smoke test_slop_hello
 #        test_slop_platform test_slop_host_cosim
 # Logs: fpga/cl_slop/verif/sim/xsim/<test>_sv_fast/<test>.log
 set -euo pipefail

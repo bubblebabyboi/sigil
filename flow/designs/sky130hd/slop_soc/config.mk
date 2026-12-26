@@ -34,11 +34,6 @@ export VERILOG_FILES = \
 # slop_fpu_ops.svh is `included by slop_fpu_pkg.sv and
 # slop_fpu.sv.
 export VERILOG_INCLUDE_DIRS = $(DESIGN_HOME)/src/slop_soc/core
-# W3 (#6) put sha512_block in the SoC: its 80x64 message schedule (5,120
-# bits, flops) and its 80-entry K table (padded to 128x64 = 8,192 bits,
-# constant logic) exceed ORFS's default 4096-bit inferred-memory guard.
-# Both are intended to build from flops/logic, as in the crypto macro.
-export SYNTH_MEMORY_MAX_BITS = 8192
 export SDC_FILE      = $(DESIGN_HOME)/sky130hd/slop_soc/constraint.sdc
 # Floorplan sized for the Caravel user area (2920 x 3520 um): a
 # 2900 x 3500 um die (10.15 mm^2) with a ~10 um core margin. Std

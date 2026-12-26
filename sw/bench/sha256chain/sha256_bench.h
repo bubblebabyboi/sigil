@@ -5,12 +5,8 @@
  *                  (sha256sig0/sig1/sum0/sum1)
  *   sha256_rvv.c   RVV multi-buffer: 16 independent messages, one per
  *                  32-bit lane (e32, LMUL 1, VLEN 512)
- *   sha256_kat.c   FIPS 180-4 / FIPS 202 known answers for every
- *                  implementation (scalar, RVV, accelerator), the
- *                  benchmark seeds and message, helpers
- *
- * The accelerator side is the SDK driver as is (slop.h:
- * slop_sha256, slop_sha256_block, slop_hash). */
+ *   sha256_kat.c   FIPS 180-4 known answers for every implementation,
+ *                  the benchmark seeds and message, helpers */
 #ifndef SHA256_BENCH_H
 #define SHA256_BENCH_H
 
@@ -54,7 +50,7 @@ void sha256_bytes_to_words(const uint8_t in[32], uint32_t h[8]);
  * single-chain benchmarks start from lane 0's seed (bytes 0, 1, 2, ...). */
 void bench_seed(unsigned lane, uint8_t *out, size_t n);
 /* Benchmark message: x = x * 1103515245 + 12345 (32-bit, x0 = 12345),
- * byte = (x >> 16) & 0xff, as in sw/examples/hash_stream. */
+ * byte = (x >> 16) & 0xff. */
 void bench_message(uint8_t *buf, size_t n);
 /* Known-answer tests of every implementation; fails the test on a
  * mismatch, prints one line per family otherwise. */

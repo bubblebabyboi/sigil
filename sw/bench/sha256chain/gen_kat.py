@@ -61,20 +61,16 @@ def main():
         lanes = [chain("sha256", seed(j, 32), n // LANES + (1 if j < n % LANES else 0))
                  for j in range(LANES)]
         out += [f"#define KAT_CHAIN_HASHES {n}",
-                "/* h_n, h_0 = seed(0): SHA-256, SHA-512 (64-byte seed), SHA3-256 */",
+                "/* h_n, h_0 = seed(0) */",
                 carray("kat_chain_sha256", chain("sha256", seed(0, 32), n)),
-                carray("kat_chain_sha512", chain("sha512", seed(0, 64), n)),
-                carray("kat_chain_sha3_256", chain("sha3_256", seed(0, 32), n)),
                 f"/* RVV: lane j runs n/{LANES} (+1 for j < n%{LANES}) steps from seed(j) */",
                 carray2("kat_chain_lanes", lanes)]
     else:
         buf = message(n * 1024)
         seg = len(buf) // LANES
         out += [f"#define KAT_BULK_KIB {n}",
-                "/* digests of the whole buffer */",
+                "/* digest of the whole buffer */",
                 carray("kat_bulk_sha256", hashlib.sha256(buf).digest()),
-                carray("kat_bulk_sha512", hashlib.sha512(buf).digest()),
-                carray("kat_bulk_sha3_256", hashlib.sha3_256(buf).digest()),
                 f"/* RVV: SHA-256 of each of the {LANES} equal segments */",
                 carray2("kat_bulk_lanes",
                         [hashlib.sha256(buf[j * seg:(j + 1) * seg]).digest()

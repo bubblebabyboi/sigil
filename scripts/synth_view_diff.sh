@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Synthesis-view equivalence of two revisions (issue #56): preprocesses
-# every RTL file (rtl/core, crypto, soc, fpga) of each revision with
+# every RTL file (rtl/core, soc, fpga) of each revision with
 # each synthesis flow's defines and compares the outputs byte for byte.
 # Identical preprocessed RTL means identical netlists: a change that is
 # confined to `ifndef SYNTHESIS blocks (simulation-only checks, the
@@ -33,7 +33,7 @@ for defs in "SYNTHESIS" "SYNTHESIS SLOP_SRAM_FAKERAM45" "SYNTHESIS SLOP_SRAM_SKY
             "SYNTHESIS SLOP_SRAM_OREG" "SYNTHESIS SLOP_VRF_OREG" ""; do
   D=(); for d in $defs; do D+=("+define+$d"); done
   for side in A B; do
-    (cd "$tmp/$side/rtl" && ls core/*.sv crypto/*.sv soc/*.sv fpga/*.sv > files.txt &&
+    (cd "$tmp/$side/rtl" && ls */*.sv > files.txt &&
      verilator -E -P ${D[@]+"${D[@]}"} -Icore $(cat files.txt)) > "$tmp/$side.pp" 2> "$tmp/$side.err" ||
       { echo "preprocessing $side failed:" >&2; head "$tmp/$side.err" >&2; exit 2; }
   done

@@ -5,8 +5,8 @@
 #
 #   fpga/scripts/f2_platform_tests.sh AGFI PAYLOAD_DIR OUT_DIR
 #
-# PAYLOAD_DIR: fw/*.bin (make -C sim: hash_soc_test fpga_smoke_test
-# crypto_soc_test ed25519_soc_test f2_platform_test f2_memtest) +
+# PAYLOAD_DIR: fw/*.bin (make -C sim: cpu_soc_test fpga_smoke_test
+# f2_platform_test f2_memtest) +
 # fw/fpga_smoke_uart_in.txt, examples/*.bin (SDK examples), linux/
 # (fw_jump.bin, Image, *.dtb, s_hello.bin). Every step writes
 # OUT_DIR/<step>.host (slop_host stderr) and OUT_DIR/<step>.uart, and
@@ -48,9 +48,9 @@ sudo fpga-describe-local-image -S 0 -H | tee -a "$OUT/instance-info.txt"
 FW=$P/fw
 # 1. #62 root cause: fresh AFI, DDR4 not scrubbed -> the first D$ refill
 #    of a never-written line (the stack) reads an ECC error (SLVERR).
-step ecc62-noscrub 1 --scrub never --bin "$FW/hash_soc_test.bin" --timeout 10
+step ecc62-noscrub 1 --scrub never --bin "$FW/cpu_soc_test.bin" --timeout 10
 # 2. The fix: scrub DDR4 once (memory engine), then no memory error.
-step hash-scrub 0 --bin "$FW/hash_soc_test.bin" --timeout 20
+step cpu-scrub 0 --bin "$FW/cpu_soc_test.bin" --timeout 20
 # 3. Full-range memory test of DDR4 and HBM at AXI speed (engine).
 step memtest-engine 0 --memtest all --scrub never
 # 4. Platform: RTC, window edges, UART bursts, finisher; out-of-window
@@ -69,8 +69,6 @@ echo "pmem after reboot + power off: $(head -c 8 "$OUT/pmem-after.bin")" | tee -
 step memtest-core 0 --no-markers --bin "$FW/f2_memtest.bin" --mailbox 0 --timeout 600
 # 6. Existing firmware and SDK examples (no --ignore-mem-err).
 step smoke 0 --stdin --bin "$FW/fpga_smoke_test.bin" < "$FW/fpga_smoke_uart_in.txt"
-step crypto 0 --bin "$FW/crypto_soc_test.bin"
-step ed25519 0 --bin "$FW/ed25519_soc_test.bin"
 step s_hello 0 --load 0x80000000="$P/linux/fw_jump.bin" --load 0x80200000="$P/linux/s_hello.bin" \
   --load 0x83000000="$(ls "$P"/linux/*.dtb | head -1)"
 for e in "$P"/examples/*.bin; do
@@ -90,7 +88,7 @@ cat /tmp/slop-big.bin > /dev/null   # page cache: time the PCIe part
 for t in 1 8; do
   step "bulk-t$t" 0 --threads "$t" --verify \
     --load 0x100000000=/tmp/slop-big.bin --load 0x1100000000=/tmp/slop-big.bin \
-    --bin "$FW/hash_soc_test.bin" \
+    --bin "$FW/cpu_soc_test.bin" \
     --save 0x100000000=/tmp/slop-ddr.out:4G --save 0x1100000000=/tmp/slop-hbm.out:4G
   sha256sum /tmp/slop-ddr.out /tmp/slop-hbm.out | tee -a "$OUT/bulk.sha256"
 done
