@@ -2,7 +2,8 @@ name: In-house core regression
 
 # Issue #28: exercise the in-house core in CI.
 #   Pull requests: unit tests, every directed test program (interrupt
-#     sweeps thinned to six offsets) and a riscv-tests subset. Minutes.
+#     sweeps thinned to six offsets), the SDK examples and a riscv-tests
+#     subset. Minutes.
 #   Every merge to main, weekly and by hand: the whole directed suite, with
 #     random memory timing and with the caches off.
 #   Weekly and by hand: ACT I+M (Sail-side generation is slow).
@@ -140,12 +141,55 @@ jobs:
           if-no-files-found: warn
           retention-days: 30
 
+  sdk-examples:
+    name: SDK examples on the RTL SoC
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Check out Slopcore
+        uses: actions/checkout@v4
+
+      - name: Install Verilator, RISC-V toolchains and QEMU
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y verilator ccache gcc-riscv64-unknown-elf \
+            g++-14-riscv64-linux-gnu qemu-user build-essential python3
+
+      - name: Cache compiled C++
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ccache
+          key: ccache-sdk-${{ github.sha }}
+          restore-keys: ccache-sdk-
+
+      - name: Run the examples and the SoC firmware test
+        shell: bash
+        run: |
+          set -o pipefail
+          make -C sim ../build/sim/soc_rtl_tb
+          make -C sim -j4 --output-sync=target examples socrtl crypto-header \
+            2>&1 | tee build-ci-sdk.log
+          grep -E "EXAMPLE|SOC RTL TB PASS|crypto_header" build-ci-sdk.log >> "$GITHUB_STEP_SUMMARY"
+
+      # GCC 14 is what the Debian image has, and the CPU has the extensions
+      # that scripts/qemu_slop_boot.sh gives it.
+      - name: Crypto header on Linux (C and C++, run by QEMU)
+        run: |
+          bash sw/sdk/tests/crypto_header.sh riscv64-linux-gnu-gcc-14
+          CPU=rv64
+          eval "$(grep '^CPU+=,z[bk]' scripts/qemu_slop_boot.sh)"
+          for cc in "gcc-14 -x c" "g++-14 -x c++"; do
+            riscv64-linux-gnu-$cc -O2 -static -march=rv64gc_zkn_zbc -Isw/sdk/include \
+              sw/examples/crypto_instr/crypto_instr.c -o build/crypto_instr
+            qemu-riscv64 -cpu "$CPU" build/crypto_instr
+          done
+
   # The check branch protection requires on main. It keeps this name and
   # passes only if every job above did.
   core-tbs:
     name: Verilator unit + directed core TBs
     if: always()
-    needs: [unit-tbs, directed]
+    needs: [unit-tbs, directed, sdk-examples]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -153,9 +197,10 @@ jobs:
         env:
           UNIT: ${{ needs.unit-tbs.result }}
           DIRECTED: ${{ needs.directed.result }}
+          EXAMPLES: ${{ needs.sdk-examples.result }}
         run: |
-          echo "unit TBs: $UNIT, directed tests: $DIRECTED"
-          [ "$UNIT" = success ] && [ "$DIRECTED" = success ]
+          echo "unit TBs: $UNIT, directed tests: $DIRECTED, SDK examples: $EXAMPLES"
+          [ "$UNIT" = success ] && [ "$DIRECTED" = success ] && [ "$EXAMPLES" = success ]
 
   riscv-tests-smoke:
     name: riscv-tests smoke subset on the core
