@@ -24,4 +24,21 @@ Source: commit `6d9bb6b` (RTL). OS files: built from the same commit.
 | Linux 6.12 boot in RTL simulation (default settings) | end marker after 260,386,637 cycles, no kernel errors |
 | The new Debian image in QEMU | 25 of 25 |
 
-@F2SECTION@
+## On the F2 (`f2.6xlarge`, 2026-12-26 UTC)
+
+| Check | Result |
+|---|---|
+| Hardware tests: memory, firmware, all 8 SDK examples, console, power-off, reboot, 4 GB load and save | 23 of 23 as expected, core clock measured at 100 MHz |
+| Memory test of all 64 GiB DDR4 and 16 GiB HBM | 0 errors |
+| Debian, started with `slop-linux`, including a reboot | 25 of 25 |
+| Second boot from the saved disk | file still there, clean power-off |
+
+| Speed | 62.5 MHz (October) | 100 MHz |
+|---|---:|---:|
+| Release to login prompt | 5 min 48 s | 3 min 58 s |
+| `gcc hello.c && ./a.out` | 22.9 s | 15.5 s |
+| `make` of the 6 examples | 6 min 23 s | 4 min 24 s |
+| `python3 -c` | 9.9 s | 6.8 s |
+
+A cache line fill takes 54 core cycles from DDR4 and 66 from HBM on
+average.

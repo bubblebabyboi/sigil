@@ -159,9 +159,9 @@ F2) costs about $2/h On-Demand: stop it when you are done.
 
 > **Status (2026-12-26): works at 100 MHz.** On the public AFI
 > `agfi-001832f8948ac0d11`, Debian boots to the login prompt
-> @LOGIN@ after the SoC is released and passes @CHK@ acceptance
+> 3 min 58 s after the SoC is released and passes 25 of 25 acceptance
 > checks plus the save/reload persistence check
-> ([`evidence/f2-100mhz-release-2026-12-26/`](evidence/f2-100mhz-release-2026-12-26/README.md)); @SLOPLINUX@.
+> ([`evidence/f2-100mhz-release-2026-12-26/`](evidence/f2-100mhz-release-2026-12-26/README.md)); `slop-linux` did both boots.
 > The same image passed 25/25 checks in QEMU. The 62.5 MHz release
 > `sigil-linux-f2-2026-10-22` (AFI `agfi-0c8aa56fde1a48495`) still works
 > with `slop-linux --tag sigil-linux-f2-2026-10-22` and
@@ -212,8 +212,8 @@ AFI, and puts `slop-run` (bare-metal programs,
    `~/slop-disk.ext4`, so the next `slop-linux` continues where you
    left off.
 
-The login prompt appears about **@MIN@ minutes** after the start: on the F2
-it came @LOGIN@ after the SoC was released, which follows about 21 s
+The login prompt appears about **4 minutes** after the start: on the F2
+it came 3 min 58 s after the SoC was released, which follows about 21 s
 of DDR4 zeroing and disk loading (§7; the first run also downloads and
 unpacks the release). Log in as
 `slop` / `slop`
@@ -350,8 +350,8 @@ save and second boot from the saved disk passed there.
 
 ### 5.1 Logging in
 
-On the F2 the login prompt comes about @MIN@ minutes after `slop-linux`
-starts (@LOGIN@ after the SoC is released, measured, §7). Until then the
+On the F2 the login prompt comes about 4 minutes after `slop-linux`
+starts (3 min 58 s after the SoC is released, measured, §7). Until then the
 console shows OpenSBI's banner, the kernel log and systemd starting
 services; `SLOP_LINUX_BOOT_OK Debian GNU/Linux 13 (trixie) up, login
 prompt next` is printed just before the prompt:
@@ -408,7 +408,7 @@ small brk and large mmap blocks, one big block touched page by page),
 Default code generation is Debian's `rv64gc`; add
 `-march=rv64gc_zba_zbb_zbs_zicond` for the bit-manipulation extensions,
 `_zve64d_zvl512b` for vector code. On the F2, `gcc hello.c && ./a.out`
-takes @GCC@ and `make` of the six examples @MAKE@ (measured, §7): keep programs
+takes 15.5 s and `make` of the six examples 4 min 24 s (measured, §7): keep programs
 in several small files and let `make` rebuild only what changed.
 
 Cross-compiling from a PC also works (Ubuntu/Debian
@@ -563,8 +563,8 @@ core runs at **100 MHz** and needs about **5 cycles per
 instruction** running Debian (an estimate from the 62.5 MHz runs: F2
 times divided by QEMU instruction counts, §7): it is in order, its L1 caches block on a
 miss, it has one memory request in flight, and a cold refill from DDR4
-takes @REFILL@. Booting to the login prompt takes
-@LOGIN@, `gcc hello.c && ./a.out` @GCC@ and `python3 -c` @PY@
+takes about 540 ns. Booting to the login prompt takes
+3 min 58 s, `gcc hello.c && ./a.out` 15.5 s and `python3 -c` 6.8 s
 (measured on the F2, §7). Use it to run and measure code on Slopcore, not
 to build big projects: compile small programs, keep `make` incremental,
 and run long jobs under `nohup`. The microarchitecture work (#61) is
@@ -619,13 +619,13 @@ state.
 
 | | QEMU (TCG, build instance) | QEMU `--icount` (62.5 MHz at IPC 1) | F2, measured (62.5 MHz, 2026-10-22) | **F2, measured (100 MHz)** |
 |---|---:|---:|---:|---:|
-| release → login prompt | 21 s | 42 s | 5 min 48 s | **@LOGIN@** |
-| of which before the kernel clock starts (OpenSBI, memory setup) | < 1 s | — | ≈ 2 min 9 s | @PREK@ |
-| `systemd-analyze` (kernel + userspace) | 0.5 + 9.8 s | 2.1 + 41 s | 10.6 s + 3 min 25 s | @SYSD@ |
-| `gcc hello.c && ./a.out` | < 1 s | 4.9 s | 22.9 s | @GCC@ |
-| `make` of the 6 examples | 13 s | — | 6 min 23 s | @MAKE@ |
-| `python3 -c 'print(...)'` | < 1 s | 1.0 s | 9.9 s | @PY@ |
-| `poweroff` → host saved the 8 GiB disk | — | — | ≈ 1 min | @OFF@ |
+| release → login prompt | 21 s | 42 s | 5 min 48 s | **3 min 58 s** |
+| of which before the kernel clock starts (OpenSBI, memory setup) | < 1 s | — | ≈ 2 min 9 s | ≈ 1 min 32 s |
+| `systemd-analyze` (kernel + userspace) | 0.5 + 9.8 s | 2.1 + 41 s | 10.6 s + 3 min 25 s | 7.3 s + 2 min 16 s |
+| `gcc hello.c && ./a.out` | < 1 s | 4.9 s | 22.9 s | 15.5 s |
+| `make` of the 6 examples | 13 s | — | 6 min 23 s | 4 min 24 s |
+| `python3 -c 'print(...)'` | < 1 s | 1.0 s | 9.9 s | 6.8 s |
+| `poweroff` → host saved the 8 GiB disk | — | — | ≈ 1 min | 57 s |
 
 QEMU's own speed says nothing about the FPGA. `scripts/qemu_slop_check.py
 --icount` runs QEMU so that guest time advances 16 ns per instruction —
@@ -637,7 +637,7 @@ of the boot is systemd's userspace start-up (`systemd-analyze blame` on
 the board; on the F2 at 62.5 MHz it was led by `dev-pmem0.device`, 2 min 13 s). Before
 the release the host spends about 21 s on the first run after an AFI load
 (zeroing DDR4, then loading the 8 GiB disk) and about 4 s after that; a
-second boot from the saved disk reached the prompt at @LOGIN2@ at
+second boot from the saved disk reached the prompt at 3 min 54 s at
 100 MHz ([F2 logs](evidence/f2-100mhz-release-2026-12-26/README.md); at 62.5 MHz:
 [logs](evidence/linux-debian-73-2026-10-22/f2-boot-fixed/)).
 

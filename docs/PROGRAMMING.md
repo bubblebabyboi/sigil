@@ -404,7 +404,8 @@ PASS`, ... markers) by default, and its default fail marker `FAIL`
 matches `SLOP TEST FAIL`; `--exit` / `--fail` override them.
 
 Status: on a real `f2.6xlarge` at a measured 100 MHz, the current AFI
-`agfi-001832f8948ac0d11` @PLAT@
+`agfi-001832f8948ac0d11` passed the firmware tests, all 8 SDK
+examples and full memory tests of DDR4 and HBM
 (2026-12-26, [`evidence/f2-100mhz-release-2026-12-26/`](evidence/f2-100mhz-release-2026-12-26/README.md)).
 Before it, at 62.5 MHz, the platform AFI
 `agfi-0a1fd54ef68bdc754` ran the firmware tests and all 7 SDK examples
@@ -688,7 +689,7 @@ benchmarks in `sw/bench/`) runs and validates such programs; see
   loaded AFI on every run.
   Cycle counts on F2 differ from simulation, because DDR latency is
   real: a line fill takes ~8–40 bus cycles in `fpga_top_tb`, but about
-  @REFILLCYC@ on the F2.
+  54 core cycles from DDR4 and 66 from HBM on the F2.
 - **One hart, M-mode only** in the SDK. Supervisor and user mode, Sv39
   and the hypervisor extension exist in the core, but using them means
   writing your own trap and page-table setup (as OpenSBI and Linux do;

@@ -625,8 +625,8 @@ The whole Slopcore SoC — in-house RV64GCV core (vector unit, L1 caches),
 crypto/hash engine, CLINT/PLIC/UART/boot ROM, test finisher, RTC — with all
 **64 GiB of DDR4 and 16 GiB of HBM** is published as a **public AFI**.
 Proven on hardware 2026-12-26 at a measured 100 MHz (#53, #32): Debian 13
-boots on this AFI to a login prompt in @LOGIN@ and passes @CHK@
-acceptance checks plus a save/reload of its disk, and the AFI @PLAT@
+boots on this AFI to a login prompt in 3 min 58 s and passes 25 of 25
+acceptance checks plus a save/reload of its disk, and the AFI passed all 23 hardware tests
 ([`evidence/f2-100mhz-release-2026-12-26/`](evidence/f2-100mhz-release-2026-12-26/README.md)).
 
 **To boot Debian on it, see [`LINUX.md` §4](LINUX.md#4-boot-debian-on-your-f2)**:
