@@ -396,7 +396,7 @@ part of `make test`) runs the host flow without an FPGA or the SDK:
 absolute paths, scrub, loads, release, finisher and `--save`.
 
 ```
-sudo ./slop_host --afi agfi-XXXX --bin crypto_soc_test.bin            # baremetal
+sudo ./slop_host --afi agfi-XXXX --bin cpu_soc_test.bin               # baremetal
 sudo ./slop_host --linux --fw fw_jump.bin --image Image --dtb slop.dtb \
                   --timeout 300 --stdin --log boot.log                 # OpenSBI + Linux
 sudo ./slop_host --no-cache --tohost 0x80001000 --bin rv64ui-p-add.bin  # riscv-tests (HTIF)
@@ -411,7 +411,7 @@ UART bytes → wait for DDR → copy the images through PCIS
 `UART_TX_STATUS.count` bytes to stdout (and `--log`), push stdin to
 `UART_RX_DATA` with `--stdin`, poll `tohost` with `--tohost`, check
 `STATUS` for AXI errors/overflow → stop on an exit marker (defaults
-`SLOP_LINUX_BOOT_OK`, `SOC CRYPTO PASS`, `SOC HASH PASS`, `FPGA SMOKE
+`SLOP_LINUX_BOOT_OK`, `SOC CPU PASS`, `FPGA SMOKE
 PASS`, `HELLO FROM S-MODE`), a fail marker (`FAIL`, `Kernel panic`)
 or `--timeout` → print **measured core clock = Δ`CYCLE` / Δwall time**
 next to the build recipe, trap count / last trap, and hold the SoC
@@ -622,7 +622,7 @@ sudo fpga/host/slop_host --memtest all                      # full-range DDR4 + 
 ## Flash Slopcore on your own F2
 
 The whole Slopcore SoC — in-house RV64GCV core (vector unit, L1 caches),
-crypto/hash engine, CLINT/PLIC/UART/boot ROM, test finisher, RTC — with all
+CLINT/PLIC/UART/boot ROM, test finisher, RTC — with all
 **64 GiB of DDR4 and 16 GiB of HBM** is published as a **public AFI**.
 Proven on hardware 2026-12-26 at a measured 100 MHz (#53, #32): Debian 13
 boots on this AFI to a login prompt in 3 min 58 s and passes 25 of 25
@@ -689,11 +689,11 @@ Earlier AFIs, kept as history:
    Baremetal programs: see [`PROGRAMMING.md`](PROGRAMMING.md) (any program
    linked at `0x8000_0000` that talks to the 16550 UART works). The test
    firmware used for the evidence builds with `make -C sim` (e.g.
-   `build/soc-tests/crypto_soc_test.bin`).
+   `build/soc-tests/cpu_soc_test.bin`).
 5. Run:
    ```sh
    # baremetal: load at 0x8000_0000, release reset, stream the UART
-   sudo fpga/host/slop_host --bin build/soc-tests/crypto_soc_test.bin
+   sudo fpga/host/slop_host --bin build/soc-tests/cpu_soc_test.bin
    # Linux: OpenSBI fw_jump + kernel Image + DTB (+ disk in the pmem window)
    sudo fpga/host/slop_host --linux --fw fw_jump.bin --image Image --dtb slop-f2-100.dtb \
         --load 0xC80000000=disk.ext4 --save 0xC80000000=disk-saved.ext4:8G --console

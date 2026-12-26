@@ -23,7 +23,7 @@ the same hardware, see [`LINUX.md`](LINUX.md).
 6. [Pass/fail convention](#6-passfail-convention)
 7. [Running in simulation](#7-running-in-simulation)
 8. [Running on AWS F2](#8-running-on-aws-f2) — [the F2 memory map: 64 GiB DDR4 and 16 GiB HBM](#81-the-f2-memory-map-64-gib-ddr4-and-16-gib-hbm)
-9. [Crypto and hash accelerator](#9-crypto-and-hash-accelerator)
+9. [Cryptography](#9-cryptography)
 10. [Interrupts and the timer](#10-interrupts-and-the-timer)
 11. [Vector code](#11-vector-code)
 12. [Floating point](#12-floating-point)
@@ -45,7 +45,7 @@ the same hardware, see [`LINUX.md`](LINUX.md).
   MiB in the simulators and in the SDK's link script; on the F2, 64 GiB
   of DDR4 and 16 GiB of HBM ([section 8.1](#81-the-f2-memory-map-64-gib-ddr4-and-16-gib-hbm)).
   The core has an 8 KiB L1 I$ and a 16 KiB write-back L1 D$.
-  Devices (CLINT, PLIC, UART, crypto) are uncached, and each access is a
+  Devices (CLINT, PLIC, UART) are uncached, and each access is a
   single bus transaction.
 - **Startup** (`sw/sdk/lib/crt0.S`): sets gp and sp, turns on the FPU and
   the vector unit (`mstatus.FS`/`VS` = Initial; both reset to Off, and FP
@@ -163,7 +163,6 @@ The same map is used by the RTL SoC (`rtl/soc/slop_soc_top.sv`),
 | `0x0200_0000` | 64 KiB | CLINT: `msip` +0x0, `mtimecmp` +0x4000, `mtime` +0xBFF8 | `SLOP_CLINT_*` |
 | `0x0C00_0000` | 64 MiB | PLIC | `SLOP_PLIC_BASE` |
 | `0x1000_0000` | 256 B | 16550 UART (byte registers; THR/RBR +0, LSR +5) | `SLOP_UART_*` |
-| `0x2000_0000` | registers 0x00–0xA0 | crypto accelerator (`docs/SPEC.md` section 3, `sw/slop_crypto.h`) | `SLOP_CRYPTO_BASE`, `SLOP_*` |
 | `0x8000_0000` | 128 MiB (simulators, SDK); F2: 80 GiB, [section 8.1](#81-the-f2-memory-map-64-gib-ddr4-and-16-gib-hbm) | RAM (cacheable) | `SLOP_RAM_BASE`, `SLOP_RAM_SIZE` |
 
 Image layout (`sw/sdk/link.ld`): `.text` (startup code first), then
@@ -174,16 +173,13 @@ RAM between the end of the stack (`_end`) and the end of RAM.
 
 ## 5. SDK reference
 
-Include `slop.h` and nothing else. It includes `sw/slop_crypto.h`,
-the accelerator register map. The SDK sources are:
+Include `slop.h` and nothing else. The SDK sources are:
 
 | File | Contents |
 |---|---|
 | `sw/sdk/include/slop.h` | the whole API (documented inline) |
 | `sw/sdk/lib/crt0.S` | `_start`, trap vector `slop_trap_entry` |
 | `sw/sdk/lib/runtime.c` | UART, printf-lite, pass/fail, trap dispatch, delays, allocator, `memcpy`/`memset`/`memmove`/`memcmp`/`strlen`/`strcmp` |
-| `sw/sdk/lib/accel.c` | SHA-256, streaming hash and field-unit drivers |
-| `sw/sdk/lib/ed25519.c` | `slop_ed25519_verify()` |
 | `sw/sdk/link.ld`, `sw/sdk/sdk.mk` | link script, build rules |
 | `sw/sdk/template/` | starting point for a new program |
 
@@ -217,12 +213,6 @@ the accelerator register map. The SDK sources are:
 
 **Memory:** `slop_alloc(n, align)` is a bump allocator with no
 free. The `SLOP_REG8/32/64(addr)` macros give volatile MMIO access.
-
-**Accelerator:** `slop_sha256()`, `slop_sha256_block()`,
-`slop_hash()`, `slop_hash_init/update/final()`,
-`slop_fe_modsel()`, `slop_fe_set_modulus()`,
-`slop_fe_add/sub/mul/pow()`, `slop_ed25519_verify()`. See
-[section 9](#9-crypto-and-hash-accelerator).
 
 ## 6. Pass/fail convention
 
@@ -268,7 +258,7 @@ default fail marker is any occurrence of `FAIL`.
 ### soc_rtl_tb (RTL SoC)
 
 `build/sim/soc_rtl_tb` is the Verilated `slop_soc_top`. Core, caches,
-fabric, boot ROM, CLINT, PLIC, UART and crypto are all RTL. The
+fabric, boot ROM, CLINT, PLIC and UART are all RTL. The
 harness provides only the RAM behind the SoC's memory port and captures
 the UART. Build it with `make -C sim ../build/sim/soc_rtl_tb` (the
 SDK's `make run` does this for you).
@@ -295,7 +285,7 @@ build/sim/soc_rtl_tb [max_cycles] --load 0x80000000=build/myprog.bin \
 UART output goes to stdout as it arrives. The harness prints its own
 status lines to stderr. On an Apple-silicon laptop, the simulator runs
 about 0.5 million SoC cycles per second, so a 15M-cycle program
-(`ed25519_verify`) takes about 25 s.
+takes about 30 s.
 
 ### fpga_top_tb (FPGA top)
 
@@ -399,8 +389,8 @@ the DDR4 zeroing); it only matters for the first public AFI,
 the current `slop_host`; its core also has the walker race (#74), so
 use it for bare-metal programs only.
 
-`slop_host` recognises `SLOP TEST PASS` (and the older `SOC CRYPTO
-PASS`, ... markers) by default, and its default fail marker `FAIL`
+`slop_host` recognises `SLOP TEST PASS` (and firmware markers such as
+`SOC CPU PASS`) by default, and its default fail marker `FAIL`
 matches `SLOP TEST FAIL`; `--exit` / `--fail` override them.
 
 Status: on a real `f2.6xlarge` at a measured 100 MHz, the current AFI
@@ -488,59 +478,29 @@ Things to know:
 - Between AFI loads, DDR4 keeps what earlier runs wrote (it is zeroed
   only once per load); HBM is zeroed only with `--scrub-hbm`.
 
-## 9. Crypto and hash accelerator
+## 9. Cryptography
 
-The accelerator at `0x2000_0000` has three engines. Register-level
-details are in `docs/SPEC.md` section 3. Phase 0 is a functional
-accelerator, **not** side-channel hardened, and the SDK code is
-variable-time. Do not use it with private keys.
+Use the CPU's instructions: `sha256sum0` and friends (Zknh), `aes64esm`
+and friends (Zkne/Zknd), `clmul` (Zbc) for GHASH, and `mul`/`mulhu` for
+elliptic curves. GCC has no portable C for the first three, so use
+inline assembly as in `sw/examples/sha256` and
+`sw/soc-tests/cpu_soc_test.c`. Measured on `soc_rtl_tb` with random
+memory latency:
 
-**SHA-256** (`slop_sha256(msg, len, digest)`): the engine compresses
-**one 512-bit block from the IV per start, with no chaining**. The
-driver pads in software, so a message can be at most 55 bytes
-(`SLOP_SHA256_MAX_LEN`). For a longer message the driver returns -1.
-Hash longer messages in software (`sw/examples/sha256_accel` has a
-compact C version, plus a Zknh version), or use SHA-512 / SHA3 on the
-streaming engine. Measured on a 55-byte message: accelerator 3,688
-cycles (most of it MMIO register traffic and byte packing), plain C
-16,271 cycles, C with Zknh instructions 12,484 cycles.
+| Work | Cycles |
+|---|---:|
+| SHA-256, two blocks (Zknh) | 18,881 |
+| AES-128 key schedule and one block (Zkne) | 218 |
+| X25519 key exchange (plain C, 64-bit multiplies) | 1,263,262 |
 
-**Streaming hash** (SHA-512, SHA3-256, Keccak-256, SHAKE256): accepts
-messages of any length, and the hardware does the padding.
+That is 12.6 ms per X25519 key exchange at 100 MHz. The code is test
+code and has had no side-channel review.
 
-```c
-uint8_t d[64];
-slop_hash(SLOP_HASH_SHA512, msg, len, d, 64);   /* one shot */
-
-slop_hash_init(SLOP_HASH_SHA3_256);              /* or in pieces */
-slop_hash_update(part1, n1);
-slop_hash_update(part2, n2);                      /* any sizes */
-slop_hash_final(d, 32);
-```
-
-Output lengths: SHA-512 gives 64 bytes, SHA3-256 and Keccak-256 give
-32, and SHAKE256 gives any length (the driver squeezes for you). The
-engine is a single instance, so hash one message at a time. Throughput
-for a 1,000-byte message: SHA-512 7.3 cycles/byte, SHA3-256 5.8
-cycles/byte (`hash_stream`). Message stores never need status polling:
-the bus stalls a store while the engine's buffer is full.
-
-**Field unit** (256-bit add, sub and mul mod p):
-
-```c
-slop_fe_modsel(SLOP_MOD_CURVE25519);   /* or SLOP_MOD_SECP256K1 */
-slop_fe_t a, b, r;                      /* 4 little-endian 64-bit limbs */
-slop_fe_mul(&a, &b, &r);
-slop_fe_set_modulus(&n);                /* any odd modulus, e.g. a group order */
-slop_fe_pow(&a, &e, &r);
-```
-
-**Ed25519 verify** (`slop_ed25519_verify(pub, msg, len, sig)`): RFC
-8032 verify. The field ops run on the field unit and SHA-512(R‖A‖M)
-runs on the streaming engine. It returns `SLOP_ED25519_OK` or a
-reason (`_BAD_KEY`, `_BAD_S`, `_MISMATCH`). One verify takes about 7.4M
-cycles (`ed25519_verify`). secp256k1 ECDSA verify over the same field
-unit is in `sw/soc-tests/crypto_soc_test.c`; it is not in the SDK yet.
+The hash and field engine at `0x2000_0000`, with its `slop_sha256()`,
+`slop_hash()`, `slop_fe_*()` and `slop_ed25519_verify()` calls, was
+removed on 2026-12-26. Programs that need it still run on FPGA image
+`agfi-001832f8948ac0d11` with the SDK from release
+`slop-linux-f2-2026-12-26`.
 
 ## 10. Interrupts and the timer
 
@@ -678,11 +638,8 @@ benchmarks in `sw/bench/`) runs and validates such programs; see
   before executing them. The fence writes back the whole D$ (256+
   cycles) and invalidates the I$.
 - **Devices are uncached and slow next to the core:** each MMIO access
-  is a single bus round trip (one 32-bit register per access on the
-  accelerator). The SHA-256 driver spends far more time on register
-  traffic than in the hash core.
-- **DMA:** the accelerator has no DMA. Data moves through MMIO stores,
-  so cache coherence is never an issue.
+  is a single bus round trip. No device has DMA, so cache coherence is
+  never an issue.
 - **Clock on F2:** the F2 core clock is **100 MHz**, with `mtime` at the
   same rate. Divide cycle counts by 100e6 for seconds. AFIs before
   2026-12-26 run at 62.5 MHz; `slop_host` prints the core clock of the
@@ -710,14 +667,11 @@ which PASS was printed, including startup and UART output.
 |---|---|---|---|
 | [`hello`](../sw/examples/hello/hello.c) | UART, `misa` (RV64 IMAFDC+V present), exact `instret` of a known loop (2N+2), cycles ≥ instructions, `mtime` tracks `mcycle` | 1000-iteration loop: 2,002 instructions, 8,037 cycles | 56k |
 | [`timer_irq`](../sw/examples/timer_irq/timer_irq.c) | CLINT timer: pending but not taken while masked, exactly 10 periodic interrupts while sleeping in `wfi`, none after `slop_timer_off()`, one `msip` software interrupt | latency ~206 cycles, 10 ticks in 18,312 cycles (9 × 2000 period) | 51k |
-| [`sha256_accel`](../sw/examples/sha256_accel/sha256_accel.c) | SHA-256: FIPS vectors in software (C and Zknh), accelerator == known answers, accelerator == software for every length 0..55, 4-block software vs hashlib, 56 bytes rejected | 55 B: accel 3,688 / C 16,271 / Zknh 12,484 cycles | 1.4M |
-| [`hash_stream`](../sw/examples/hash_stream/hash_stream.c) | streaming engine: SHA-512 at 9 lengths around the block size, SHA3-256 at 7 lengths around the rate (vs hashlib), FIPS "abc", piecewise == one-shot, SHAKE256 300-byte output | 1000 B: SHA-512 7.3 cycles/B, SHA3-256 5.8 cycles/B | 277k |
-| [`ed25519_verify`](../sw/examples/ed25519_verify/ed25519_verify.c) | `slop_ed25519_verify()` on RFC 8032 TEST 2: accept; changed message rejected; S ≥ L rejected | 7.4M cycles per verify | 14.9M |
+| [`sha256`](../sw/examples/sha256/sha256.c) | SHA-256 in plain C and with Zknh: FIPS vectors, 55 and 200 bytes vs hashlib, cycle counts for one block | 55 B: C 10,284 / Zknh 6,588 cycles | 199k |
 | [`vector_dot`](../sw/examples/vector_dot/vector_dot.c) | RVV intrinsics: VLEN = 512, int32 dot product == scalar for lengths 0..100 and 1000, vector byte copy at unaligned offsets with guard bytes intact | see [section 11](#11-vector-code) | 811k |
 | [`hbm_touch`](../sw/examples/hbm_touch/hbm_touch.c) | **F2 memory map only** ([section 8.1](#81-the-f2-memory-map-64-gib-ddr4-and-16-gib-hbm)): a bump allocator over HBM, 256 KiB written and read back at the start and end of HBM and in DDR4 at +32 GiB, no aliasing | `fpga_top_tb_f2`: ~190 cycles per line written, 180 read (simulated AXI timing, not F2 latency) | 5.37M (`fpga_top_tb_f2`, GCC 16.1; 6.15M with Ubuntu's GCC 13.2) |
 | [`fp_math`](../sw/examples/fp_math/fp_math.c) | correctly rounded `fsqrt.d`/`fsqrt.s`, Newton sqrt(2) within 1 ulp in ≤ 6 steps (takes 5), e from its series within 2 ulp, exact dot product, `fmadd` rounds once, `frm` round-up and the NX flag, conversions | 100-element dot: ~2.5k cycles | 47k |
 
 The starting point for your own code is `sw/sdk/template/`. For lower-level
-references, see `sw/soc-tests/` (secp256k1 ECDSA, Ed25519 with
-software SHA-512) and `sw/hash-tests/hash_soc_test.c` (raw register
-programming of the streaming hash engine).
+references, see `sw/soc-tests/cpu_soc_test.c` (SHA-256, AES-128 and X25519 without
+the SDK).

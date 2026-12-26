@@ -6,7 +6,7 @@ Two benchmarks share the implementations in this directory:
 
 | Benchmark | Work per region | `iterations` (default) | Harness metric |
 |---|---|---|---|
-| `sha256chain` | hash chain h<sub>i+1</sub> = H(h<sub>i</sub>), *N* hashes | *N* hashes (1024) | cycles/iter = cycles/hash; bytes/cycle (32 message bytes per hash, 64 for the SHA-512 chain) |
+| `sha256chain` | hash chain h<sub>i+1</sub> = H(h<sub>i</sub>), *N* hashes | *N* hashes (1024) | cycles/iter = cycles/hash; bytes/cycle (32 message bytes per hash) |
 | [`sha256chain_bulk`](../sha256chain_bulk/) | hash a buffer once | buffer size in KiB (64) | bytes/cycle (`bytes_per_iteration` 1024) |
 
 ```sh
@@ -24,10 +24,6 @@ The build needs `python3` (see *Validation*).
 | 0 | SHA-256, plain C | SHA-256 of the buffer, plain C |
 | 1 | SHA-256, C + Zknh | SHA-256 of the buffer, C + Zknh |
 | 2 | SHA-256, RVV ×16: 16 independent chains | SHA-256 of 16 equal segments, RVV ×16 |
-| 3 | SHA-256 on the accelerator, `slop_sha256_block()` | SHA-512 on the accelerator, `slop_hash()` |
-| 4 | SHA-256 on the accelerator, `slop_sha256()` | SHA3-256 on the accelerator, `slop_hash()` |
-| 5 | SHA-512 chain on the accelerator, `slop_hash()` | |
-| 6 | SHA3-256 chain on the accelerator, `slop_hash()` | |
 
 - **Plain C** ([`sha256_sw.c`](sha256_sw.c)): the FIPS 180-4 textbook
   form: a 64-word schedule array and eight working variables. GCC
@@ -69,17 +65,6 @@ The build needs `python3` (see *Validation*).
   - An empty `asm` barrier finishes words 0–7 before the second segment
     load. Without it, GCC issues both loads first and spills a register
     group with whole-register stores.
-- **Accelerator**: the SDK driver as shipped (`sw/sdk/lib/accel.c`).
-  - The SHA-256 engine compresses one block from the IV per start, with
-    no chaining. It can hash each 32-byte chain step, which is exactly
-    one padded block, but not a multi-block message. The bulk benchmark
-    therefore runs SHA-512 and SHA3-256 on the streaming engine, which
-    accepts 4 bytes per MMIO store and pads in hardware, and has no
-    SHA-256 accelerator region.
-  - `slop_sha256_block()` takes the chain step in word form: the 8
-    digest words are the next message words 0–7. `slop_sha256()` is
-    the byte API, which packs, pads and unpacks the bytes on every call.
-  - The SHA-512 chain hashes the whole 64-byte digest at each step.
 
 ## Build
 
@@ -95,20 +80,14 @@ image holds every implementation. The variant is `sdk`. The Makefiles add
   hash at offset 2 mod 4 and 6,753 at offset 0. Before the flag was
   added, the code linked before the function decided the offset, and
   that code changed with the iteration count.
-- The SDK's `slop_hash` chains gained the most: the SHA-512 chain took
-  43% more cycles before alignment (evidence:
-  `docs/evidence/perf-sha256chain-56-2026-10-22`).
 - With the flag, each region's code placement does not depend on the
   code linked before it.
-
-Each region is a single call: the accelerator loops are functions too.
 
 ## Inputs
 
 - **Chain seeds.** Byte *k* of lane *j*'s seed is (*k* + 17*j*) mod
-  256. The single chains start from lane 0's seed: bytes 0, 1, 2, …,
-  32 of them, or 64 for SHA-512.
-- **Bulk buffer.** The LCG of `sw/examples/hash_stream`:
+  256. The single chains start from lane 0's seed: bytes 0 to 31.
+- **Bulk buffer.** A linear congruential generator:
   *x* ← *x*·1103515245 + 12345 mod 2<sup>32</sup>, starting from
   *x* = 12345, and each byte is (*x* >> 16) & 0xff.
 - The buffer and the seeds are set up before the regions. Every region
@@ -127,19 +106,13 @@ calls `slop_fail()`.
    - **RVV.** All 16 lanes, with one- and two-block messages. At
      vl = 5, the tail lanes must be left untouched. At vl = 3, the RVV
      chain must equal the plain-C chain.
-   - **Accelerator, SHA-256.** `""` and `"abc"`, through `slop_sha256()`
-     and `slop_sha256_block()`. These are one-block messages only (see
-     above).
-   - **Accelerator, SHA-512 (FIPS 180-4).** `"abc"` and the 896-bit
-     message.
-   - **Accelerator, SHA3-256 (FIPS 202).** `""` and `"abc"`.
 2. **Results, after each region.** Every final chain value or digest is
    compared with Python `hashlib` (OpenSSL). That includes the 16 lane
-   values and the SHA-512 and SHA3-256 results. The expected values come
+   values. The expected values come
    from [`gen_kat.py`](gen_kat.py), which the Makefile runs at build
    time for the image's *N* or buffer size (`$(OUT)/*_kat_<n>.h`), so
    `ITER=` overrides are checked too.
-3. **Harness `expect` lines.** The three KAT lines and
+3. **Harness `expect` lines.** The KAT line and
    `SHA256CHAIN CHECK OK hashes=<N>` (or
    `SHA256CHAIN_BULK CHECK OK kib=<K>`).
 
@@ -148,16 +121,12 @@ calls `slop_fail()`.
 Each region prints the harness's `SLOP PERF` line and a `RESULT` line
 with:
 - cycles per hash (or per KiB);
-- bytes/cycle, counting 32 message bytes per SHA-256 or SHA3-256 hash
-  and 64 per SHA-512 hash;
+- bytes/cycle, counting 32 message bytes per hash;
 - hashes/s (or KiB/s) at 62.5 MHz (F2 today) and at 100 MHz (target).
 
 On hardware, where only `mcycle`/`minstret` exist, this is the
 measurement. Measured numbers are kept in `docs/evidence/`, not here.
 
-`sha256chain` mixes 32- and 64-byte messages, so its `bench.json`
-gives the SHA-512 region its own `bytes_per_iteration` (64; the bench's
-is 32). The harness's bytes/cycle then matches the `RESULT` lines. The
-SHA-256 regions declare plain C (region 0) as their `baseline`, so
+The SHA-256 regions declare plain C (region 0) as their `baseline`, so
 `report.md` lists their speedups over it; `sha256chain_bulk` does the
 same for Zknh and RVV.

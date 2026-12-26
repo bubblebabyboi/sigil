@@ -1,12 +1,10 @@
 {
   "name": "sha256chain_bulk",
-  "description": "Bulk hashing of a 64 KiB buffer (#10): SHA-256 plain C, Zknh, RVV multi-buffer x16 (16 segments), accelerator SHA-512 and SHA3-256 (streaming engine)",
+  "description": "Bulk hashing of a 64 KiB buffer (#10): SHA-256 plain C, Zknh, RVV multi-buffer x16 (16 segments)",
   "iterations": 64,
   "max_cycles": 200000000,
   "expect": [
     "KAT FIPS 180-4 SHA-256 OK: C, Zknh, RVV x16",
-    "KAT FIPS 180-4 SHA-256 OK: accelerator",
-    "KAT FIPS 180-4 SHA-512 / FIPS 202 SHA3-256 OK: accelerator",
     "SHA256CHAIN_BULK CHECK OK kib={iterations}"
   ],
   "metrics": ["bytes_per_cycle"],
@@ -15,9 +13,7 @@
   "regions": {
     "0": "sha256 plain C",
     "1": {"label": "sha256 Zknh", "baseline": 0},
-    "2": {"label": "sha256 RVV x16 (16 segments)", "baseline": 0},
-    "3": "sha512 accel slop_hash",
-    "4": "sha3-256 accel slop_hash"
+    "2": {"label": "sha256 RVV x16 (16 segments)", "baseline": 0}
   },
   "variants": {
     "sdk": {

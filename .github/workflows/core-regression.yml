@@ -1,7 +1,6 @@
 name: In-house core regression
 
-# Issue #28: exercise the in-house core (not just the crypto
-# macro) in CI. Fast jobs run on push/PR; the ACT generation
+# Issue #28: exercise the in-house core in CI. Fast jobs run on push/PR; the ACT generation
 # job is weekly/manual only because Sail-side generation is
 # the slow part. Full ACT (1872 vector ELFs) and the Linux
 # boot remain local/manual gates.
@@ -55,12 +54,12 @@ jobs:
           verilator --version
           riscv64-unknown-elf-gcc --version
 
-      - name: Run unit TBs (incl. crypto KATs)
+      - name: Run unit TBs
         shell: bash
         run: |
           set -o pipefail
           make -C sim alu muldiv muldiv_mc decoder regfile csr mmu fpu \
-            bext rvc vec icache dcache crypto 2>&1 | tee build-ci-unit.log
+            bext rvc vec icache dcache 2>&1 | tee build-ci-unit.log
           grep -E "TB PASS" build-ci-unit.log >> "$GITHUB_STEP_SUMMARY"
 
       - name: Run directed-asm core harness

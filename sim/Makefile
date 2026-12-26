@@ -10,7 +10,6 @@
 
 ROOT   := ..
 RTL    := $(ROOT)/rtl/core
-CRYPTO := $(ROOT)/rtl/crypto
 BUILD  := $(ROOT)/build/sim
 OBJ    := $(BUILD)/obj
 
@@ -89,7 +88,7 @@ TESTS    := rv64i_directed rv64m_directed md_directed md_irq_directed md_kill_di
             irq_mie_io_sweep_directed fs_dirty_load_directed spec_fetch_io_directed
 
 .PHONY: all alu muldiv muldiv_mc decoder regfile csr plic mmu fpu fpu-ds1 bext rvc vec vec-xinit icache dcache core core-ds1 core-xinit sw coverage clean riscv-tests riscv-dv \
-        crypto sha256 sha512 keccak ecfield cryptotop hashstream sochash core-mdcomb srammacro directed-bins \
+        core-mdcomb srammacro directed-bins \
         axibridge fpgatop-quick fpgatop-f2-quick fpgatop fpgatop-rvtests fpgatop-hello \
         fpgaocl-quick fpgaocl examples examples-bins fpgatop-examples fpgatop-f2-examples
 all: alu muldiv muldiv_mc decoder regfile csr plic mmu fpu fpu-ds1 bext rvc vec vec-xinit icache dcache core core-ds1 core-mdcomb core-xinit srammacro axibridge fpgatop-quick fpgatop-f2-quick fpgatop-f2-examples fpgaocl-quick \
@@ -353,70 +352,6 @@ $(BUILD)/icache_tb: $(ROOT)/tb/cpp/icache_tb.cpp $(ROOT)/tb/cpp/mbus_model.h $(C
 icache: $(BUILD)/icache_tb
 	cd $(BUILD) && COV_FILE=cov_icache.dat ./icache_tb
 
-## ---- Crypto accelerator KATs (issue #19) --------------------------------
-$(BUILD)/sha256_tb: $(ROOT)/tb/cpp/sha256_tb.cpp $(CRYPTO)/sha256_block.sv | $(BUILD) $(OBJ)
-	$(VERILATOR) $(VFLAGS) $(OBJ)/sha256 --top-module sha256_block \
-	  -o $(abspath $(BUILD)/sha256_tb) $(CRYPTO)/sha256_block.sv \
-	  $(abspath $(ROOT)/tb/cpp/sha256_tb.cpp)
-
-sha256: $(BUILD)/sha256_tb
-	cd $(BUILD) && COV_FILE=cov_sha256.dat ./sha256_tb
-
-$(BUILD)/sha512_tb: $(ROOT)/tb/cpp/sha512_tb.cpp $(CRYPTO)/sha512_block.sv | $(BUILD) $(OBJ)
-	$(VERILATOR) $(VFLAGS) $(OBJ)/sha512 --top-module sha512_block \
-	  -o $(abspath $(BUILD)/sha512_tb) $(CRYPTO)/sha512_block.sv \
-	  $(abspath $(ROOT)/tb/cpp/sha512_tb.cpp)
-
-sha512: $(BUILD)/sha512_tb
-	cd $(BUILD) && COV_FILE=cov_sha512.dat ./sha512_tb
-
-$(BUILD)/keccak_tb: $(ROOT)/tb/cpp/keccak_tb.cpp $(CRYPTO)/keccak_f1600.sv | $(BUILD) $(OBJ)
-	$(VERILATOR) $(VFLAGS) $(OBJ)/keccak --top-module keccak_f1600 \
-	  -o $(abspath $(BUILD)/keccak_tb) $(CRYPTO)/keccak_f1600.sv \
-	  $(abspath $(ROOT)/tb/cpp/keccak_tb.cpp)
-
-keccak: $(BUILD)/keccak_tb
-	cd $(BUILD) && COV_FILE=cov_keccak.dat ./keccak_tb
-
-$(BUILD)/ec_field_tb: $(ROOT)/tb/cpp/ec_field_tb.cpp $(CRYPTO)/ec_field.sv | $(BUILD) $(OBJ)
-	$(VERILATOR) $(VFLAGS) $(OBJ)/ecfield --top-module ec_field \
-	  -o $(abspath $(BUILD)/ec_field_tb) $(CRYPTO)/ec_field.sv \
-	  $(abspath $(ROOT)/tb/cpp/ec_field_tb.cpp)
-
-ecfield: $(BUILD)/ec_field_tb
-	cd $(BUILD) && COV_FILE=cov_ecfield.dat ./ec_field_tb
-
-CRYPTO_TOP_RTL := $(CRYPTO)/sha256_block.sv $(CRYPTO)/sha512_block.sv \
-                  $(CRYPTO)/keccak_f1600.sv $(CRYPTO)/slop_hash_stream.sv \
-                  $(CRYPTO)/ec_field.sv $(CRYPTO)/slop_crypto_top.sv
-$(BUILD)/crypto_top_tb: $(ROOT)/tb/cpp/crypto_top_tb.cpp \
-                     $(CRYPTO_TOP_RTL) | $(BUILD) $(OBJ)
-	$(VERILATOR) $(VFLAGS) $(OBJ)/cryptotop --top-module slop_crypto_top \
-	  -o $(abspath $(BUILD)/crypto_top_tb) $(CRYPTO_TOP_RTL) \
-	  $(abspath $(ROOT)/tb/cpp/crypto_top_tb.cpp)
-
-cryptotop: $(BUILD)/crypto_top_tb
-	cd $(BUILD) && COV_FILE=cov_cryptotop.dat ./crypto_top_tb
-
-# Streaming SHA-512 / SHA3-256 / Keccak-256 / SHAKE256 through the
-# AXI-Lite top (issue #6). Vectors are generated at build time from
-# Python hashlib + the in-repo Keccak-256 sponge (sw/hash_kat.py).
-$(BUILD)/hash_stream_kats.h: $(ROOT)/sw/hash_kat.py $(ROOT)/sw/golden.py | $(BUILD)
-	python3 $(ROOT)/sw/hash_kat.py --header $@
-
-$(BUILD)/hash_stream_tb: $(ROOT)/tb/cpp/hash_stream_tb.cpp \
-                     $(BUILD)/hash_stream_kats.h \
-                     $(CRYPTO_TOP_RTL) | $(BUILD) $(OBJ)
-	$(VERILATOR) $(VFLAGS) $(OBJ)/hashstream --top-module slop_crypto_top \
-	  -CFLAGS -I$(abspath $(BUILD)) \
-	  -o $(abspath $(BUILD)/hash_stream_tb) $(CRYPTO_TOP_RTL) \
-	  $(abspath $(ROOT)/tb/cpp/hash_stream_tb.cpp)
-
-hashstream: $(BUILD)/hash_stream_tb
-	cd $(BUILD) && COV_FILE=cov_hashstream.dat ./hash_stream_tb
-
-crypto: sha256 sha512 keccak ecfield cryptotop hashstream
-
 ## ---- Core harness + directed software ---------------------------------
 # core_tb cacheability: [0, 0x1000_0000) (directed tests at PA 0)
 # plus the default DRAM window at 0x8000_0000 (ELF tests).
@@ -451,16 +386,12 @@ soc: $(BUILD)/soc_tb $(ROOT)/build/linux/boot_stub.bin $(ROOT)/build/linux/s_hel
 
 ## ---- RTL SoC harness (synthesizable SoC, issue #4) ---------------------
 SOCDIR    := $(ROOT)/rtl/soc
-HASH_RTL  := $(CRYPTO)/sha512_block.sv $(CRYPTO)/keccak_f1600.sv \
-             $(CRYPTO)/slop_hash_stream.sv
-SOC_RTL   := $(CPU_RTL) $(CRYPTO)/sha256_block.sv $(HASH_RTL) \
-             $(CRYPTO)/ec_field.sv $(CRYPTO)/slop_crypto_top.sv \
+SOC_RTL   := $(CPU_RTL) \
              $(SOCDIR)/slop_clint.sv $(SOCDIR)/slop_plic.sv \
              $(SOCDIR)/slop_uart16550.sv \
              $(SOCDIR)/slop_bootrom.sv \
              $(SOCDIR)/slop_test_finisher.sv \
              $(SOCDIR)/slop_rtc_goldfish.sv \
-             $(SOCDIR)/slop_crypto_bridge.sv \
              $(SOCDIR)/slop_soc_fabric.sv \
              $(SOCDIR)/slop_soc_top.sv
 # Absolute: recipes below cd into $(BUILD), where ROOT-relative paths break.
@@ -473,47 +404,23 @@ $(BUILD)/soc_rtl_tb: $(ROOT)/tb/cpp/soc_rtl_tb.cpp $(ROOT)/tb/cpp/mbus_model.h $
 	  -o $(abspath $(BUILD)/soc_rtl_tb) $(SOC_RTL) \
 	  $(abspath $(ROOT)/tb/cpp/soc_rtl_tb.cpp)
 
-SOCFW_DEPS := $(ROOT)/sw/soc-tests/crt.S $(ROOT)/sw/soc-tests/link.ld \
-  $(ROOT)/sw/soc-tests/soc_crypto_drv.h $(ROOT)/sw/slop_crypto.h
-
-# crypto_soc_test: SHA-256 + secp256k1 ECDSA verify (+ tamper).
-# ed25519_soc_test: Ed25519 verify of the RFC 8032 vectors (+ tamper),
-# SHA-512 in software on the core. Both: field ops on the accelerator.
-$(SOCFW)/%.bin: $(ROOT)/sw/soc-tests/%.c $(SOCFW_DEPS)
+# cpu_soc_test: SHA-256, AES-128 and X25519 on the CPU, known answers.
+$(SOCFW)/cpu_soc_test.bin: $(ROOT)/sw/soc-tests/cpu_soc_test.c \
+		$(ROOT)/sw/soc-tests/crt.S $(ROOT)/sw/soc-tests/link.ld
 	mkdir -p $(SOCFW)
-	$(RISCV_GCC) -march=rv64imafdc -mabi=lp64 -mcmodel=medany \
-	  -nostdlib -ffreestanding -fno-builtin -O1 \
+	$(RISCV_GCC) -march=rv64imafdc_zkne_zknd_zknh -mabi=lp64 -mcmodel=medany \
+	  -nostdlib -ffreestanding -fno-builtin -O2 -mstrict-align \
+	  -fno-tree-loop-distribute-patterns \
 	  -T $(ROOT)/sw/soc-tests/link.ld \
-	  $(ROOT)/sw/soc-tests/crt.S $< -o $(SOCFW)/$*.elf
-	$(RISCV_OBJCOPY) -O binary $(SOCFW)/$*.elf $@
+	  $(ROOT)/sw/soc-tests/crt.S $< -o $(SOCFW)/cpu_soc_test.elf
+	$(RISCV_OBJCOPY) -O binary $(SOCFW)/cpu_soc_test.elf $@
 
-# Both firmware images on the RTL SoC. SOCRTL_ARGS=--no-cache runs
-# them with the L1 caches off.
+# SOCRTL_ARGS=--no-cache runs it with the L1 caches off.
 SOCRTL_ARGS ?=
-SOC_CRYPTO_FW := crypto_soc_test ed25519_soc_test
-socrtl: $(BUILD)/soc_rtl_tb $(addprefix $(SOCFW)/,$(addsuffix .bin,$(SOC_CRYPTO_FW)))
-	cd $(BUILD) && for fw in $(SOC_CRYPTO_FW); do \
-	  ./soc_rtl_tb 400000000 $(CORE_RAND_ARGS) $(SOCRTL_ARGS) \
-	    --load 0x80000000=$(abspath $(SOCFW))/$$fw.bin \
-	    --exit-string "SOC CRYPTO PASS" || exit 1; \
-	done
-
-# Streaming hash engine on the RTL SoC (issue #6); shares the
-# soc-tests startup code and link script.
-$(SOCFW)/hash_soc_test.bin: $(ROOT)/sw/hash-tests/hash_soc_test.c \
-		$(ROOT)/sw/soc-tests/crt.S $(ROOT)/sw/soc-tests/link.ld \
-		$(ROOT)/sw/slop_crypto.h
-	mkdir -p $(SOCFW)
-	$(RISCV_GCC) -march=rv64imafdc -mabi=lp64 -mcmodel=medany \
-	  -nostdlib -ffreestanding -fno-builtin -O1 \
-	  -T $(ROOT)/sw/soc-tests/link.ld \
-	  $(ROOT)/sw/soc-tests/crt.S $< -o $(SOCFW)/hash_soc_test.elf
-	$(RISCV_OBJCOPY) -O binary $(SOCFW)/hash_soc_test.elf $@
-
-sochash: $(BUILD)/soc_rtl_tb $(SOCFW)/hash_soc_test.bin
-	cd $(BUILD) && ./soc_rtl_tb 50000000 $(CORE_RAND_ARGS) \
-	  --load 0x80000000=$(abspath $(SOCFW))/hash_soc_test.bin \
-	  --exit-string "SOC HASH PASS"
+socrtl: $(BUILD)/soc_rtl_tb $(SOCFW)/cpu_soc_test.bin
+	cd $(BUILD) && ./soc_rtl_tb 50000000 $(CORE_RAND_ARGS) $(SOCRTL_ARGS) \
+	  --load 0x80000000=$(SOCFW)/cpu_soc_test.bin \
+	  --exit-string "SOC CPU PASS"
 
 ## ---- SDK example programs (sw/examples, sw/sdk) -----------------------
 # Each example is self-checking and ends with "SLOP TEST PASS <name>"
@@ -524,7 +431,7 @@ sochash: $(BUILD)/soc_rtl_tb $(SOCFW)/hash_soc_test.bin
 # line, a trap or EXAMPLE_MAX_CYCLES without PASS fails the target.
 # Independent per-example targets, so `make -j` runs them in parallel.
 # Logs: build/examples/<name>.log.
-EXAMPLES     := hello timer_irq sha256_accel hash_stream ed25519_verify vector_dot fp_math
+EXAMPLES     := hello timer_irq sha256 vector_dot fp_math
 # Examples that need the F2 memory map (DDR4 64 GiB + HBM 16 GiB): built
 # by examples-bins, run on fpga_top_tb_f2 (fpgatop-f2-examples), not on
 # the 128 MiB window of soc_rtl_tb / fpga_top_tb.
@@ -628,14 +535,12 @@ $(SOCFW)/f2_%.bin: $(ROOT)/sw/fpga-tests/f2_%.c \
 # are tens of core cycles; seeded random backpressure on every
 # channel).
 FPGA_AXI_ARGS ?= --axi-lat 8:40 --axi-gap 2 --axi-ready 70
-FPGA_FW := $(addprefix $(SOCFW)/,fpga_smoke_test.bin hash_soc_test.bin \
-             $(addsuffix .bin,$(SOC_CRYPTO_FW)))
+FPGA_FW := $(addprefix $(SOCFW)/,fpga_smoke_test.bin cpu_soc_test.bin)
 # fpgatop-quick is part of `all` (core-test, ~1.5 min): the smoke
 # test on 64- and 512-bit AXI (a SoC reset mid-traffic, then two
-# full runs with a SoC reset between them) and sochash through the
-# FPGA top. fpgatop adds both crypto images (64-bit AXI) and
-# crypto_soc_test on 512-bit AXI (~4 min in all; the crypto images
-# run ~28M cycles each) and every SDK example (fpgatop-examples, ~45 s).
+# full runs with a SoC reset between them) and cpu_soc_test through the
+# FPGA top. fpgatop adds cpu_soc_test on 512-bit AXI and every SDK
+# example (fpgatop-examples).
 # fpgatop-rvtests / fpgatop-hello are separate. `all` (core-test) runs
 # the SDK examples on soc_rtl_tb (~35 s) and hello + timer_irq through
 # the FPGA top (a few seconds).
@@ -647,17 +552,17 @@ fpgatop-quick: $(BUILD)/fpga_top_tb $(BUILD)/fpga_top_tb_w512 $(FPGA_FW)
 	    --exit-string "FPGA SMOKE PASS" || exit 1; \
 	done
 	cd $(BUILD) && ./fpga_top_tb 50000000 $(FPGA_AXI_ARGS) --engine-test \
-	  --load 0x80000000=$(SOCFW)/hash_soc_test.bin --exit-string "SOC HASH PASS"
+	  --load 0x80000000=$(SOCFW)/cpu_soc_test.bin --exit-string "SOC CPU PASS"
 
 # The F2 map (fpgatop-f2-quick is in `all`): memory engine across 4 GiB
 # and the DDR4/HBM boundary; f2_platform_test with the TX FIFO drained
 # slowly (back-pressure, every burst byte checked), then with an
 # out-of-window read (error capture), a fail code and a reboot through
-# the finisher (the pmem-window image kept across it); sochash on the 80 GiB window; f2_memtest with a 16 MiB
+# the finisher (the pmem-window image kept across it); cpu_soc_test on the 80 GiB window; f2_memtest with a 16 MiB
 # stride (mailbox) over all of DDR4 and HBM.
 F2_RTC_NS := 1761091200000000000
 F2_MAILBOX := 0x80080000
-fpgatop-f2-quick: $(BUILD)/fpga_top_tb_f2 $(SOCFW)/f2_platform_test.bin $(SOCFW)/hash_soc_test.bin \
+fpgatop-f2-quick: $(BUILD)/fpga_top_tb_f2 $(SOCFW)/f2_platform_test.bin $(SOCFW)/cpu_soc_test.bin \
 		$(SOCFW)/f2_memtest.bin
 	cd $(BUILD) && ./fpga_top_tb_f2 20000000 $(FPGA_AXI_ARGS) --engine-test --rtc-ns $(F2_RTC_NS) \
 	  --uart-pop 3 --check-bursts 64 --finisher \
@@ -673,7 +578,7 @@ fpgatop-f2-quick: $(BUILD)/fpga_top_tb_f2 $(SOCFW)/f2_platform_test.bin $(SOCFW)
 	  --poke $(F2_MAILBOX)=0x202 --load 0xC80000000=$(SOCFW)/f2_pmem_marker.bin \
 	  --load 0x80000000=$(SOCFW)/f2_platform_test.bin --fail-string "F2 PLATFORM FAIL"
 	cd $(BUILD) && ./fpga_top_tb_f2 50000000 $(FPGA_AXI_ARGS) \
-	  --load 0x80000000=$(SOCFW)/hash_soc_test.bin --exit-string "SOC HASH PASS"
+	  --load 0x80000000=$(SOCFW)/cpu_soc_test.bin --exit-string "SOC CPU PASS"
 	cd $(BUILD) && ./fpga_top_tb_f2 200000000 $(FPGA_AXI_ARGS) --finisher --poke $(F2_MAILBOX)=0x0618 \
 	  --load 0x80000000=$(SOCFW)/f2_memtest.bin --fail-string "F2 MEMTEST FAIL"
 # SDK examples through the FPGA top (64-bit AXI, DDR-like latency):
@@ -706,12 +611,8 @@ fpgatop-f2-examples: $(addprefix fpgatop-f2-example-,$(F2_EXAMPLES))
 	@echo "ALL $(words $(F2_EXAMPLES)) F2-MAP EXAMPLES PASS on fpga_top_tb_f2"
 
 fpgatop: fpgatop-quick fpgatop-examples
-	cd $(BUILD) && for fw in $(SOC_CRYPTO_FW); do \
-	  ./fpga_top_tb 400000000 $(FPGA_AXI_ARGS) \
-	    --load 0x80000000=$(SOCFW)/$$fw.bin --exit-string "SOC CRYPTO PASS" || exit 1; \
-	done
 	cd $(BUILD) && ./fpga_top_tb_w512 400000000 $(FPGA_AXI_ARGS) \
-	  --load 0x80000000=$(SOCFW)/crypto_soc_test.bin --exit-string "SOC CRYPTO PASS"
+	  --load 0x80000000=$(SOCFW)/cpu_soc_test.bin --exit-string "SOC CPU PASS"
 
 # Upstream riscv-tests (ELFs from `make riscv-tests`) through the
 # FPGA top with the L1 caches off, so every access -- including the
@@ -739,19 +640,17 @@ $(BUILD)/fpga_ocl_tb: $(ROOT)/tb/cpp/fpga_ocl_tb.cpp $(AXI_TB_H) $(FPGA_OCL_RTL)
 	$(VERILATOR) $(VFLAGS_FAST) $(OBJ)/fpgaocl --top-module slop_fpga_ocl \
 	  -CFLAGS -I$(abspath $(ROOT)/tb/cpp) \
 	  -o $(abspath $@) $(FPGA_OCL_RTL) $(abspath $(ROOT)/tb/cpp/fpga_ocl_tb.cpp)
-# fpgaocl-quick (in `all`): register map, cycle counter, sochash run to
+# fpgaocl-quick (in `all`): register map, cycle counter, cpu_soc_test run to
 # its pass string with the UART drained over OCL, re-hold. fpgaocl adds
-# the smoke test (virtual-UART RX line pushed over OCL) and crypto.
-fpgaocl-quick: $(BUILD)/fpga_ocl_tb $(SOCFW)/hash_soc_test.bin
+# the smoke test (virtual-UART RX line pushed over OCL).
+fpgaocl-quick: $(BUILD)/fpga_ocl_tb $(SOCFW)/cpu_soc_test.bin
 	cd $(BUILD) && ./fpga_ocl_tb 50000000 $(FPGA_AXI_ARGS) \
-	  --load 0x80000000=$(SOCFW)/hash_soc_test.bin --exit-string "SOC HASH PASS"
+	  --load 0x80000000=$(SOCFW)/cpu_soc_test.bin --exit-string "SOC CPU PASS"
 fpgaocl: fpgaocl-quick $(FPGA_FW)
 	cd $(BUILD) && ./fpga_ocl_tb 100000000 $(FPGA_AXI_ARGS) \
 	  --load 0x80000000=$(SOCFW)/fpga_smoke_test.bin \
 	  --uart-in $(abspath $(ROOT)/sw/fpga-tests/fpga_smoke_uart_in.txt) \
 	  --exit-string "FPGA SMOKE PASS"
-	cd $(BUILD) && ./fpga_ocl_tb 400000000 $(FPGA_AXI_ARGS) \
-	  --load 0x80000000=$(SOCFW)/crypto_soc_test.bin --exit-string "SOC CRYPTO PASS"
 
 $(BUILD)/%.bin: $(ROOT)/sw/core-tests/%.S $(ROOT)/sw/core-tests/link.ld | $(BUILD)
 	$(RISCV_GCC) $(SWFLAGS) $< -o $(BUILD)/$*.elf
@@ -850,7 +749,7 @@ core-xinit: $(BUILD)/core_tb_xinit $(addprefix $(BUILD)/,$(addsuffix .bin,$(TEST
 # the real cache geometry) and the RTL SoC on each macro family's
 # behavioural models (which, like the real macros, do not hold read
 # data) and rerun the vector TB, every directed core test (random bus
-# latency) and the SoC crypto firmware, so the wrappers (masks,
+# latency) and the SoC firmware check, so the wrappers (masks,
 # selects, half select, read capture) are checked bit-exactly.
 # The sky130 builds use the sky130 SoC configuration (registered SRAM
 # outputs, SRAM_OREG, and the cache geometry in
@@ -928,7 +827,7 @@ srammacro: $(addprefix $(BUILD)/vec_tb_,$(SRAM_MACROS)) $(addprefix $(BUILD)/cor
            $(addprefix $(BUILD)/soc_rtl_tb_,$(SRAM_MACROS)) \
            $(BUILD)/dcache_tb_oreg $(BUILD)/icache_tb_oreg \
            $(BUILD)/dcache_tb_fpga $(BUILD)/icache_tb_fpga \
-           $(addprefix $(BUILD)/,$(addsuffix .bin,$(TESTS))) $(SOCFW)/crypto_soc_test.bin
+           $(addprefix $(BUILD)/,$(addsuffix .bin,$(TESTS))) $(SOCFW)/cpu_soc_test.bin
 	cd $(BUILD) && for c in dcache icache; do \
 	  COV_FILE=nocov_$${c}_oreg.dat ./$${c}_tb_oreg > srammacro.log 2>&1 || { cat srammacro.log; exit 1; }; \
 	  tail -1 srammacro.log | sed "s/$$/ [SRAM_OREG]/"; \
@@ -942,8 +841,8 @@ srammacro: $(addprefix $(BUILD)/vec_tb_,$(SRAM_MACROS)) $(addprefix $(BUILD)/cor
 	    > srammacro_core_$$m.log 2>&1 || { tail -40 srammacro_core_$$m.log; exit 1; }; \
 	  echo "CORE TB PASS: $$(grep -c 'CORE TB PASS' srammacro_core_$$m.log) directed runs, 0 FAIL [SRAM macro $$m]"; \
 	  ./soc_rtl_tb_$$m 400000000 $(CORE_RAND_ARGS) \
-	    --load 0x80000000=$(abspath $(SOCFW))/crypto_soc_test.bin \
-	    --exit-string "SOC CRYPTO PASS" > srammacro.log 2>&1 || { tail -20 srammacro.log; exit 1; }; \
+	    --load 0x80000000=$(abspath $(SOCFW))/cpu_soc_test.bin \
+	    --exit-string "SOC CPU PASS" > srammacro.log 2>&1 || { tail -20 srammacro.log; exit 1; }; \
 	  tail -1 srammacro.log | sed "s/$$/ [SRAM macro $$m]/"; \
 	done
 

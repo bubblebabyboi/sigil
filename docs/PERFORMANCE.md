@@ -26,7 +26,12 @@ of each run. Figures come in three kinds:
 - **Estimate** figures are arithmetic on the measured counters, under
   an assumption stated next to them.
 
-Nothing in §14 has been built.
+From §14, 64-bit fetch and branch prediction are built (#128, #130).
+
+The hash and field engine ("accelerator") was removed on 2026-12-26.
+Its rows in §11–14 are kept as the record of what was measured;
+`sha256chain` and `sha256chain_bulk` now cover plain C, Zknh and RVV
+only.
 
 ## Contents
 
@@ -472,8 +477,8 @@ moved.
 | [`coremark`](../sw/bench/coremark/README.md) | EEMBC CoreMark 1.0, unmodified upstream source at a pinned commit, fetched and sha256/md5-checked into the git-ignored `third_party/coremark` (network on first build). Timed region = CoreMark's `iterate()`; `portable_fini` checks every CRC against references. `-O2`. | CoreMark/MHz | `scalar` (the headline, same `-march` as Dhrystone's), `sdk` (with V), `validation` (seeds `0x3415`, EEMBC run rule 2). |
 | [`kernels`](../sw/bench/kernels/README.md) | 13 vector/FP kernels (int/fp add, axpy, dot, memcpy/memset, 32×32 gemm, FIR, int8/int16 MAC), each as portable C and as RVV intrinsics, checked bit for bit against a scalar reference and a host known answer. Regions `10k` (C), `10k+1` (RVV), `10k+2` (RVV e8). | work/cycle, RVV speedup over C (plus `kernels_report.py`) | `scalar`: C without V, `-O2`. `autovec`: the same C with V at `-O3` (GCC auto-vectorization). |
 | [`micro_pipe`, `micro_units`, `micro_dmem`, `micro_imem`, `micro_vec`](../sw/bench/micro_common/README.md) | Calibration microbenchmarks: one mechanism per region, assembly kernels running exactly `iterations` operations, results checked in C. Pipeline/branches/load-use/CSR; M unit and FPU latency and throughput; D$ working-set and stream sweeps; I$ footprint sweep; vector ops versus VL. | cycles per operation, net of the `empty` window region (plus `micro_table.py`) | `default`: C for the scalar `-march`; `micro_vec`'s assembly enables V itself |
-| [`sha256chain`](../sw/bench/sha256chain/README.md) | SHA-256 hash chain (#10): plain C, Zknh, RVV ×16 multi-buffer, the accelerator (block and byte APIs), plus SHA-512 and SHA3-256 chains on the accelerator. FIPS 180-4/202 known answers first; every result checked against Python `hashlib`. Functions 64-byte aligned. | cycles/hash, bytes/cycle (64-byte messages for SHA-512), speedup over plain C | `sdk` |
-| [`sha256chain_bulk`](../sw/bench/sha256chain_bulk/README.md) | Hashing one 64 KiB buffer: SHA-256 plain C, Zknh, RVV ×16 (16 segments), accelerator SHA-512 and SHA3-256. Same checks. | bytes/cycle, speedup over plain C | `sdk` |
+| [`sha256chain`](../sw/bench/sha256chain/README.md) | SHA-256 hash chain (#10): plain C, Zknh, RVV ×16 multi-buffer. FIPS 180-4 known answers first; every result checked against Python `hashlib`. Functions 64-byte aligned. | cycles/hash, bytes/cycle, speedup over plain C | `sdk` |
+| [`sha256chain_bulk`](../sw/bench/sha256chain_bulk/README.md) | Hashing one 64 KiB buffer: SHA-256 plain C, Zknh, RVV ×16 (16 segments). Same checks. | bytes/cycle, speedup over plain C | `sdk` |
 
 ## 10. Running on F2 hardware
 
@@ -918,6 +923,9 @@ what removing that bubble would save. The front-end model and the
 Issue [#10](https://github.com/bubblebabyboi/slopcore/issues/10) asks
 where hashing throughput should live: on the scalar core, on the
 vector unit, or on the accelerator.
+
+The engine was removed on 2026-12-26, because Linux never used it and
+SSH and HTTPS do not need it. The comparison below is from before that.
 
 **Answer: on the accelerator, through its block API.** It takes 572
 cycles per hash. That is 17.3x plain C, 11.8x Zknh and 8.1x RVV ×16

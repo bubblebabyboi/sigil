@@ -11,17 +11,12 @@
  *   UART console: slop_putc / slop_puts / slop_printf (printf-lite)
  *   pass/fail convention: SLOP TEST PASS <name> / SLOP TEST FAIL <name>
  *   CSR, performance counter, CLINT timer and interrupt helpers
- *   crypto/hash accelerator driver (register map: sw/slop_crypto.h)
- *
- * Reference code, NOT constant-time: do not handle private keys with
- * it (docs/SPEC.md section 3, security note). */
+ */
 #ifndef SLOP_H
 #define SLOP_H
 
 #include <stddef.h>
 #include <stdint.h>
-
-#include "slop_crypto.h" /* sw/slop_crypto.h: accelerator register map */
 
 #ifdef __cplusplus
 extern "C" {
@@ -34,7 +29,6 @@ extern "C" {
 #define SLOP_CLINT_BASE   0x02000000UL
 #define SLOP_PLIC_BASE    0x0C000000UL
 #define SLOP_UART_BASE    0x10000000UL /* 16550, byte registers */
-/* SLOP_CRYPTO_BASE 0x2000_0000 comes from slop_crypto.h. */
 #define SLOP_RAM_BASE     0x80000000UL
 #define SLOP_RAM_SIZE     0x08000000UL /* 128 MiB (sim and F2) */
 
@@ -257,68 +251,6 @@ void *memmove(void *dst, const void *src, size_t n);
 int memcmp(const void *a, const void *b, size_t n);
 size_t strlen(const char *s);
 int strcmp(const char *a, const char *b);
-
-/* ------------------------------------------------------------------ */
-/* Crypto accelerator (0x2000_0000, docs/SPEC.md section 3)            */
-/* ------------------------------------------------------------------ */
-
-/* SHA-256 engine: one 512-bit block per start, from the IV, no
- * chaining. slop_sha256() pads in software, so it hashes messages of
- * up to 55 bytes (one block). Returns 0, or -1 if len > 55 (hash longer
- * messages in software, or use SHA-512 / SHA3 on the streaming engine).
- * The digest is in standard byte order. */
-#define SLOP_SHA256_MAX_LEN 55
-int slop_sha256(const void *msg, size_t len, uint8_t digest[32]);
-/* Raw block interface: 16 big-endian message words in, the 8 digest
- * words H0..H7 out (no padding added). */
-void slop_sha256_block(const uint32_t block[16], uint32_t h[8]);
-
-/* Streaming hash engine: arbitrary-length messages, padding in
- * hardware. mode: SLOP_HASH_SHA512 (64-byte digest), SLOP_HASH_SHA3_256,
- * SLOP_HASH_KECCAK256 (32 bytes), SLOP_HASH_SHAKE256 (any length).
- * One message at a time (the engine is a single instance):
- *   slop_hash_init(mode); slop_hash_update(p, n)...; slop_hash_final(out, len)
- * or the one-shot slop_hash(). Returns 0, or -1 if the engine flagged
- * a protocol error (HSTATUS.err) or outlen is too long for the mode. */
-void slop_hash_init(int mode);
-void slop_hash_update(const void *data, size_t len);
-int slop_hash_final(uint8_t *out, size_t outlen);
-int slop_hash(int mode, const void *msg, size_t len, uint8_t *out,
-               size_t outlen);
-
-/* 256-bit field unit: add/sub/mul mod p with p selected by MODSEL. */
-typedef struct {
-  uint64_t v[4]; /* little-endian 64-bit limbs */
-} slop_fe_t;
-#define SLOP_MOD_SECP256K1 0 /* p = 2^256 - 2^32 - 977 */
-#define SLOP_MOD_CURVE25519 1 /* p = 2^255 - 19 */
-#define SLOP_MOD_CUSTOM 2 /* slop_fe_set_modulus() */
-void slop_fe_modsel(uint32_t sel);
-void slop_fe_set_modulus(const slop_fe_t *m); /* also selects CUSTOM */
-void slop_fe_add(const slop_fe_t *a, const slop_fe_t *b, slop_fe_t *r);
-void slop_fe_sub(const slop_fe_t *a, const slop_fe_t *b, slop_fe_t *r);
-void slop_fe_mul(const slop_fe_t *a, const slop_fe_t *b, slop_fe_t *r);
-void slop_fe_pow(const slop_fe_t *a, const slop_fe_t *e, slop_fe_t *r);
-static inline void slop_fe_set_u64(slop_fe_t *r, uint64_t x) {
-  r->v[0] = x;
-  r->v[1] = r->v[2] = r->v[3] = 0;
-}
-static inline int slop_fe_eq(const slop_fe_t *a, const slop_fe_t *b) {
-  return ((a->v[0] ^ b->v[0]) | (a->v[1] ^ b->v[1]) | (a->v[2] ^ b->v[2]) |
-          (a->v[3] ^ b->v[3])) == 0;
-}
-
-/* Ed25519 signature verify (RFC 8032 section 5.1.7, cofactorless as in
- * sw/ec_ops.py): Curve25519 field ops on the accelerator, k =
- * SHA-512(R || A || M) on the streaming hash engine. Leaves MODSEL set
- * to Curve25519. Returns SLOP_ED25519_OK (0) or the reason for
- * rejection. Variable-time: fine for public inputs only. */
-#define SLOP_ED25519_OK 0
-#define SLOP_ED25519_BAD_KEY 1 /* A does not decode to a curve point */
-#define SLOP_ED25519_BAD_S 2 /* S >= L (non-canonical) */
-#define SLOP_ED25519_MISMATCH 3 /* [S]B - [k]A != R */
-int slop_ed25519_verify(const uint8_t pub[32], const void *msg, size_t len,
-                         const uint8_t sig[64]);
 
 #ifdef __cplusplus
 }

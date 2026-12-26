@@ -6,8 +6,8 @@
  * and add memory, timebase and the boot command line.
  *
  * Single in-order RV64 hart, Sv39, 16550 UART, PLIC, CLINT, test
- * finisher (sifive,test1 + syscon poweroff/reboot), goldfish RTC and
- * the crypto/hash engine. The addresses match QEMU's virt machine
+ * finisher (sifive,test1 + syscon poweroff/reboot) and goldfish RTC. The
+ * addresses match QEMU's virt machine
  * wherever Slopcore already did, so one kernel runs on both.
  */
 /dts-v1/;
@@ -119,14 +119,6 @@
 			current-speed = <115200>;
 			interrupt-parent = <&plic>;
 			interrupts = <10>;
-			status = "okay";
-		};
-
-		/* SHA-256/SHA-512/field engine (docs/SPEC.md); no kernel
-		 * driver yet, user space reaches it through the SDK. */
-		crypto@20000000 {
-			compatible = "slop,crypto";
-			reg = <0x0 0x20000000 0x0 0x1000>;
 			status = "okay";
 		};
 	};

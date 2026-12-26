@@ -6,10 +6,10 @@
 --scrub
 never
 --bin
-../../../fw/hash_soc_test.bin
+../../../fw/cpu_soc_test.bin
 --exit
-SOC HASH PASS
+SOC CPU PASS
 --timeout
-0.02
+0.06
 --log
 slop_host_uart.log

@@ -1,7 +1,6 @@
 // Slopcore synthesizable SoC top (issue #4): in-house
 // RV64 core with L1 I$/D$ (slop_cpu) + memory fabric +
-// boot ROM + CLINT + PLIC + 16550 UART + slop_crypto
-// accelerator. Memory map matches docs/SPEC.md,
+// boot ROM + CLINT + PLIC + 16550 UART. Memory map matches docs/SPEC.md,
 // sw/linux/slop.dts, and the C++ model in
 // tb/cpp/soc_tb.cpp:
 //
@@ -11,7 +10,6 @@
 //   0x0200_0000  CLINT
 //   0x0C00_0000  PLIC (UART = source 10, ext_irq_i ORed in)
 //   0x1000_0000  16550 UART
-//   0x2000_0000  crypto accelerator (AXI-Lite via bridge)
 //   0x8000_0000  external RAM window (mem_* memory bus)
 //
 // External RAM is a memory-bus slave (valid/ready requests,
@@ -113,7 +111,6 @@ module slop_soc_top #(
   localparam logic [63:0] CLINT_BASE  = 64'h0200_0000;
   localparam logic [63:0] PLIC_BASE   = 64'h0C00_0000;
   localparam logic [63:0] UART_BASE   = 64'h1000_0000;
-  localparam logic [63:0] CRYPTO_BASE = 64'h2000_0000;
   localparam logic [63:0] RAM_BASE    = 64'h8000_0000;
 
   function automatic logic in_range(
@@ -129,7 +126,7 @@ module slop_soc_top #(
   logic [7:0]  c_req_len, c_req_be;
   logic        irq_m_timer, irq_m_soft, irq_m_ext, irq_s_ext;
   // Device port (from the fabric).
-  logic        dev_sel, dev_re, crypto_stall;
+  logic        dev_sel, dev_re;
   logic [63:0] dev_addr, dev_wdata, dev_rdata;
   logic [7:0]  dev_be;
 
@@ -208,12 +205,11 @@ module slop_soc_top #(
       .dev_re_o      (dev_re),
       .dev_be_o      (dev_be),
       .dev_wdata_o   (dev_wdata),
-      .dev_rdata_i   (dev_rdata),
-      .dev_stall_i   (crypto_stall)
+      .dev_rdata_i   (dev_rdata)
   );
 
   // Device decode (the fabric presents one access at a time).
-  logic sel_rom, sel_clint, sel_plic, sel_uart, sel_crypto;
+  logic sel_rom, sel_clint, sel_plic, sel_uart;
   logic sel_fin, sel_rtc;
   assign sel_rom = in_range(dev_addr, ROM_BASE, 64'h1000);
   assign sel_fin = in_range(dev_addr, FIN_BASE, 64'h1000);
@@ -221,10 +217,9 @@ module slop_soc_top #(
   assign sel_clint = in_range(dev_addr, CLINT_BASE, 64'h1_0000);
   assign sel_plic = in_range(dev_addr, PLIC_BASE, 64'h400_0000);
   assign sel_uart = in_range(dev_addr, UART_BASE, 64'h100);
-  assign sel_crypto = in_range(dev_addr, CRYPTO_BASE, 64'h100);
 
   logic [63:0] rom_data, clint_rdata, plic_rdata, uart_rdata;
-  logic [63:0] crypto_rdata, fin_rdata, rtc_rdata;
+  logic [63:0] fin_rdata, rtc_rdata;
   /* verilator lint_off UNUSEDSIGNAL */
   logic [31:0] rom32_unused;
   /* verilator lint_on UNUSEDSIGNAL */
@@ -237,7 +232,6 @@ module slop_soc_top #(
     else if (sel_clint) dev_rdata = clint_rdata;
     else if (sel_plic) dev_rdata = plic_rdata;
     else if (sel_uart) dev_rdata = uart_rdata;
-    else if (sel_crypto) dev_rdata = crypto_rdata;
     else if (sel_fin) dev_rdata = fin_rdata;
     else if (sel_rtc) dev_rdata = rtc_rdata;
     else dev_rdata = 64'd0;
@@ -284,11 +278,5 @@ module slop_soc_top #(
       .sel_i(sel_rtc && dev_sel), .re_i(dev_re), .addr_i(dev_addr[11:0]),
       .be_i(dev_be), .wdata_i(dev_wdata), .rdata_o(rtc_rdata),
       .rtc_ns_i(rtc_ns_i), .irq_o(rtc_irq));
-  slop_crypto_bridge u_crypto_bridge (
-      .clk_i(clk_i), .rst_ni(rst_n),
-      .sel_i(sel_crypto && dev_sel), .re_i(dev_re),
-      .be_i(dev_be), .addr_i(dev_addr[7:0]),
-      .wdata_i(dev_wdata), .rdata_o(crypto_rdata),
-      .stall_o(crypto_stall));
 endmodule
 `default_nettype wire

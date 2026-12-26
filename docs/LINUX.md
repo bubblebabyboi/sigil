@@ -139,8 +139,7 @@ kernel and disk image as the F2. Deviations, all from QEMU:
   harts. They are not in the device tree; OpenSBI parks them and Linux
   sees one hart.
 - **virtio-mmio slots** (QEMU virt) in `slop-qemu.dtb` for the
-  optional NIC; **no crypto engine** node (QEMU has flash at
-  `0x2000_0000`).
+  optional NIC.
 - QEMU is fast: its timings say nothing about the FPGA (§7).
 
 `python3 scripts/qemu_slop_check.py [--fresh]` is the automated

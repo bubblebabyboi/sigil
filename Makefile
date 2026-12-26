@@ -1,11 +1,7 @@
 # Slopcore Phase-0 make targets. See docs/ROADMAP.md for phased goals.
-RTL := rtl/crypto/sha256_block.sv rtl/crypto/sha512_block.sv \
-       rtl/crypto/keccak_f1600.sv rtl/crypto/slop_hash_stream.sv \
-       rtl/crypto/ec_field.sv rtl/crypto/slop_crypto_top.sv \
-       rtl/soc/slop_clint.sv rtl/soc/slop_plic.sv \
+RTL := rtl/soc/slop_clint.sv rtl/soc/slop_plic.sv \
        rtl/soc/slop_uart16550.sv rtl/soc/slop_bootrom.sv \
        rtl/soc/slop_test_finisher.sv rtl/soc/slop_rtc_goldfish.sv \
-       rtl/soc/slop_crypto_bridge.sv \
        rtl/soc/slop_soc_fabric.sv rtl/soc/slop_soc_top.sv
 BUILD := build
 # FPGA SoC top + mbus->AXI4 bridge (issue #52).
@@ -36,13 +32,10 @@ CACHE_RTL := rtl/core/slop_sram_sp.sv \
              rtl/core/slop_bus_arb.sv rtl/core/slop_cpu.sv
 
 .PHONY: test lint core-test riscv-tests openroad compliance clean
-test: ## Python golden self-check + Verilator C++ crypto KATs + slop_host host test (needs python3, verilator, cc)
-	python3 sw/golden.py
-	python3 sw/ec_ops.py
-	python3 sw/hash_kat.py --self-check
-	$(MAKE) -C sim crypto
+test: ## B/Zicond/scalar-crypto unit TB + slop_host host test (needs python3, verilator, cc)
+	$(MAKE) -C sim bext
 	$(MAKE) -C fpga/host test
-	@echo "ALL PHASE-0 KATs PASS"
+	@echo "ALL TESTS PASS"
 
 # sky130 SoC parameter overrides (SLOP_SOC_PARAMS_SKY130).
 include rtl/slop_soc_files.mk
@@ -54,8 +47,6 @@ SRAM_MODELS_SKY130 := $(addprefix flow/designs/sky130hd/slop_soc/sram/,\
 
 lint: ## Verilator lint on all synthesizable RTL
 	verilator --lint-only -Wall -Wno-DECLFILENAME -Irtl/core --top-module slop_soc_top $(CORE_RTL) $(CACHE_RTL) $(RTL)
-	verilator --lint-only -Wall -Wno-DECLFILENAME --top-module keccak_f1600 rtl/crypto/keccak_f1600.sv
-	verilator --lint-only -Wall -Wno-DECLFILENAME --top-module sha512_block rtl/crypto/sha512_block.sv
 	verilator --lint-only -Wall -Wno-DECLFILENAME -Irtl/core --top-module slop_core $(CORE_RTL)
 	verilator --lint-only -Wall -Wno-DECLFILENAME --top-module slop_muldiv_mc rtl/core/slop_muldiv.sv rtl/core/slop_muldiv_mc.sv
 	verilator --lint-only -Wall -Wno-DECLFILENAME --top-module slop_muldiv_mc -GCOMB=1 rtl/core/slop_muldiv.sv rtl/core/slop_muldiv_mc.sv
@@ -87,7 +78,7 @@ riscv-tests: ## Stage gate: upstream riscv-tests rv64ui/um on the in-house core 
 riscv-dv: ## riscv-dv random-instruction regression vs Spike (#8; TESTS= SEEDS= JOBS=)
 	$(MAKE) -C sim riscv-dv
 
-openroad: ## Dockerized OpenROAD-flow-scripts run on the crypto macro
+openroad: ## Dockerized OpenROAD-flow-scripts run on the whole SoC
 	./scripts/openroad_docker.sh
 
 compliance: ## ACT4 riscv-arch-test RV64I on Sail (harness validation)

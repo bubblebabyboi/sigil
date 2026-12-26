@@ -1,6 +1,6 @@
 // RTL SoC harness (issue #4): unlike soc_tb (C++ platform
 // around slop_core), this drives slop_soc_top --
-// core, fabric, boot ROM, CLINT, PLIC, UART and crypto are
+// core, fabric, boot ROM, CLINT, PLIC and UART are
 // all RTL. The harness only provides external RAM behind
 // the SoC's mem_* memory-bus port (128 MiB at 0x8000_0000,
 // served by the mbus slave model with optional random

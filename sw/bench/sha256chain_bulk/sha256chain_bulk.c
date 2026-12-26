@@ -9,14 +9,10 @@
  *   1  Zknh             SHA-256 of the buffer, scalar C + Zknh
  *   2  RVV x16          SHA-256 of each of 16 equal segments (4 KiB at
  *                       64 KiB), one per lane: multi-buffer, as for a
- *                       Merkle leaf layer. The accelerator's SHA-256
- *                       engine hashes one block from the IV (no
- *                       chaining), so it cannot hash a 64 KiB message.
- *   3  accel SHA-512    SHA-512 of the buffer, SDK streaming driver
- *   4  accel SHA3-256   SHA3-256 of the buffer, SDK streaming driver
- * The buffer is bench_message() (the LCG of sw/examples/hash_stream),
+ *                       Merkle leaf layer.
+ * The buffer is bench_message() (a 32-bit LCG),
  * filled before the regions. Before the regions every implementation
- * passes the FIPS 180-4 / FIPS 202 known answers (sha256_kat.c); after
+ * passes the FIPS 180-4 known answers (sha256_kat.c); after
  * each region its digests are checked against Python hashlib
  * (gen_kat.py, generated at build time for this size). Any mismatch
  * fails the test. */
@@ -39,7 +35,7 @@ static void result(const char *what, slop_perf_t t) {
 }
 
 int main(void) {
-  uint8_t d[64];
+  uint8_t d[32];
   slop_perf_t t;
 
   bench_fips_kats();
@@ -79,28 +75,6 @@ int main(void) {
       bench_require(memcmp(d, kat_bulk_lanes[j], 32) == 0, "bulk: RVV lane != hashlib");
     }
     result("sha256 RVV x16", t);
-  }
-
-  /* 3: accelerator SHA-512. */
-  {
-    int rc;
-    slop_perf_begin_id(3);
-    rc = slop_hash(SLOP_HASH_SHA512, buf, LEN, d, 64);
-    t = slop_perf_end_id(3);
-    bench_require(rc == 0 && memcmp(d, kat_bulk_sha512, 64) == 0,
-                  "bulk: accelerator SHA-512 != hashlib");
-    result("sha512 accel slop_hash", t);
-  }
-
-  /* 4: accelerator SHA3-256. */
-  {
-    int rc;
-    slop_perf_begin_id(4);
-    rc = slop_hash(SLOP_HASH_SHA3_256, buf, LEN, d, 32);
-    t = slop_perf_end_id(4);
-    bench_require(rc == 0 && memcmp(d, kat_bulk_sha3_256, 32) == 0,
-                  "bulk: accelerator SHA3-256 != hashlib");
-    result("sha3-256 accel slop_hash", t);
   }
 
   slop_printf("sha256 of the %lu KiB buffer = ", (unsigned long)KIB);

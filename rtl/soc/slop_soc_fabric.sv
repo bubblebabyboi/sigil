@@ -5,8 +5,7 @@
 // on-chip devices through a single-beat device port.
 //
 // Device port: one access at a time. An accepted request is
-// presented on dev_* for one or more cycles (ACC) until
-// dev_stall_i is low (only the crypto bridge stalls); dev_re_o
+// presented on dev_* for one cycle (ACC); dev_re_o
 // (data load) and a nonzero dev_be_o (store) are asserted only
 // in ACC, so read side effects (PLIC claim, UART RBR/IIR) and
 // writes happen exactly once. The read data is captured at the
@@ -53,8 +52,7 @@ module slop_soc_fabric #(
     output logic       dev_re_o,
     output logic [7:0] dev_be_o,
     output logic [63:0] dev_wdata_o,
-    input  wire [63:0] dev_rdata_i,
-    input  wire        dev_stall_i
+    input  wire [63:0] dev_rdata_i
 );
   typedef enum logic [1:0] {D_IDLE, D_ACC, D_RSP} dstate_e;
   dstate_e     dstate_q;
@@ -107,10 +105,8 @@ module slop_soc_fabric #(
           end
         end
         D_ACC: begin
-          if (!dev_stall_i) begin
-            rdata_q <= dev_rdata_i;
-            dstate_q <= D_RSP;
-          end
+          rdata_q <= dev_rdata_i;
+          dstate_q <= D_RSP;
         end
         default: dstate_q <= D_IDLE;  // D_RSP
       endcase

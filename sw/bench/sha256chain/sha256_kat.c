@@ -1,16 +1,11 @@
 /* Known-answer tests and helpers for the sha256chain benchmarks.
  *
  * bench_fips_kats() checks every implementation the benchmarks measure
- * against the FIPS 180-4 / FIPS 202 example vectors before any region
+ * against the FIPS 180-4 example vectors before any region
  * runs (and warms the caches with the same code):
  *   SHA-256  ""  "abc"  "abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq"
  *            (448 bits, two blocks): plain C, Zknh, RVV (all 16 lanes,
- *            one- and two-block messages, a partial vl); the
- *            accelerator for the one-block messages (slop_sha256 and
- *            slop_sha256_block; its engine has no chaining, so two-block
- *            messages cannot be hashed on it)
- *   SHA-512  "abc" and the 896-bit two-block message (accelerator)
- *   SHA3-256 "" and "abc" (accelerator)
+ *            one- and two-block messages, a partial vl)
  * plus the RVV chain at a partial vl against the plain-C chain. The
  * per-region results are checked by each benchmark against Python
  * hashlib values generated at build time (gen_kat.py). */
@@ -20,19 +15,8 @@
 #define KAT256_EMPTY "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
 #define KAT256_ABC "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
 #define KAT256_448 "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1"
-#define KAT512_ABC                                                     \
-  "ddaf35a193617abacc417349ae20413112e6fa4e89a97ea20a9eeee64b55d39a" \
-  "2192992a274fc1a836ba3c23a3feebbd454d4423643ce80e2a9ac94fa54ca49f"
-#define KAT512_896                                                     \
-  "8e959b75dae313da8cf4f72814fc143f8f7779c6eb9f7fa17299aeadb6889018" \
-  "501d289e4900f7e4331b99dec4b5433ac7d329eeb6dd26545e96e55b874be909"
-#define KAT3_EMPTY "a7ffc6f8bf1ed76651c14756a061d662f580ff4de43b49fa82d80a4b80f8434a"
-#define KAT3_ABC "3a985da74fe225b2045c172d6bd390bd855f086e3e9d525b46bfe24511431532"
 
 static const char kM448[] = "abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq";
-static const char kM896[] =
-    "abcdefghbcdefghicdefghijdefghijkefghijklfghijklmghijklmnhijklmno"
-    "ijklmnopjklmnopqklmnopqrlmnopqrsmnopqrstnopqrstu";
 
 void bench_require(int ok, const char *what) {
   if (!ok) slop_fail(what);
@@ -90,7 +74,7 @@ static uint8_t kat_two[128] __attribute__((aligned(64)));
 static sha256x16_t kat_st;
 
 void bench_fips_kats(void) {
-  uint8_t d[64];
+  uint8_t d[32];
 
   /* Scalar: plain C and Zknh. */
   sha256_c("", 0, d);
@@ -158,40 +142,6 @@ void bench_fips_kats(void) {
     bench_require(memcmp(h, r, 32) == 0, "KAT: RVV chain at vl=3");
   }
   slop_printf("KAT FIPS 180-4 SHA-256 OK: C, Zknh, RVV x16 (\"\", \"abc\", 448-bit)\n");
-
-  /* Accelerator SHA-256 engine: one block, no chaining. */
-  bench_require(slop_sha256("", 0, d) == 0 && eq_hex(d, KAT256_EMPTY, 32),
-                "KAT: accelerator SHA-256(\"\")");
-  bench_require(slop_sha256("abc", 3, d) == 0 && eq_hex(d, KAT256_ABC, 32),
-                "KAT: accelerator SHA-256(\"abc\")");
-  {
-    uint32_t blk[16], h[8];
-    pad256("abc", 3, kat_blocks[0]);
-    for (int i = 0; i < 16; i++) {
-      blk[i] = ((uint32_t)kat_blocks[0][4 * i] << 24) |
-               ((uint32_t)kat_blocks[0][4 * i + 1] << 16) |
-               ((uint32_t)kat_blocks[0][4 * i + 2] << 8) | kat_blocks[0][4 * i + 3];
-    }
-    slop_sha256_block(blk, h);
-    sha256_words_to_bytes(h, d);
-    bench_require(eq_hex(d, KAT256_ABC, 32), "KAT: accelerator slop_sha256_block(\"abc\")");
-  }
-  slop_printf("KAT FIPS 180-4 SHA-256 OK: accelerator (\"\", \"abc\")\n");
-
-  /* Streaming engine: SHA-512 (FIPS 180-4), SHA3-256 (FIPS 202). */
-  bench_require(slop_hash(SLOP_HASH_SHA512, "abc", 3, d, 64) == 0 &&
-                    eq_hex(d, KAT512_ABC, 64),
-                "KAT: accelerator SHA-512(\"abc\")");
-  bench_require(slop_hash(SLOP_HASH_SHA512, kM896, 112, d, 64) == 0 &&
-                    eq_hex(d, KAT512_896, 64),
-                "KAT: accelerator SHA-512(896-bit)");
-  bench_require(slop_hash(SLOP_HASH_SHA3_256, "", 0, d, 32) == 0 &&
-                    eq_hex(d, KAT3_EMPTY, 32),
-                "KAT: accelerator SHA3-256(\"\")");
-  bench_require(slop_hash(SLOP_HASH_SHA3_256, "abc", 3, d, 32) == 0 &&
-                    eq_hex(d, KAT3_ABC, 32),
-                "KAT: accelerator SHA3-256(\"abc\")");
-  slop_printf("KAT FIPS 180-4 SHA-512 / FIPS 202 SHA3-256 OK: accelerator\n");
 }
 
 /* q = a / b with two decimals, printed as "<int>.<2 digits>". */

@@ -39,18 +39,16 @@ OUT  ?= build
 OPT  ?= -O2
 SRCS ?= $(wildcard *.c *.S)
 
-SDK_SRCS := $(SLOP_SDK)/lib/crt0.S $(SLOP_SDK)/lib/runtime.c \
-            $(SLOP_SDK)/lib/accel.c $(SLOP_SDK)/lib/ed25519.c
+SDK_SRCS := $(SLOP_SDK)/lib/crt0.S $(SLOP_SDK)/lib/runtime.c
 SDK_DEPS := $(SDK_SRCS) $(SLOP_SDK)/include/slop.h \
-            $(SLOP_ROOT)/sw/slop_crypto.h $(SLOP_SDK)/link.ld \
-            $(SLOP_SDK)/sdk.mk
+            $(SLOP_SDK)/link.ld $(SLOP_SDK)/sdk.mk
 
 # -mstrict-align: misaligned loads/stores trap on this core.
 CFLAGS := -march=$(SLOP_MARCH) -mabi=$(SLOP_MABI) -mcmodel=medany \
           -mstrict-align $(OPT) -g -std=gnu11 -Wall -Wextra \
           -ffreestanding -fno-common -ffunction-sections -fdata-sections \
           -fno-asynchronous-unwind-tables -fno-math-errno \
-          -I$(SLOP_SDK)/include -I$(SLOP_ROOT)/sw \
+          -I$(SLOP_SDK)/include \
           -DSLOP_PROG='"$(PROG)"' $(EXTRA_CFLAGS)
 LDFLAGS := -nostdlib -nostartfiles -static -T $(SLOP_SDK)/link.ld \
            -Wl,--gc-sections -Wl,--no-warn-rwx-segments \

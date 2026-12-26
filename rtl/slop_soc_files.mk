@@ -27,19 +27,12 @@ SLOP_SOC_RTL = \
   core/slop_dcache.sv \
   core/slop_bus_arb.sv \
   core/slop_cpu.sv \
-  crypto/sha256_block.sv \
-  crypto/sha512_block.sv \
-  crypto/keccak_f1600.sv \
-  crypto/slop_hash_stream.sv \
-  crypto/ec_field.sv \
-  crypto/slop_crypto_top.sv \
   soc/slop_clint.sv \
   soc/slop_plic.sv \
   soc/slop_uart16550.sv \
   soc/slop_bootrom.sv \
   soc/slop_test_finisher.sv \
   soc/slop_rtc_goldfish.sv \
-  soc/slop_crypto_bridge.sv \
   soc/slop_soc_fabric.sv \
   soc/slop_soc_top.sv
 

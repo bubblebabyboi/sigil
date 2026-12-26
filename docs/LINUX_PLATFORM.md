@@ -23,7 +23,6 @@ brought up in QEMU and run unchanged on the FPGA.
 | `0x0200_0000` | 64 KiB | CLINT (`msip`, `mtimecmp`, `mtime`) | — |
 | `0x0C00_0000` | 64 MiB | PLIC (UART = source 10) | — |
 | `0x1000_0000` | 256 B | 16550 UART (virtual UART on F2) | — |
-| `0x2000_0000` | 256 B | crypto / hash engine | — |
 | `0x0_8000_0000` – `0xC_7FFF_FFFF` | 48 GiB | **DDR4 — system RAM, NUMA node 0** | `0x00_0000_0000` |
 | `0xC_8000_0000` – `0x10_7FFF_FFFF` | 16 GiB | **DDR4 — pmem disk** (`pmem-region`, `/dev/pmem0`) | `0x0C_0000_0000` |
 | `0x10_8000_0000` – `0x14_7FFF_FFFF` | 16 GiB | **HBM — system RAM, NUMA node 1** (no CPUs) | `0x10_0000_0000` |

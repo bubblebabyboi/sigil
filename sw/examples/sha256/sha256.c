@@ -1,22 +1,10 @@
-/* sha256_accel: SHA-256 on the accelerator vs SHA-256 in software.
+/* sha256: SHA-256 in plain C and with the CPU's Zknh instructions.
  *
- * The accelerator's SHA-256 engine compresses one 512-bit block from
- * the IV per start (no chaining), so slop_sha256() handles messages
- * of up to 55 bytes (one padded block). Longer messages are hashed in
- * software here. Two software versions are compared:
- *   sw C     plain C (GCC uses Zbb rotates)
- *   sw Zknh  the same with the scalar-crypto sha256sig0/sig1/sum0/sum1
- *            instructions the core implements (Zknh)
- * Checks:
- *   1. FIPS 180-4 known answers ("", "abc", the 56-byte two-block
- *      message) in software (both versions)
- *   2. accelerator == known answer for "" and "abc"
- *   3. accelerator == software for every length 0..55 of a test pattern
- *      (and a 55-byte known answer from Python hashlib)
- *   4. a 200-byte (4-block) message in software vs hashlib
- *   5. the driver rejects a 56-byte message (-1)
- * and prints cycle counts for one block: accelerator vs both software
- * versions. */
+ *   C      plain C (GCC uses Zbb rotates)
+ *   Zknh   the same with sha256sig0/sig1/sum0/sum1
+ * Checks both against FIPS 180-4 answers ("", "abc", the 56-byte
+ * two-block message) and Python hashlib (55 and 200 bytes), then
+ * prints cycle counts for one block. */
 #include "slop.h"
 
 /* ---------------- software SHA-256 (FIPS 180-4) ---------------- */
@@ -136,11 +124,10 @@ static int eq_hex(const uint8_t *b, const char *hex) {
 static uint8_t pat[200];
 
 int main(void) {
-  uint8_t d1[32], d2[32], d3[32];
+  uint8_t d1[32], d2[32];
   const char *m448 = "abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq";
   for (int i = 0; i < 200; i++) pat[i] = (uint8_t)(i * 7 + 3);
 
-  /* 1. Software known answers. */
   sha256_c("", 0, d1);
   sha256_zknh("", 0, d2);
   SLOP_CHECK(eq_hex(d1, KAT_EMPTY) && eq_hex(d2, KAT_EMPTY));
@@ -150,46 +137,25 @@ int main(void) {
   sha256_c(m448, 56, d1);
   sha256_zknh(m448, 56, d2);
   SLOP_CHECK(eq_hex(d1, KAT_448) && eq_hex(d2, KAT_448));
-  slop_printf("software SHA-256 (C and Zknh) known answers ok\n");
+  slop_printf("SHA-256 (C and Zknh) known answers ok\n");
 
-  /* 2. Accelerator known answers. */
-  SLOP_CHECK(slop_sha256("", 0, d3) == 0 && eq_hex(d3, KAT_EMPTY));
-  SLOP_CHECK(slop_sha256("abc", 3, d3) == 0 && eq_hex(d3, KAT_ABC));
-  slop_printf("accelerator SHA-256(\"abc\") = ");
-  slop_print_hex(d3, 32);
-  slop_putc('\n');
-
-  /* 3. Accelerator vs software, every single-block length. */
-  for (size_t n = 0; n <= SLOP_SHA256_MAX_LEN; n++) {
-    SLOP_CHECK(slop_sha256(pat, n, d3) == 0);
-    sha256_c(pat, n, d1);
-    SLOP_CHECK(memcmp(d1, d3, 32) == 0);
-  }
-  SLOP_CHECK(eq_hex(d3, KAT_PAT55));
-  slop_printf("accelerator == software for lengths 0..55\n");
-
-  /* 4. Multi-block message: software only. */
+  sha256_c(pat, 55, d1);
+  sha256_zknh(pat, 55, d2);
+  SLOP_CHECK(eq_hex(d1, KAT_PAT55) && eq_hex(d2, KAT_PAT55));
   sha256_c(pat, 200, d1);
   sha256_zknh(pat, 200, d2);
   SLOP_CHECK(eq_hex(d1, KAT_PAT200) && eq_hex(d2, KAT_PAT200));
 
-  /* 5. Too long for the one-block engine. */
-  SLOP_CHECK(slop_sha256(pat, 56, d3) == -1);
-
   /* Cycle counts for a 55-byte (one-block) message. */
   slop_perf_t p = slop_perf_now();
-  slop_sha256(pat, 55, d3);
-  slop_perf_t accel = slop_perf_since(p);
-  p = slop_perf_now();
   sha256_c(pat, 55, d1);
   slop_perf_t swc = slop_perf_since(p);
   p = slop_perf_now();
   sha256_zknh(pat, 55, d2);
   slop_perf_t swk = slop_perf_since(p);
-  SLOP_CHECK(memcmp(d1, d3, 32) == 0 && memcmp(d2, d3, 32) == 0);
-  slop_printf("SHA-256 of 55 bytes: accelerator %lu cycles (%lu instr), "
-               "sw C %lu cycles (%lu instr), sw Zknh %lu cycles (%lu instr)\n",
-               (unsigned long)accel.cycles, (unsigned long)accel.instret,
+  SLOP_CHECK(memcmp(d1, d2, 32) == 0);
+  slop_printf("SHA-256 of 55 bytes: C %lu cycles (%lu instr), "
+               "Zknh %lu cycles (%lu instr)\n",
                (unsigned long)swc.cycles, (unsigned long)swc.instret,
                (unsigned long)swk.cycles, (unsigned long)swk.instret);
   return 0;
