@@ -33,7 +33,8 @@ case "$TOP" in
   *) SRCS="$RTL/slop_pkg.sv $RTL/slop_cache_pkg.sv $RTL/slop_regfile.sv \
        $RTL/slop_fpregfile.sv $RTL/slop_alu.sv $RTL/slop_muldiv.sv $RTL/slop_muldiv_mc.sv $RTL/slop_mul_pipe.sv \
        $RTL/slop_fpu_pkg.sv $RTL/slop_fpu.sv $RTL/slop_bext_pkg.sv \
-       $RTL/slop_bext.sv $RTL/slop_vregfile.sv $RTL/slop_vec_pkg.sv \
+       $RTL/slop_bext.sv $RTL/slop_aes.sv $RTL/slop_clmul.sv $RTL/slop_crypto_pipe.sv \
+       $RTL/slop_vregfile.sv $RTL/slop_vec_pkg.sv \
        $RTL/slop_vec.sv $RTL/slop_rvc.sv $RTL/slop_decoder.sv \
        $RTL/slop_pmp.sv $RTL/slop_csr.sv $RTL/slop_mmu.sv $RTL/slop_core.sv" ;;
 esac

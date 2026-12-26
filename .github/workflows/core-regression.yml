@@ -77,7 +77,7 @@ jobs:
           set -o pipefail
           ccache -z
           make -C sim -j4 --output-sync=target BJOBS=1 alu muldiv muldiv_mc \
-            decoder regfile csr plic mmu fpu bext rvc vec icache dcache \
+            decoder regfile csr plic mmu fpu bext crypto_pipe rvc vec icache dcache \
             2>&1 | tee build-ci-unit.log
           grep -E "TB PASS" build-ci-unit.log >> "$GITHUB_STEP_SUMMARY"
           ccache -s

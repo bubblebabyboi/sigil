@@ -51,6 +51,17 @@ done
 echo "CORE TB PASS fp_irq_directed.bin [$TAG] (48/48 IRQ offsets 100..147)"
 seed=$((seed + 1))
 run bextsw bext_directed.bin
+run cryptopipe crypto_pipe_directed.bin 4000000
+# Timer IRQ at every offset across one round of a chain of the
+# instructions of slop_crypto_pipe, in the warm instruction cache.
+for o in $(seq 250 339); do
+  echo "[$TAG] core_tb crypto_irq_directed.bin --irq-timer-after $o ${EXTRA[*]} --mem-seed $seed"
+  COV_FILE="${COV_PREFIX}_cryptoirq_${o}_${TAG}.dat" "$TB" crypto_irq_directed.bin \
+    --irq-timer-after "$o" "${EXTRA[@]}" --mem-seed "$seed" > "crypto_irq_${o}_${TAG}.log" 2>&1 ||
+    { cat "crypto_irq_${o}_${TAG}.log"; exit 1; }
+done
+echo "CORE TB PASS crypto_irq_directed.bin [$TAG] (90/90 IRQ offsets 250..339)"
+seed=$((seed + 1))
 run rvcsw rvc_directed.bin
 run pipeline pipeline_directed.bin
 run priv priv_directed.bin 6000000 --irq-timer-after 2000

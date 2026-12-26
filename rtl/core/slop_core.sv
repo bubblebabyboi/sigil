@@ -197,7 +197,7 @@ module slop_core import slop_pkg::*, slop_cache_pkg::*; #(
   logic        boot_q;
   assign pc_q = boot_q ? boot_pc_i : pc_r;
   logic        stall, lu_stall, csr_stall;  // ID waits: load-use, CSR write
-  logic        mul_stall;                   // ... or a multiply's result
+  logic        mul_stall, cry_stall;        // ... or the result of a multiply, a crypto op
   logic        flush;
   logic [63:0] redirect_pc;
   logic        freeze;
@@ -673,7 +673,7 @@ module slop_core import slop_pkg::*, slop_cache_pkg::*; #(
   // One cycle behind a write of a privileged CSR (address bits 9:8
   // are its privilege level; user CSRs cannot change an interrupt).
   assign csr_stall = ifid_valid_q && ex_csr_write && (idex_imm_q[9:8] != 2'b00);
-  assign stall = lu_stall || csr_stall || mul_stall;
+  assign stall = lu_stall || csr_stall || mul_stall || cry_stall;
   // A multiply (#135) has the low half ready at the end of MEM, like a
   // load, so a reader waits one cycle. The high half is ready in WB:
   // its reader waits here until then and takes it through the WB-to-ID
@@ -684,7 +684,15 @@ module slop_core import slop_pkg::*, slop_cache_pkg::*; #(
   assign exmem_mul = (MuldivComb == 0) && exmem_valid_q && !exmem_exc_q &&
                      exmem_ctrl_q.muldiv && !exmem_ctrl_q.funct3[2];
   assign exmem_mulh = exmem_mul && (exmem_ctrl_q.funct3[1:0] != 2'b00);
-  // Loads and multiplies are only ever in lane 0.
+  // The same for the instructions of slop_crypto_pipe (#207): ready at
+  // the end of MEM, or in WB (exmem_cryh).
+  logic idex_cry, exmem_cry, exmem_cryh, memwb_cryh_q;
+  assign idex_cry = idex_valid_q && !idex_exc_q && idex_ctrl_q.bext &&
+                    slop_bext_pkg::bop_pipe(idex_ctrl_q.bext_op[5:0]);
+  assign exmem_cry = exmem_valid_q && !exmem_exc_q && exmem_ctrl_q.bext &&
+                     slop_bext_pkg::bop_pipe(exmem_ctrl_q.bext_op[5:0]);
+  assign exmem_cryh = exmem_cry && slop_bext_pkg::bop_wb(exmem_ctrl_q.bext_op[5:0]);
+  // Loads, multiplies and crypto are only ever in lane 0.
   function automatic logic f_hit(input logic [1:0] uses, input logic [4:0] rs1,
                                  input logic [4:0] rs2, input logic [4:0] rd);
     f_hit = (rd != 5'd0) && ((uses[0] && (rd == rs1)) || (uses[1] && (rd == rs2)));
@@ -699,20 +707,26 @@ module slop_core import slop_pkg::*, slop_cache_pkg::*; #(
   /* verilator lint_on UNUSEDSIGNAL */
   logic idex_load;
   assign idex_load = idex_valid_q && idex_ctrl_q.mem_read && !idex_exc_q;
+  // What ID reads is written by EX, by MEM (id1: the younger one).
+  logic id_hit_ex, id_hit_mem, id1_hit_ex, id1_hit_mem;
+  assign id_hit_ex = f_hit({id_uses_rs2, id_uses_rs1}, id_rs1, id_rs2, idex_rd_q);
+  assign id_hit_mem = f_hit({id_uses_rs2, id_uses_rs1}, id_rs1, id_rs2, exmem_rd_q);
+  assign id1_hit_ex = f_hit({id1_uses_rs2, id1_uses_rs1}, id1_rs1, id1_rs2, idex_rd_q);
+  assign id1_hit_mem = f_hit({id1_uses_rs2, id1_uses_rs1}, id1_rs1, id1_rs2, exmem_rd_q);
   assign mul_stall = ifid_valid_q && !ifid_exc_q &&
-      ((idex_mul && f_hit({id_uses_rs2, id_uses_rs1}, id_rs1, id_rs2, idex_rd_q)) ||
-       (exmem_mulh && f_hit({id_uses_rs2, id_uses_rs1}, id_rs1, id_rs2, exmem_rd_q)));
+      ((idex_mul && id_hit_ex) || (exmem_mulh && id_hit_mem));
+  assign cry_stall = ifid_valid_q && !ifid_exc_q &&
+      ((idex_cry && id_hit_ex) || (exmem_cryh && id_hit_mem));
   assign lu_stall = idex_load && ifid_valid_q && !ifid_exc_q &&
       (idex_ctrl_q.fp_rd ? f_fp_hit(id_ctrl, id_rs1, id_rs2, id_rs3, idex_rd_q)
-                         : f_hit({id_uses_rs2, id_uses_rs1}, id_rs1, id_rs2, idex_rd_q));
+                         : id_hit_ex);
   // The younger instruction would have to wait: the older issues alone.
   assign stall1 =
-      (idex_mul && f_hit({id1_uses_rs2, id1_uses_rs1}, id1_rs1, id1_rs2, idex_rd_q)) ||
-      (exmem_mulh && f_hit({id1_uses_rs2, id1_uses_rs1}, id1_rs1, id1_rs2, exmem_rd_q)) ||
+      ((idex_mul || idex_cry) && id1_hit_ex) ||
+      ((exmem_mulh || exmem_cryh) && id1_hit_mem) ||
       (idex_load &&
        (idex_ctrl_q.fp_rd ? f_fp_hit(id1_ctrl, id1_rs1, id1_rs2, 5'd0, idex_rd_q)
-                          : f_hit({id1_uses_rs2, id1_uses_rs1}, id1_rs1, id1_rs2,
-                                  idex_rd_q)));
+                          : id1_hit_ex));
 
   // ------------------------------------------------------------
   // EX stage
@@ -760,8 +774,8 @@ module slop_core import slop_pkg::*, slop_cache_pkg::*; #(
   // vector datapath section below (vec_ex_stall is
   // forward-declared at the top of the module).
   assign wb_write = memwb_valid_q && memwb_reg_write_q && !memwb_exc_q;
-  logic [63:0] mul_lo, mul_hi, wb_result;
-  assign wb_result = memwb_mulh_q ? mul_hi : memwb_result_q;
+  logic [63:0] mul_lo, mul_hi, cry_lo, cry_hi, wb_result;
+  assign wb_result = memwb_mulh_q ? mul_hi : memwb_cryh_q ? cry_hi : memwb_result_q;
   logic        wb_fp_write;
   assign wb_fp_write = memwb_valid_q && memwb_fp_write_q &&
                        !memwb_exc_q;
@@ -1612,6 +1626,18 @@ module slop_core import slop_pkg::*, slop_cache_pkg::*; #(
       .prod_o    (vmul_prod)
   );
 
+  // Crypto, byte lookup and bit counting, at the same two points.
+  slop_crypto_pipe u_crypto (
+      .clk_i     (clk_i),
+      .en_i      (!freeze && !mem_stall),
+      .req_i     (idex_cry),
+      .op_i      (idex_ctrl_q.bext_op[5:0]),
+      .a_i       (ex_rs1),
+      .b_i       (idex_ctrl_q.alu_src_imm ? idex_imm_q : ex_rs2),
+      .lo_o      (cry_lo),
+      .hi_o      (cry_hi)
+  );
+
   // CSR execution in EX.
   assign csr_addr = idex_imm_q[11:0];
   assign csr_src = idex_ctrl_q.csr_imm ? {59'd0, idex_rs1_addr_q} : ex_rs1;
@@ -2304,11 +2330,19 @@ module slop_core import slop_pkg::*, slop_cache_pkg::*; #(
   a_vmul: assert property (@(posedge clk_i) disable iff (!chk_live_q)
       vmul_req |-> !mem_stall && !exmem_valid_q && !memwb_mulh_q)
     else $error("core: vector multiply while older instructions use the multiplier");
+  // No instruction in EX reads a result that is still in slop_mul_pipe
+  // or slop_crypto_pipe. chk_uses_q: the registers it reads.
+  logic [1:0] chk_uses_q;
+  always_ff @(posedge clk_i)
+    if (!freeze && !mem_stall && !ex_hold)
+      chk_uses_q <= is_from1 ? {id1_uses_rs2, id1_uses_rs1} : {id_uses_rs2, id_uses_rs1};
   a_mul_fwd: assert property (@(posedge clk_i) disable iff (!chk_live_q)
-      (idex_valid_q && !idex_exc_q && idex_ctrl_q.muldiv && wb_write && memwb_mulh_q &&
-       (memwb_rd_q != 5'd0)) |->
-      ((memwb_rd_q != idex_rs1_addr_q) && (memwb_rd_q != idex_rs2_addr_q)))
-    else $error("core: a multiply's result was needed in EX");
+      (idex_valid_q && !idex_exc_q) |->
+      !((exmem_mul || exmem_cry) &&
+        f_hit(chk_uses_q, idex_rs1_addr_q, idex_rs2_addr_q, exmem_rd_q)) &&
+      !(wb_write && (memwb_mulh_q || memwb_cryh_q) &&
+        f_hit(chk_uses_q, idex_rs1_addr_q, idex_rs2_addr_q, memwb_rd_q)))
+    else $error("core: a result still in a pipelined unit was needed in EX");
   a_vls_pack: assert property (@(posedge clk_i) disable iff (!chk_live_q)
       (mem_issue && vls_is && vls_pack_q) |->
       ((dreq_be_o != 8'd0) && dreq_be_o[mem_va[2:0]] &&
@@ -2329,12 +2363,16 @@ module slop_core import slop_pkg::*, slop_cache_pkg::*; #(
   a_lane1_waw: assert property (@(posedge clk_i) disable iff (!chk_live_q)
       (wb_write && wb1_write && (memwb_rd_q != 5'd0)) |-> (memwb_rd_q != memwb1_rd_q))
     else $error("slop_core: both lanes write one register");
+  logic [1:0] chk_uses1;
+  assign chk_uses1 = {!idex1_src_imm_q,
+                      !idex1_a_pc_q && (idex1_alu_op_q != slop_pkg::ALU_COPY_B)};
   a_lane1_mul: assert property (@(posedge clk_i) disable iff (!chk_live_q)
-      (idex1_valid_q && wb_write && memwb_mulh_q && (memwb_rd_q != 5'd0)) |->
-      (idex1_a_pc_q || (idex1_alu_op_q == slop_pkg::ALU_COPY_B) ||
-       (memwb_rd_q != idex1_rs1_addr_q)) &&
-      (idex1_src_imm_q || (memwb_rd_q != idex1_rs2_addr_q)))
-    else $error("slop_core: lane 1 forwards an unready high product");
+      idex1_valid_q |->
+      !((exmem_mul || exmem_cry) &&
+        f_hit(chk_uses1, idex1_rs1_addr_q, idex1_rs2_addr_q, exmem_rd_q)) &&
+      !(wb_write && (memwb_mulh_q || memwb_cryh_q) &&
+        f_hit(chk_uses1, idex1_rs1_addr_q, idex1_rs2_addr_q, memwb_rd_q)))
+    else $error("slop_core: lane 1 reads a result still in a pipelined unit");
   a_page: assert property (@(posedge clk_i) disable iff (!chk_live_q)
       (pg_ok && mmu_if_ok && !straddle_q) |-> pmp_allow_fetch)
     else $error("slop_core: page verdict allows a word the PMP refuses");
@@ -3133,6 +3171,7 @@ module slop_core import slop_pkg::*, slop_cache_pkg::*; #(
       memwb_result_q <= 64'd0;
       memwb_rd_q <= 5'd0;
       memwb_mulh_q <= 1'b0;
+      memwb_cryh_q <= 1'b0;
       memwb_reg_write_q <= 1'b0;
       memwb_exc_q <= 1'b0;
       memwb_gva_q <= 1'b0;
@@ -3186,9 +3225,10 @@ module slop_core import slop_pkg::*, slop_cache_pkg::*; #(
 
       memwb_valid_q <= exmem_valid_q;
       memwb_pc_q <= exmem_pc_q;
-      memwb_result_q <= exmem_mul ? mul_lo : mem_result;
+      memwb_result_q <= exmem_mul ? mul_lo : exmem_cry ? cry_lo : mem_result;
       memwb_rd_q <= exmem_rd_q;
       memwb_mulh_q <= exmem_mulh;
+      memwb_cryh_q <= exmem_cryh;
       memwb_reg_write_q <= exmem_ctrl_q.reg_write;
       memwb_ev_q <= exmem_ev;
       memwb_fp_write_q <= exmem_ctrl_q.fp_rd;

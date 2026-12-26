@@ -21,6 +21,9 @@ $CL_DIR/../../rtl/core/slop_fpu_pkg.sv
 $CL_DIR/../../rtl/core/slop_fpu.sv
 $CL_DIR/../../rtl/core/slop_bext_pkg.sv
 $CL_DIR/../../rtl/core/slop_bext.sv
+$CL_DIR/../../rtl/core/slop_aes.sv
+$CL_DIR/../../rtl/core/slop_clmul.sv
+$CL_DIR/../../rtl/core/slop_crypto_pipe.sv
 $CL_DIR/../../rtl/core/slop_vregfile.sv
 $CL_DIR/../../rtl/core/slop_vec_pkg.sv
 $CL_DIR/../../rtl/core/slop_vec.sv

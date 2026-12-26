@@ -53,13 +53,14 @@
 //   stk_loaduse          load-use interlock bubble
 //   stk_muldiv/fpu/vec   EX held by the M unit / FPU / vector unit, or
 //                        ID waiting for a multiply's result (muldiv)
+//   stk_crypto           ID waiting for a result of slop_crypto_pipe
 //   stk_other            reset or frozen (trap_halt_i) cycles
 /* verilator coverage_off */
   typedef enum int {
     // Per-cycle accounting (exactly one per cycle; sums to PE_CYCLES).
     PE_STK_RETIRE, PE_STK_FETCH_LAT, PE_STK_FETCH_MISS, PE_STK_FETCH_UNC,
     PE_STK_FETCH_ITLB, PE_STK_FETCH_STRADDLE, PE_STK_BRANCH, PE_STK_JAL,
-    PE_STK_JALR, PE_STK_SERIAL, PE_STK_LOADUSE, PE_STK_MULDIV, PE_STK_FPU,
+    PE_STK_JALR, PE_STK_SERIAL, PE_STK_LOADUSE, PE_STK_MULDIV, PE_STK_CRYPTO, PE_STK_FPU,
     PE_STK_VEC, PE_STK_DC_LAT, PE_STK_DC_MISS, PE_STK_IO, PE_STK_DC_CLEAN,
     PE_STK_DTLB, PE_STK_VLS, PE_STK_TRAP, PE_STK_OTHER,
     // Totals.
@@ -205,7 +206,8 @@
       if (!u_core.ex_hold) begin
         if (u_core.stall) begin
           perf_t_idex_q <= u_core.lu_stall ? 5'(PE_STK_LOADUSE) :
-                           u_core.mul_stall ? 5'(PE_STK_MULDIV) : 5'(PE_STK_SERIAL);
+                           u_core.mul_stall ? 5'(PE_STK_MULDIV) :
+                           u_core.cry_stall ? 5'(PE_STK_CRYPTO) : 5'(PE_STK_SERIAL);
         end else if (u_core.flush) begin
           perf_t_idex_q <= u_core.ifid_valid_q ? perf_rtag : perf_t_ifid_q;
         end else if (u_core.irq_inject) begin

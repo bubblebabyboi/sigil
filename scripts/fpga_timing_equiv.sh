@@ -70,7 +70,7 @@ core_eq() {
         echo "read_verilog -mem2reg $d/$side.v"
         echo "hierarchy -check -top slop_core"
         echo "blackbox *slop_regfile* *slop_fpregfile* *slop_alu* *slop_muldiv* *slop_fpu*" \
-             "*slop_bext* *slop_vregfile* *slop_vec* *slop_rvc* *slop_decoder* slop_csr slop_mmu"
+             "*slop_bext* *slop_crypto_pipe* *slop_vregfile* *slop_vec* *slop_rvc* *slop_decoder* slop_csr slop_mmu"
         echo "proc; flatten; memory -nomap; memory_map; opt_clean"
         echo "rename slop_core $side; design -stash $side"
       done

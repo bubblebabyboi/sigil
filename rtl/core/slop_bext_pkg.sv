@@ -1,11 +1,13 @@
-// Slopcore in-house core: helpers for slop_bext
-// (issue #27). Op encodings plus bit-manipulation and AES
-// helper functions (originally extracted from slop_bext.sv;
-// the AES S-box is now a composite-field GF((2^4)^2) circuit).
+// Slopcore in-house core: helpers for slop_bext and
+// slop_crypto_pipe (issues #27, #207). Op encodings plus
+// bit-manipulation and AES helper functions (the AES S-box is
+// a composite-field GF((2^4)^2) circuit).
 `default_nettype none
 package slop_bext_pkg;
 
-  // Operation encoding (decoder assigns these).
+  // Operation encoding (decoder assigns these). Each unit uses some
+  // of them.
+  /* verilator lint_off UNUSEDPARAM */
   localparam logic [5:0] BOP_ADD_UW   = 6'd0;
   localparam logic [5:0] BOP_SH1ADD   = 6'd1;
   localparam logic [5:0] BOP_SH2ADD   = 6'd2;
@@ -65,23 +67,64 @@ package slop_bext_pkg;
   localparam logic [5:0] BOP_SHA512SIG1 = 6'd56;
   localparam logic [5:0] BOP_SHA512SUM0 = 6'd57;
   localparam logic [5:0] BOP_SHA512SUM1 = 6'd58;
+  /* verilator lint_on UNUSEDPARAM */
 
-  // ---- helpers ------------------------------------------------
-  function automatic logic [6:0] clz64(input logic [63:0] v);
-    logic [6:0] n;
-    n = 7'd64;
-    for (int i = 63; i >= 0; i--) begin
-      if (v[i] && (n == 7'd64)) n = 7'(63 - i);
-    end
-    return n;
+  // Which unit: slop_crypto_pipe (else slop_bext, in EX), and there,
+  // whether the result is ready in WB (else at the end of MEM).
+  function automatic logic bop_pipe(input logic [5:0] op);
+    return ((op >= BOP_CLZ) && (op <= BOP_CPOPW)) ||
+           ((op >= BOP_CLMUL) && (op <= BOP_CLMULR)) ||
+           ((op >= BOP_XPERM4) && (op <= BOP_SHA512SUM1));
+  endfunction
+  function automatic logic bop_wb(input logic [5:0] op);
+    return (op >= BOP_AES_ES) && (op <= BOP_AES_KS2);
   endfunction
 
-  function automatic logic [6:0] ctz64(input logic [63:0] v);
-    logic [6:0] n;
-    n = 7'd64;
+  // ---- helpers ------------------------------------------------
+  function automatic logic [63:0] sext32(input logic [31:0] v);
+    return {{32{v[31]}}, v};
+  endfunction
+
+  // Leading zeros (64 for 0), by halves: after step k, n[i] counts them
+  // in block i of 2^(k+1) bits, and all[i] says that it is all zeros.
+  function automatic logic [6:0] lzc64(input logic [63:0] v);
+    logic [63:0] all;
+    logic [63:0][5:0] n;
     for (int i = 0; i < 64; i++) begin
-      if (v[i] && (n == 7'd64)) n = 7'(i);
+      all[i] = !v[i];
+      n[i] = 6'd0;
     end
+    for (int k = 0; k < 6; k++) begin
+      for (int i = 0; i < (32 >> k); i++) begin
+        n[i] = all[2*i+1] ? (n[2*i] | (6'd1 << k)) : n[2*i+1];
+        all[i] = all[2*i+1] && all[2*i];
+      end
+    end
+    return all[0] ? 7'd64 : {1'b0, n[0]};
+  endfunction
+
+  // Set bits: two rounds of 6-to-3 counters, then one sum.
+  function automatic logic [2:0] cpop6(input logic [5:0] v);
+    logic c, d, k;           // two full adders, and the carry of their sums
+    c = (v[0] && v[1]) || (v[2] && (v[0] ^ v[1]));
+    d = (v[3] && v[4]) || (v[5] && (v[3] ^ v[4]));
+    k = ^v[2:0] && ^v[5:3];
+    return {(c && d) || (k && (c ^ d)), c ^ d ^ k, ^v};
+  endfunction
+  function automatic logic [6:0] cpop64(input logic [63:0] v);
+    logic [65:0] x;
+    logic [2:0]  c;
+    logic [2:0][11:0] w;    // the eleven counts, by weight
+    logic [6:0]  n;
+    x = {2'b0, v};
+    w = '0;
+    for (int i = 0; i < 11; i++) begin
+      c = cpop6(x[i*6 +: 6]);
+      for (int k = 0; k < 3; k++) w[k][i] = c[k];
+    end
+    n = 7'd0;
+    for (int k = 0; k < 3; k++)
+      n = n + ((7'(cpop6(w[k][5:0])) + 7'(cpop6(w[k][11:6]))) << k);
     return n;
   endfunction
 
@@ -257,7 +300,7 @@ package slop_bext_pkg;
   // the 128-bit state (a = columns 0-1, b = columns 2-3,
   // column-major little-endian). Select the (Inv)ShiftRows
   // bytes of the low 64-bit half (swapping the operands gives
-  // the high half); slop_bext then applies (Inv)SubBytes
+  // the high half); slop_aes then applies (Inv)SubBytes
   // through its eight shared S-box lanes. Byte selection
   // follows the K spec (cross-checked against CVA6 aes.sv).
   function automatic logic [63:0] aes_shift_rows(
@@ -293,6 +336,59 @@ package slop_bext_pkg;
       default: return 8'h00;   // 0xA unused by AES-128/192/256
     endcase
   endfunction
+
+`ifndef SYNTHESIS
+  // What slop_crypto_pipe must compute, in one step (its simulation
+  // check).
+  function automatic logic [63:0] bop_ref(input logic [5:0] op,
+                                          input logic [63:0] a, input logic [63:0] b);
+    logic [127:0] p;
+    logic [63:0]  r;
+    logic [31:0]  w;
+    p = clmul128(a, b);
+    r = 64'd0;
+    w = a[31:0];
+    unique case (op)
+      BOP_CLZ:    begin r = 64'd64; for (int i = 0; i < 64; i++) if (a[i]) r = 64'd63 - 64'(i); end
+      BOP_CLZW:   begin r = 64'd32; for (int i = 0; i < 32; i++) if (a[i]) r = 64'd31 - 64'(i); end
+      BOP_CTZ:    begin r = 64'd64; for (int i = 63; i >= 0; i--) if (a[i]) r = 64'(i); end
+      BOP_CTZW:   begin r = 64'd32; for (int i = 31; i >= 0; i--) if (a[i]) r = 64'(i); end
+      BOP_CPOP:   for (int i = 0; i < 64; i++) r += 64'(a[i]);
+      BOP_CPOPW:  for (int i = 0; i < 32; i++) r += 64'(a[i]);
+      BOP_CLMUL:  r = p[63:0];
+      BOP_CLMULH: r = p[127:64];
+      BOP_CLMULR: r = p[126:63];
+      BOP_XPERM4: for (int i = 0; i < 16; i++) r[i*4 +: 4] = a[b[i*4 +: 4]*4 +: 4];
+      BOP_XPERM8:
+        for (int i = 0; i < 8; i++)
+          r[i*8 +: 8] = (b[i*8 +: 8] < 8'd8) ? a[b[i*8 +: 3]*8 +: 8] : 8'd0;
+      BOP_AES_ES, BOP_AES_ESM, BOP_AES_DS, BOP_AES_DSM: begin
+        r = aes_shift_rows(a, b, (op == BOP_AES_DS) || (op == BOP_AES_DSM));
+        for (int i = 0; i < 8; i++)
+          r[i*8 +: 8] = aes_sbox_fi(r[i*8 +: 8], (op == BOP_AES_DS) || (op == BOP_AES_DSM));
+        if (op == BOP_AES_ESM) r = {mixcol(r[63:32]), mixcol(r[31:0])};
+        if (op == BOP_AES_DSM) r = {imixcol(r[63:32]), imixcol(r[31:0])};
+      end
+      BOP_AES_IM: r = {imixcol(a[63:32]), imixcol(a[31:0])};
+      BOP_AES_KS1I: begin
+        w = (b[3:0] == 4'hA) ? a[63:32] : ror32(a[63:32], 5'd8);
+        for (int i = 0; i < 4; i++) w[i*8 +: 8] = aes_sbox_fi(w[i*8 +: 8], 1'b0);
+        r = {2{w ^ {24'b0, aes_rcon(b[3:0])}}};
+      end
+      BOP_AES_KS2:    r = {a[63:32] ^ b[31:0] ^ b[63:32], a[63:32] ^ b[31:0]};
+      BOP_SHA256SIG0: r = sext32(ror32(w, 5'd7) ^ ror32(w, 5'd18) ^ (w >> 3));
+      BOP_SHA256SIG1: r = sext32(ror32(w, 5'd17) ^ ror32(w, 5'd19) ^ (w >> 10));
+      BOP_SHA256SUM0: r = sext32(ror32(w, 5'd2) ^ ror32(w, 5'd13) ^ ror32(w, 5'd22));
+      BOP_SHA256SUM1: r = sext32(ror32(w, 5'd6) ^ ror32(w, 5'd11) ^ ror32(w, 5'd25));
+      BOP_SHA512SIG0: r = ror64(a, 6'd1) ^ ror64(a, 6'd8) ^ (a >> 7);
+      BOP_SHA512SIG1: r = ror64(a, 6'd19) ^ ror64(a, 6'd61) ^ (a >> 6);
+      BOP_SHA512SUM0: r = ror64(a, 6'd28) ^ ror64(a, 6'd34) ^ ror64(a, 6'd39);
+      BOP_SHA512SUM1: r = ror64(a, 6'd14) ^ ror64(a, 6'd18) ^ ror64(a, 6'd41);
+      default: ;
+    endcase
+    return r;
+  endfunction
+`endif
 
 endpackage
 `default_nettype wire

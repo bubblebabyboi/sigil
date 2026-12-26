@@ -15,6 +15,9 @@ SLOP_SOC_RTL = \
   core/slop_fpu.sv \
   core/slop_bext_pkg.sv \
   core/slop_bext.sv \
+  core/slop_aes.sv \
+  core/slop_clmul.sv \
+  core/slop_crypto_pipe.sv \
   core/slop_vregfile.sv \
   core/slop_vec_pkg.sv \
   core/slop_vec.sv \
