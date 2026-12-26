@@ -1,7 +1,7 @@
 // Today's core, cycle by cycle, from rtl/core/slop_core.sv and the caches:
 // fetch buffer, queue of two in ID, two lanes, one memory port, a pipeline
-// that stops as a whole while MEM waits. A wrong path is not in the trace,
-// so what it fetches is not modelled.
+// that stops as a whole while MEM waits. A wrong path is not in the trace;
+// only the code it fetches is modelled, none of its loads.
 #include <algorithm>
 #include <cstdio>
 #include <deque>
@@ -205,6 +205,9 @@ Result RunInOrder(const Trace& t, const InOrderConfig& cfg) {
   bool pending = false, drop = false;   // request on its way / not wanted any more
   int pending_slot = 0;
   bool wrong_path = false;
+  uint64_t stray = 0;                   // next doubleword of the wrong path
+  int strays = 0;                       // how many more the front end has room for
+  uint64_t stray_target = kNever;       // wrong target on its way
   bool straddle = false;
   bool at_target = true;                // slot 0 is still the last target's
   uint64_t fetch_from = 0;              // first cycle with the new pc
@@ -367,6 +370,9 @@ Result RunInOrder(const Trace& t, const InOrderConfig& cfg) {
     }
     const bool icache_ready = ic.miss == kNever;
     if (answer) {
+      if (stray_target != kNever && cfg.btb)
+        target_buffer[stray_target % target_buffer.size()] = stray_target;
+      stray_target = kNever;
       if (!drop) have[pending_slot] = true;
       pending = drop = false;
     }
@@ -430,6 +436,17 @@ Result RunInOrder(const Trace& t, const InOrderConfig& cfg) {
           id.push_back({g - 1, now + 1 + cfg.front});
           if (guess[g - 1].wrong || y.cls == kSystem || (g < n && in[g].trap)) {
             wrong_path = true;
+            strays = 0;
+            if (y.cls == kBranch && guess[g - 1].wrong) {
+              // Fetch goes on at the wrong address until EX notices.
+              strays = 3;
+              stray = dw + 1 + (have[1] || (pending && !drop && pending_slot == 1));
+              if (!y.taken) {
+                stray = Tagged(y.pc + BranchOffset(y.insn), asid) >> 3;
+                if (target_buffer[stray % target_buffer.size()] == stray) stray++;
+                else stray_target = stray;
+              }
+            }
             break;
           }
           if (predicted_taken) {
@@ -486,6 +503,11 @@ Result RunInOrder(const Trace& t, const InOrderConfig& cfg) {
         }
         at_target = false;
       }
+    }
+    else if (wrong_path && strays > 0 && now >= fetch_from && icache_ready && !pending) {
+      ic.lookup = stray++ >> (kLineShift - 3);
+      strays--;
+      pending = drop = true;
     }
     if (redirect) {
       if (p == trap_p) trap_p = kNever;

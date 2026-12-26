@@ -68,6 +68,7 @@ struct Trace {
 
 Inst Decode(uint64_t pc, uint32_t insn);
 int64_t ImmOf(uint32_t insn);       // offset of a load or store
+int64_t BranchOffset(uint32_t insn);
 int DivCycles(uint32_t insn, uint64_t a, uint64_t b);
 
 // Simulator text (+slop_trace) on `in` to a trace file on `out`: skips

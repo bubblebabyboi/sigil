@@ -174,6 +174,14 @@ Inst Decode(uint64_t pc, uint32_t insn) {
   return x;
 }
 
+int64_t BranchOffset(uint32_t w) {
+  if ((w & 3) == 3)
+    return Sext(Bits(w, 31, 31) << 12 | Bits(w, 7, 7) << 11 | Bits(w, 30, 25) << 5 |
+                    Bits(w, 11, 8) << 1, 13);
+  return Sext(Bits(w, 12, 12) << 8 | Bits(w, 6, 5) << 6 | Bits(w, 2, 2) << 5 |
+                  Bits(w, 11, 10) << 3 | Bits(w, 4, 3) << 1, 9);
+}
+
 int64_t ImmOf(uint32_t w) {
   if ((w & 3) == 3) {
     const int op = w & 127;
