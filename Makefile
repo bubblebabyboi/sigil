@@ -70,18 +70,17 @@ lint: ## Verilator lint on all synthesizable RTL
 	verilator --lint-only -Wall -Wno-DECLFILENAME --top-module slop_axi_memeng -GAXI_DATA_W=64 rtl/fpga/slop_axi_memeng.sv
 	verilator --lint-only -Wall -Wno-DECLFILENAME --top-module slop_axi_decerr rtl/fpga/slop_axi_decerr.sv
 
-# CSR description (docs/CSRS.md): the compiler lives in build/regs-venv.
-REGS_VENV := $(BUILD)/regs-venv
-$(REGS_VENV)/stamp: regs/requirements.txt
-	python3 -m venv $(REGS_VENV)
-	$(REGS_VENV)/bin/pip install -q --disable-pip-version-check -r $<
-	touch $@
+# CSR description (docs/CSRS.md).
+HOST_CXX ?= c++
+$(BUILD)/gen_regs: regs/gen_regs.cpp
+	@mkdir -p $(BUILD)
+	$(HOST_CXX) -std=c++17 -O1 -Wall -Wextra -Werror -o $@ $<
 
-regs: $(REGS_VENV)/stamp ## Regenerate everything derived from regs/slop_csrs.rdl
-	$(REGS_VENV)/bin/python regs/gen_regs.py
+regs: $(BUILD)/gen_regs ## Regenerate everything derived from regs/slop_csrs.rdl
+	$(BUILD)/gen_regs .
 
-regs-check: $(REGS_VENV)/stamp ## Fail if a generated CSR file is out of date
-	$(REGS_VENV)/bin/python regs/gen_regs.py --check
+regs-check: $(BUILD)/gen_regs ## Fail if a generated CSR file is out of date
+	$(BUILD)/gen_regs . --check
 
 core-test: ## In-house core C++ Verilator TBs + directed asm + coverage (issue #18)
 	$(MAKE) -C sim
