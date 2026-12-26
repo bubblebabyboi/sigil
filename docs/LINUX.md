@@ -151,36 +151,24 @@ reboot, and power-off.
 ## 4. Boot Debian on your F2
 
 All you need is an AWS account that can launch F2 instances. The FPGA
-image is Slopcore's **public AFI `agfi-0c8aa56fde1a48495`** (64 GiB DDR4 +
-16 GiB HBM, test finisher, RTC; [`FPGA_F2.md`](FPGA_F2.md#flash-slopcore-on-your-own-f2)),
+image is Slopcore's **public AFI `agfi-001832f8948ac0d11`** (64 GiB DDR4 +
+16 GiB HBM, 100 MHz core, test finisher, RTC; [`FPGA_F2.md`](FPGA_F2.md#flash-slopcore-on-your-own-f2)),
 and the boot files and the Debian disk come from the GitHub release
-`sigil-linux-f2-2026-10-22`. An `f2.6xlarge` (us-east-1, the smallest
+`slop-linux-f2-2026-12-26`. An `f2.6xlarge` (us-east-1, the smallest
 F2) costs about $2/h On-Demand: stop it when you are done.
 
-> **Names in this release.** It was published before the project was renamed:
-> its user and passwords are `sigil` instead of `slop` (pre-rename),
-> its files `sigil-f2.dtb` and `sigil-debian-13-riscv64.ext4.zst` (pre-rename),
-> and its host name, prompt and `/etc` files follow the same pattern.
-> `slop-linux` handles this. The rest of this guide shows the names that an
-> image built from the current tree has (§2).
-
-> **Status (2026-10-22): works.** On the public AFI
-> `agfi-0c8aa56fde1a48495`, which has the MMU walker-race fix (#74),
-> Debian boots to the login prompt 5 min 48 s after the SoC is released
-> and passes 22/22 acceptance checks plus the save/reload persistence check
-> ([`evidence/linux-debian-73-2026-10-22/f2-boot-fixed/`](evidence/linux-debian-73-2026-10-22/f2-boot-fixed/);
-> the AFI build: [`evidence/f2-platform-73-oopsfix-2026-10-22/`](evidence/f2-platform-73-oopsfix-2026-10-22/vivado/build-steps.txt)).
-> The memory platform passed its hardware tests
-> ([`evidence/f2-platform-73-2026-10-22/`](evidence/f2-platform-73-2026-10-22/SUMMARY.md))
-> and this Debian passed 23/23 acceptance checks in QEMU
-> ([`evidence/linux-debian-73-2026-10-22/`](evidence/linux-debian-73-2026-10-22/)).
-> The F2 runs used the `slop_host` command of §4.2 by hand; `slop-linux`
-> wraps that command and passed its tests against a simulated `slop_host`
-> and AFI tools ([`sigil-linux-tests-agfi-0c8aa.log`](evidence/linux-user-docs-73-2026-10-22/sigil-linux-tests-agfi-0c8aa.log)).
-> The previous AFI `agfi-0a1fd54ef68bdc754` has the walker bug: Debian
-> oopses on it 35–130 s into systemd startup
-> ([`f2-oops-ab.txt`](evidence/linux-debian-73-2026-10-22/f2-oops-ab.txt)).
-> It is superseded; do not use it for Linux.
+> **Status (2026-12-26): works at 100 MHz.** On the public AFI
+> `agfi-001832f8948ac0d11`, Debian boots to the login prompt
+> 3 min 58 s after the SoC is released and passes 25 of 25 acceptance
+> checks plus the save/reload persistence check
+> ([`evidence/f2-100mhz-release-2026-12-26/`](evidence/f2-100mhz-release-2026-12-26/README.md)); `slop-linux` did both boots.
+> The same image passed 25/25 checks in QEMU. The 62.5 MHz release
+> `sigil-linux-f2-2026-10-22` (AFI `agfi-0c8aa56fde1a48495`) still works
+> with `slop-linux --tag sigil-linux-f2-2026-10-22` and
+> `SLOP_AGFI=agfi-0c8aa56fde1a48495`; its user, passwords and file names
+> are `sigil` instead of `slop` (pre-rename). Do not use the AFI
+> `agfi-0a1fd54ef68bdc754` for Linux: its MMU walker bug (#74) makes
+> Debian oops.
 
 ### 4.1 One command: `slop-linux`
 
@@ -224,11 +212,11 @@ AFI, and puts `slop-run` (bare-metal programs,
    `~/slop-disk.ext4`, so the next `slop-linux` continues where you
    left off.
 
-The login prompt appears about **6 minutes** after the start: on the F2
-it came 5 min 48 s after the SoC was released, which follows about 21 s
+The login prompt appears about **4 minutes** after the start: on the F2
+it came 3 min 58 s after the SoC was released, which follows about 21 s
 of DDR4 zeroing and disk loading (§7; the first run also downloads and
 unpacks the release). Log in as
-`sigil` / `sigil` (pre-rename release; `slop` / `slop` on a current build)
+`slop` / `slop`
 and go on with §5.
 
 | Command | |
@@ -261,13 +249,13 @@ more copy of it.
 
 ### 4.2 By hand: the `slop_host` command (reference)
 
-The boot payloads are the same files as in QEMU, with `slop-f2.dtb`:
+The boot payloads are the same files as in QEMU, with the F2 device tree:
 
 | What | SoC address | PCIS offset |
 |---|---|---|
 | `fw_jump.bin` | `0x8000_0000` | `0x0` |
 | `Image` | `0x8020_0000` | `0x20_0000` |
-| `slop-f2.dtb` | `0x8300_0000` (the boot ROM's `a1`) | `0x300_0000` |
+| `slop-f2-100.dtb` | `0x8300_0000` (the boot ROM's `a1`) | `0x300_0000` |
 | `slop-debian-13-riscv64.ext4` | `0xC_8000_0000` (`/dev/pmem0`) | `0xC_0000_0000` |
 
 OpenSBI is built with `FW_JUMP_FDT_ADDR=0x83000000`, so the DTB stays
@@ -278,8 +266,8 @@ per core clock, so `/cpus/timebase-frequency` is the core clock:
 
 | AFI core clock | Device tree | `timebase-frequency` |
 |---|---|---|
-| 62.5 MHz (AWS_CLK_GEN recipe B1; the public Linux AFIs so far) | `slop-f2.dtb` | `62500000` |
-| 100 MHz (recipe B5, #53; [`FPGA_F2.md`](FPGA_F2.md#100-mhz-core-clock-53-afi-built-not-yet-run-on-an-f2)) | `slop-f2-100.dtb` | `100000000` |
+| 62.5 MHz (AWS_CLK_GEN recipe B1; the public Linux AFIs before 2026-12-26) | `slop-f2.dtb` | `62500000` |
+| 100 MHz (recipe B5, #53; the current public AFI) | `slop-f2-100.dtb` | `100000000` |
 
 `slop_host` prints the core clock of the loaded AFI on every run (`core
 clock 100.000 MHz (the AFI's build recipe, OCL CLK_KHZ)`) and, with
@@ -297,12 +285,11 @@ What `slop-linux` does, by hand (after the setup script, or steps 1–4
 of [`FPGA_F2.md`](FPGA_F2.md#flash-slopcore-on-your-own-f2)):
 
 ```sh
-R=https://github.com/bubblebabyboi/slopcore/releases/download/sigil-linux-f2-2026-10-22
-for f in SHA256SUMS fw_jump.bin Image sigil-f2.dtb sigil-debian-13-riscv64.ext4.zst; do curl -fsSLO "$R/$f"; done  # pre-rename
+R=https://github.com/bubblebabyboi/slopcore/releases/download/slop-linux-f2-2026-12-26
+for f in SHA256SUMS fw_jump.bin Image slop-f2-100.dtb slop-debian-13-riscv64.ext4.zst; do curl -fsSLO "$R/$f"; done
 sha256sum -c --ignore-missing SHA256SUMS
-for f in sigil-*; do mv "$f" "slop-${f#sigil-}"; done  # pre-rename files: use the current names from here on
 zstd -d --sparse slop-debian-13-riscv64.ext4.zst     # 8 GiB ext4 image
-sudo ~/slopcore/fpga/host/slop_host --linux --fw fw_jump.bin --image Image --dtb slop-f2.dtb \
+sudo ~/slopcore/fpga/host/slop_host --linux --fw fw_jump.bin --image Image --dtb slop-f2-100.dtb \
      --load 0xC80000000=slop-debian-13-riscv64.ext4 \
      --save 0xC80000000=slop-disk-saved.ext4:8G \
      --console
@@ -363,8 +350,8 @@ save and second boot from the saved disk passed there.
 
 ### 5.1 Logging in
 
-On the F2 the login prompt comes about 6 minutes after `slop-linux`
-starts (5 min 48 s after the SoC is released, measured, §7). Until then the
+On the F2 the login prompt comes about 4 minutes after `slop-linux`
+starts (3 min 58 s after the SoC is released, measured, §7). Until then the
 console shows OpenSBI's banner, the kernel log and systemd starting
 services; `SLOP_LINUX_BOOT_OK Debian GNU/Linux 13 (trixie) up, login
 prompt next` is printed just before the prompt:
@@ -421,7 +408,7 @@ small brk and large mmap blocks, one big block touched page by page),
 Default code generation is Debian's `rv64gc`; add
 `-march=rv64gc_zba_zbb_zbs_zicond` for the bit-manipulation extensions,
 `_zve64d_zvl512b` for vector code. On the F2, `gcc hello.c && ./a.out`
-takes 22.9 s and `make` of the six examples 6 min 23 s (measured, §7): keep programs
+takes 15.5 s and `make` of the six examples 4 min 24 s (measured, §7): keep programs
 in several small files and let `make` rebuild only what changed.
 
 Cross-compiling from a PC also works (Ubuntu/Debian
@@ -572,17 +559,16 @@ returned; `~/slop-disk.ext4` is on the EBS volume and survives a stop.
 ### 5.8 It is slow
 
 Slopcore Linux on the F2 is a complete Debian, but on a slow machine. The
-core runs at an interim **62.5 MHz** and needs about **5 cycles per
-instruction** running Debian (an estimate: F2 times divided by QEMU
-instruction counts, §7): it is in order, its L1 caches block on a
+core runs at **100 MHz** and needs about **5 cycles per
+instruction** running Debian (an estimate from the 62.5 MHz runs: F2
+times divided by QEMU instruction counts, §7): it is in order, its L1 caches block on a
 miss, it has one memory request in flight, and a cold refill from DDR4
-takes ≈ 46 cycles (729 ns). That is roughly 12 million instructions
-per second. Booting to the login prompt takes
-5 min 48 s, `gcc hello.c && ./a.out` 22.9 s and `python3 -c` 9.9 s
+takes about 540 ns. Booting to the login prompt takes
+3 min 58 s, `gcc hello.c && ./a.out` 15.5 s and `python3 -c` 6.8 s
 (measured on the F2, §7). Use it to run and measure code on Slopcore, not
 to build big projects: compile small programs, keep `make` incremental,
-and run long jobs under `nohup`. A faster FPGA clock (#53) and the
-microarchitecture work (#61) are the planned fixes.
+and run long jobs under `nohup`. The microarchitecture work (#61) is
+the planned fix.
 
 ## 6. The disk: pmem, saving it back, adding packages
 
@@ -631,15 +617,15 @@ state.
 
 ## 7. Boot time and speed
 
-| | QEMU (TCG, build instance) | QEMU `--icount` (62.5 MHz at IPC 1) | **F2, measured** (62.5 MHz) |
-|---|---:|---:|---:|
-| release → login prompt | 21 s | 42 s | **5 min 48 s** |
-| of which before the kernel clock starts (OpenSBI, memory setup) | < 1 s | — | ≈ 2 min 9 s |
-| `systemd-analyze` (kernel + userspace) | 0.5 + 9.8 s | 2.1 + 41 s | 10.6 s + 3 min 25 s |
-| `gcc hello.c && ./a.out` | < 1 s | 4.9 s | 22.9 s |
-| `make` of the 6 examples | 13 s | — | 6 min 23 s |
-| `python3 -c 'print(...)'` | < 1 s | 1.0 s | 9.9 s |
-| `poweroff` → host saved the 8 GiB disk | — | — | ≈ 1 min |
+| | QEMU (TCG, build instance) | QEMU `--icount` (62.5 MHz at IPC 1) | F2, measured (62.5 MHz, 2026-10-22) | **F2, measured (100 MHz)** |
+|---|---:|---:|---:|---:|
+| release → login prompt | 21 s | 42 s | 5 min 48 s | **3 min 58 s** |
+| of which before the kernel clock starts (OpenSBI, memory setup) | < 1 s | — | ≈ 2 min 9 s | ≈ 1 min 32 s |
+| `systemd-analyze` (kernel + userspace) | 0.5 + 9.8 s | 2.1 + 41 s | 10.6 s + 3 min 25 s | 7.3 s + 2 min 16 s |
+| `gcc hello.c && ./a.out` | < 1 s | 4.9 s | 22.9 s | 15.5 s |
+| `make` of the 6 examples | 13 s | — | 6 min 23 s | 4 min 24 s |
+| `python3 -c 'print(...)'` | < 1 s | 1.0 s | 9.9 s | 6.8 s |
+| `poweroff` → host saved the 8 GiB disk | — | — | ≈ 1 min | 57 s |
 
 QEMU's own speed says nothing about the FPGA. `scripts/qemu_slop_check.py
 --icount` runs QEMU so that guest time advances 16 ns per instruction —
@@ -648,12 +634,12 @@ F2 hart (in order, blocking L1 caches, one memory request in flight)
 is estimated to average about 5 cycles per instruction on this
 workload (the icount column × 5; an earlier calibration on the 6.6 boot suggested 13). Most
 of the boot is systemd's userspace start-up (`systemd-analyze blame` on
-the board; on the F2 it is led by `dev-pmem0.device`, 2 min 13 s). Before
+the board; on the F2 at 62.5 MHz it was led by `dev-pmem0.device`, 2 min 13 s). Before
 the release the host spends about 21 s on the first run after an AFI load
 (zeroing DDR4, then loading the 8 GiB disk) and about 4 s after that; a
-second boot from the saved disk reached the prompt at 5 min 43 s
-([F2 logs](evidence/linux-debian-73-2026-10-22/f2-boot-fixed/)). A faster
-FPGA clock (#53) scales everything.
+second boot from the saved disk reached the prompt at 3 min 54 s at
+100 MHz ([F2 logs](evidence/f2-100mhz-release-2026-12-26/README.md); at 62.5 MHz:
+[logs](evidence/linux-debian-73-2026-10-22/f2-boot-fixed/)).
 
 The image is tuned for this (§1); `systemd-analyze blame` on the board
 shows where the time goes.
@@ -677,7 +663,7 @@ shows where the time goes.
   (e.g. Ctrl-C outside `--console`, or `pkill`) leaves the SoC running,
   and after that the console lost bytes until the AFI was reloaded:
   `sudo fpga-clear-local-image -S 0 -H`, then
-  `sudo fpga-load-local-image -S 0 -I agfi-0c8aa56fde1a48495 -H`. End
+  `sudo fpga-load-local-image -S 0 -I agfi-001832f8948ac0d11 -H`. End
   Debian sessions with `sudo poweroff`.
 
 ## 9. Files and versions

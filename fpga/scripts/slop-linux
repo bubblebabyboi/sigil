@@ -13,7 +13,7 @@
 # 4. Boots OpenSBI + Linux with the disk in the pmem window and your
 #    terminal as the console, with the device tree for the AFI's core
 #    clock (slop_host --info: *-f2.dtb at 62.5 MHz, *-f2-100.dtb at
-#    100 MHz). Log in as sigil / sigil (pre-rename release).
+#    100 MHz). Log in as slop / slop.
 # 5. After `sudo poweroff` in Debian, copies the pmem window back into
 #    the disk file, so the next run continues where you left off.
 #    Ctrl-] leaves without saving: the disk file stays as it was, and the
@@ -23,7 +23,7 @@
 #   --fresh      start again from the release image (the old disk is
 #                renamed DISK.old)
 #   --disk PATH  use another disk file (default ~/slop-disk.ext4)
-#   --tag TAG    boot another release (default sigil-linux-f2-2026-10-22)
+#   --tag TAG    boot another release (default slop-linux-f2-2026-12-26)
 #   -- ...       pass the rest to slop_host (e.g. -- --log console.log)
 # Environment: SLOP (checkout with fpga/host/slop_host; ~/slopcore),
 # SLOP_AGFI, SLOP_LINUX_TAG, SLOP_DISK, SLOP_LINUX_URL (download
@@ -32,8 +32,8 @@
 # /dev/shm).
 set -euo pipefail
 
-TAG=${SLOP_LINUX_TAG:-sigil-linux-f2-2026-10-22}
-AGFI=${SLOP_AGFI:-agfi-0c8aa56fde1a48495}
+TAG=${SLOP_LINUX_TAG:-slop-linux-f2-2026-12-26}
+AGFI=${SLOP_AGFI:-agfi-001832f8948ac0d11}
 SLOP=${SLOP:-$HOME/slopcore}
 DISK=${SLOP_DISK:-$HOME/slop-disk.ext4}
 CACHE=${SLOP_LINUX_CACHE:-$HOME/.cache/slop-linux}
@@ -222,7 +222,7 @@ trap 'rm -rf "$TMP"' EXIT
 SAVED=$TMP/pmem.ext4
 
 say "booting Debian from $DISK"
-say "the login prompt comes about 6 min after the SoC starts (5 min 48 s measured at 62.5 MHz); log in as $NAME / $NAME"
+say "the login prompt comes about 4 min after the SoC starts (6 min on 62.5 MHz AFIs); log in as $NAME / $NAME"
 say "'sudo poweroff' saves the disk and ends the session; Ctrl-] leaves without saving"
 if [ -z "${TMUX:-}${STY:-}" ]; then
   say "tip: run slop-linux inside tmux: if SSH drops, the session and its unsaved changes are lost"
