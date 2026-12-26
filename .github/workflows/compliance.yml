@@ -25,8 +25,6 @@ jobs:
     timeout-minutes: 90
     env:
       EXTENSIONS: ${{ inputs.extensions || 'I' }}
-      RISCV_TOOLCHAIN_TAG: "2026.08.27"
-      RISCV_TOOLCHAIN_ASSET: riscv64-elf-ubuntu-24.04-gcc.tar.xz
     steps:
       - name: Check out Slopcore
         uses: actions/checkout@v4
@@ -38,30 +36,8 @@ jobs:
           curl https://mise.run | sh
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
 
-      # Ubuntu 24.04 ships GCC 13, but ACT4 requires GCC 15+. Use the
-      # pinned official prebuilt bare-metal toolchain instead.
-      - name: Cache RISC-V GCC toolchain
-        id: riscv-toolchain-cache
-        uses: actions/cache@v4
-        with:
-          path: ~/riscv-toolchain
-          key: riscv-gnu-toolchain-${{ env.RISCV_TOOLCHAIN_TAG }}-${{ env.RISCV_TOOLCHAIN_ASSET }}
-
-      - name: Install RISC-V GCC 15+ toolchain
-        shell: bash
-        run: |
-          set -euo pipefail
-          if [ "${{ steps.riscv-toolchain-cache.outputs.cache-hit }}" != "true" ]; then
-            mkdir -p "$HOME/riscv-toolchain"
-            curl -fsSL \
-              "https://github.com/riscv-collab/riscv-gnu-toolchain/releases/download/${RISCV_TOOLCHAIN_TAG}/${RISCV_TOOLCHAIN_ASSET}" \
-              -o /tmp/riscv-toolchain.tar.xz
-            tar -xJf /tmp/riscv-toolchain.tar.xz -C "$HOME/riscv-toolchain"
-          fi
-          gcc_path=$(find "$HOME/riscv-toolchain" -path '*/bin/riscv64-unknown-elf-gcc' -print -quit)
-          test -n "$gcc_path"
-          dirname "$gcc_path" >> "$GITHUB_PATH"
-          "$gcc_path" --version
+      - name: Install the RISC-V toolchain
+        uses: ./.github/actions/riscv-toolchain
 
       - name: Fetch pinned ACT4 and Sail sources
         run: ./scripts/setup.sh --fetch-act

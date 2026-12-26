@@ -91,54 +91,10 @@ jobs:
           retention-days: 30
 
   directed:
-    name: Directed core tests (${{ matrix.suite }})
-    runs-on: ubuntu-24.04
-    timeout-minutes: 45
-    strategy:
-      fail-fast: false
-      matrix:
-        # Pull requests: the subset, on the default core and on the FPGA
-        # version. Otherwise every run: L1 caches on and random memory
-        # timing, caches off, and the FPGA version.
-        suite: ${{ fromJSON(github.event_name == 'pull_request' && '["core-quick", "core-quick-fpga"]' || '["core-par-rand", "core-par-nocache", "core-par-fpga"]') }}
-    steps:
-      - name: Check out Slopcore
-        uses: actions/checkout@v4
-
-      - name: Install Verilator and RISC-V toolchain
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y verilator ccache gcc-riscv64-unknown-elf \
-            build-essential python3
-          verilator --version
-          riscv64-unknown-elf-gcc --version
-
-      - name: Cache compiled C++
-        uses: actions/cache@v4
-        with:
-          path: ~/.cache/ccache
-          key: ccache-core-${{ matrix.suite }}-${{ github.sha }}
-          restore-keys: ccache-core-
-
-      - name: Run directed core tests
-        shell: bash
-        env:
-          SUITE: ${{ matrix.suite }}
-        run: |
-          set -o pipefail
-          ccache -z
-          make -C sim "$SUITE" 2>&1 | tee build-ci-core.log
-          grep -E "directed suite" build-ci-core.log >> "$GITHUB_STEP_SUMMARY"
-          ccache -s
-
-      - name: Upload core TB log
-        if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: directed-${{ matrix.suite }}-${{ github.sha }}
-          path: build-ci-core.log
-          if-no-files-found: warn
-          retention-days: 30
+    uses: ./.github/workflows/directed.yml
+    with:
+      # Pull requests: the subset. Every other run: the whole suites.
+      full: ${{ github.event_name != 'pull_request' }}
 
   # The check branch protection requires on main. It keeps this name and
   # passes only if every job above did.
@@ -217,9 +173,6 @@ jobs:
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
     timeout-minutes: 90
-    env:
-      RISCV_TOOLCHAIN_TAG: "2026.08.27"
-      RISCV_TOOLCHAIN_ASSET: riscv64-elf-ubuntu-24.04-gcc.tar.xz
     steps:
       - name: Check out Slopcore
         uses: actions/checkout@v4
@@ -233,30 +186,8 @@ jobs:
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
           verilator --version
 
-      # Same pinned GCC 15+ prebuilt as compliance.yml (ACT4
-      # requires GCC 15+; Ubuntu 24.04 ships GCC 13).
-      - name: Cache RISC-V GCC toolchain
-        id: riscv-toolchain-cache
-        uses: actions/cache@v4
-        with:
-          path: ~/riscv-toolchain
-          key: riscv-gnu-toolchain-${{ env.RISCV_TOOLCHAIN_TAG }}-${{ env.RISCV_TOOLCHAIN_ASSET }}
-
-      - name: Install RISC-V GCC 15+ toolchain
-        shell: bash
-        run: |
-          set -euo pipefail
-          if [ "${{ steps.riscv-toolchain-cache.outputs.cache-hit }}" != "true" ]; then
-            mkdir -p "$HOME/riscv-toolchain"
-            curl -fsSL \
-              "https://github.com/riscv-collab/riscv-gnu-toolchain/releases/download/${RISCV_TOOLCHAIN_TAG}/${RISCV_TOOLCHAIN_ASSET}" \
-              -o /tmp/riscv-toolchain.tar.xz
-            tar -xJf /tmp/riscv-toolchain.tar.xz -C "$HOME/riscv-toolchain"
-          fi
-          gcc_path=$(find "$HOME/riscv-toolchain" -path '*/bin/riscv64-unknown-elf-gcc' -print -quit)
-          test -n "$gcc_path"
-          dirname "$gcc_path" >> "$GITHUB_PATH"
-          "$gcc_path" --version
+      - name: Install the RISC-V toolchain
+        uses: ./.github/actions/riscv-toolchain
 
       - name: Fetch pinned ACT4 and Sail sources
         run: ./scripts/setup.sh --fetch-act

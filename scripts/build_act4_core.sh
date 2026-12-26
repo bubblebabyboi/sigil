@@ -6,8 +6,17 @@
 # then run on the core by sim/run_act_core.sh. The Sail
 # reference supplies expected results at generation time; each
 # ELF is self-checking and reports via the HTIF tohost halt.
+#
+# What to build: SHARD=<name>, a line of sw/act4-core/suites.txt, or
+# EXTENSIONS=<suite,...> (default I,M). JOBS: compile and Sail jobs
+# (default: one per CPU).
 set -euo pipefail
 cd "$(dirname "$0")/.."
+if [ -n "${SHARD:-}" ]; then
+  EXTENSIONS=$(awk -v s="$SHARD" '$1 == s { print $2 }' sw/act4-core/suites.txt)
+  [ -n "$EXTENSIONS" ] || { echo "no shard '$SHARD' in sw/act4-core/suites.txt" >&2; exit 1; }
+fi
+EXTENSIONS=${EXTENSIONS:-I,M}
 ACT=third_party/riscv-arch-test
 [ -d "$ACT/framework" ] || { echo "fetch riscv-arch-test first: ./scripts/setup.sh --fetch-act"; exit 1; }
 command -v mise >/dev/null || { echo "install mise (https://mise.jdx.dev)"; exit 1; }
@@ -48,8 +57,21 @@ echo "Synced DUT config to $DST"
 
 cd "$ACT"
 mise trust >/dev/null 2>&1 || true
-PATH="$PWD/../../build/riscv-alias/bin:$PATH" \
-  mise exec -- make elfs \
+export PATH="$PWD/../../build/riscv-alias/bin:$PATH"
+# The stamps do not depend on EXTENSIONS: without this, the sources of a
+# second set of suites would not be generated.
+rm -f work/stamps/*.stamp
+mise exec -- make tests EXTENSIONS="$EXTENSIONS"
+grep -v '^#' ../../sw/act4-core/no_elf.txt | while read -r t; do rm -f tests/rv64i/*/"$t.S"; done
+mise exec -- make elfs \
   CONFIG_FILES=config/cores/slop-core/test_config.yaml \
-  EXTENSIONS="${EXTENSIONS:-I,M}" FAST=1
-echo "ELFs: $ACT/work/slop-core/elfs/"
+  EXTENSIONS="$EXTENSIONS" FAST=1
+
+ELFS=work/slop-core/elfs
+for e in ${EXTENSIONS//,/ }; do
+  n=$(find "$ELFS" -path "*/$e/*.elf" | wc -l)
+  [ "$n" -gt 0 ] || { echo "suite $e: no test for this configuration" >&2; exit 1; }
+done
+# What was generated: run_act_core_par.sh runs exactly this.
+(cd "$ELFS" && find . -name '*.elf' | sort | xargs sha256sum > SHA256SUMS)
+echo "ELFs: $(wc -l < "$ELFS/SHA256SUMS") in $ACT/$ELFS/"
