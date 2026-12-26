@@ -757,12 +757,38 @@ $(BUILD)/%.bin: $(ROOT)/sw/core-tests/%.S $(ROOT)/sw/core-tests/link.ld | $(BUIL
 	$(RISCV_GCC) $(SWFLAGS) $< -o $(BUILD)/$*.elf
 	$(RISCV_OBJCOPY) -O binary $(BUILD)/$*.elf $@
 
+# Tests written by a script are generated here, not kept in git. The
+# output is the same on every run (fixed seeds).
+GEN_S := $(BUILD)/gen
+GEN_mem53r_race_directed            := gen_mem53r_race.py
+GEN_pipe53_page_hazard_directed     := gen_page_hazard.py
+GEN_pipe53_page_rand_1_directed     := gen_page_rand.py 1 250
+GEN_pipe53_page_rand_2_directed     := gen_page_rand.py 2 250
+GEN_pipe53_page_rand_hlv_1_directed := gen_page_rand.py 1 200 --hlv
+GEN_pipe53_page_rand_vu_1_directed  := gen_page_rand.py 1 200 --vu
+GEN_vm_walk_overlap_directed        := gen_walk_race.py root0
+GEN_TESTS := mem53r_race_directed pipe53_page_hazard_directed \
+             pipe53_page_rand_1_directed pipe53_page_rand_2_directed \
+             pipe53_page_rand_hlv_1_directed pipe53_page_rand_vu_1_directed \
+             vm_walk_overlap_directed
+$(addprefix $(GEN_S)/,$(addsuffix .S,$(GEN_TESTS))): $(GEN_S)/%.S: $(wildcard $(ROOT)/sw/core-tests/gen_*.py)
+	@mkdir -p $(GEN_S)
+	python3 $(ROOT)/sw/core-tests/$(GEN_$*) > $@.tmp && mv $@.tmp $@
+$(addprefix $(BUILD)/,$(addsuffix .bin,$(GEN_TESTS))): $(BUILD)/%.bin: $(GEN_S)/%.S $(ROOT)/sw/core-tests/link.ld | $(BUILD)
+	$(RISCV_GCC) $(SWFLAGS) $< -o $(BUILD)/$*.elf
+	$(RISCV_OBJCOPY) -O binary $(BUILD)/$*.elf $@
+
 # Every directed test runs twice: caches on with seeded random bus
 # latency/gaps/backpressure, and caches off (all accesses uncached
 # single beats, minimum latency).
 core: $(BUILD)/core_tb $(addprefix $(BUILD)/,$(addsuffix .bin,$(TESTS)))
 	bash $(ROOT)/sim/run_directed.sh rand $(CORE_RAND_ARGS)
 	bash $(ROOT)/sim/run_directed.sh nocache --no-cache
+
+# The same runs, one per CPU at a time (CORE_JOBS overrides).
+core-par: $(BUILD)/core_tb $(addprefix $(BUILD)/,$(addsuffix .bin,$(TESTS)))
+	JOBS=$(CORE_JOBS) bash $(ROOT)/sim/run_directed_par.sh rand $(CORE_RAND_ARGS)
+	JOBS=$(CORE_JOBS) bash $(ROOT)/sim/run_directed_par.sh nocache --no-cache
 
 ## ---- M unit in COMB=1 (legacy single-cycle) mode: whole directed suite --
 # Proves the core still elaborates and runs with the combinational M

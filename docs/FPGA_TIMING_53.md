@@ -11,11 +11,11 @@
   (steps 1–3 and 5–7). Steps 4 and 8–13 are not needed for
   the F0 target and stay planned as margin for the CL build. Results
   per iteration:
-  [`evidence/fpga-timing-53-iterations-2026-10-22.log`](evidence/fpga-timing-53-iterations-2026-10-22.log).
+  `evidence/fpga-timing-53-iterations-2026-10-22.log`.
   Step 15 gates, round 1 at `116c4a4`: lint, simulation, ACT, riscv-dv
   and the equivalence proofs pass in both settings; Yosys cell counts
   cannot serve as the identity test (see the log); F0 still +0.614 ns
-  ([`evidence/fpga-timing-53-gates-2026-10-22.log`](evidence/fpga-timing-53-gates-2026-10-22.log)).
+  (`evidence/fpga-timing-53-gates-2026-10-22.log`).
 - Baseline: [`evidence/fpga-timing-53-baseline-2026-10-22.md`](evidence/fpga-timing-53-baseline-2026-10-22.md).
   `main` with `SLOP_VRF_OREG` at 10 ns has WNS −4.226 ns and 18,180
   failing endpoints in 13 path families. Family letters (A–L, G1, G2)
