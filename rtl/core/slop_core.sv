@@ -103,6 +103,14 @@ module slop_core import slop_pkg::*, slop_cache_pkg::*; #(
     input  wire        irq_s_ext_i
 );
 
+  // Two instructions per cycle (#58, docs/CORE.md "Second lane").
+  // +define+SLOP_SINGLE_ISSUE builds the core without the second lane.
+`ifdef SLOP_SINGLE_ISSUE
+  localparam bit Dual = 1'b0;
+`else
+  localparam bit Dual = 1'b1;
+`endif
+
   // ------------------------------------------------------------
   // CSR / privileged state (declared first: ID/EX read it)
   // ------------------------------------------------------------
@@ -302,11 +310,12 @@ module slop_core import slop_pkg::*, slop_cache_pkg::*; #(
   assign fpa_set = mmu_if_ok && !fetch_fault && !straddle_q && !pgv_match;
 
   logic ifq_demand, ifq_ahead;
+  logic f2_v, f2_taken;   // a second instruction (below); predicted taken
   assign ifq_demand = mmu_if_ok && !fetch_fault && !need_cov;
   assign ifq_ahead = mmu_if_ok && !fetch_fault && need_cov && !straddle_q &&
                      (fb_v_q[1] == 2'b00) && !(ifq_live && ifq_slot_q) &&
                      (fb_wide_q || tb_use || ifq_live) && same_page &&
-                     pg_ok && !(fetch_word_ok && bp_taken);
+                     pg_ok && !(fetch_word_ok && bp_taken) && !(f2_v && f2_taken);
   assign ireq_valid_o = (ifq_demand || ifq_ahead) && !fencei_block;
   assign ireq_addr_o = need_cov ? {mmu_if_pa[63:12], pc_q[11:3] + 9'd1, 3'b000}
                                 : mmu_if_pa;
@@ -380,6 +389,88 @@ module slop_core import slop_pkg::*, slop_cache_pkg::*; #(
        fetch_instr[11:8], 1'b0};
   assign bp_target = bp_ret ? ras_q[ras_sp_q - 2'd1] : (pc_q + bp_imm);
 
+  // The instruction after it (#58), handed over in the same cycle if
+  // its bytes are buffered, in the same page, and that page is allowed
+  // as a whole (so it cannot fault), and if the first one is not a jump
+  // or predicted taken. Its position depends on the first one's length:
+  // both cases are worked out in parallel.
+  logic [7:0][15:0] f2_win;
+  logic [7:0]       f2_have;
+  logic [1:0]       f2c_ok, f2c_rvc, f2c_taken, f2c_call, f2c_ret;
+  logic [1:0][15:0] f2c_parcel;
+  logic [1:0][31:0] f2c_instr;
+  logic [1:0][63:0] f2c_pc, f2c_seq, f2c_target;
+  logic             f2_rvc, f2_call, f2_ret;
+  logic [15:0]      f2_parcel;
+  logic [31:0]      f2_instr;
+  logic [63:0]      f2_pc, f2_seq, f2_target;
+  assign f2_win = {fb_d[1], fb_d[0]};
+  assign f2_have = {{2{fb_v[1][1] && same_page}}, {2{fb_v[1][0] && same_page}},
+                    {2{fb_v[0][1]}}, {2{fb_v[0][0]}}};
+  for (genvar c = 0; c < 2; c++) begin : g_f2
+    logic [2:0]  pos;
+    logic        long_i, ill, jal, br, jalr, link_rd, link_rs1;
+    logic [31:0] exp_i, ins;
+    logic [63:0] imm;
+    assign pos = {1'b0, pc_q[2:1]} + 3'(c + 1);
+    assign f2c_parcel[c] = f2_win[pos];
+    assign long_i = (f2c_parcel[c][1:0] == 2'b11);
+    assign f2c_ok[c] = f2_have[pos] && (!long_i || f2_have[pos + 3'd1]);
+    slop_rvc u_rvc2 (
+        .in_i      (f2c_parcel[c]),
+        .out_o     (exp_i),
+        .illegal_o (ill)
+    );
+    assign ins = long_i ? {f2_win[pos + 3'd1], f2c_parcel[c]} : ill ? 32'd0 : exp_i;
+    assign f2c_instr[c] = ins;
+    assign f2c_rvc[c] = !long_i;
+    assign f2c_pc[c] = pc_q + 64'(2 * (c + 1));
+    assign f2c_seq[c] = pc_q + (long_i ? 64'(2 * (c + 3)) : 64'(2 * (c + 2)));
+    assign jal = (ins[6:0] == 7'b1101111);
+    assign br = (ins[6:0] == 7'b1100011) && (ins[14:13] != 2'b01);
+    assign jalr = (ins[6:0] == 7'b1100111) && (ins[14:12] == 3'b000);
+    assign link_rd = (ins[11:7] == 5'd1) || (ins[11:7] == 5'd5);
+    assign link_rs1 = (ins[19:15] == 5'd1) || (ins[19:15] == 5'd5);
+    assign f2c_call[c] = (jal || jalr) && link_rd;
+    assign f2c_ret[c] = jalr && link_rs1 && !link_rd;
+    assign f2c_taken[c] = jal || (br && bht_q[f2c_pc[c][6:1]][1]) || f2c_ret[c];
+    assign imm = jal ?
+        {{43{ins[31]}}, ins[31], ins[19:12], ins[20], ins[30:21], 1'b0} :
+        {{51{ins[31]}}, ins[31], ins[7], ins[30:25], ins[11:8], 1'b0};
+    assign f2c_target[c] = f2c_ret[c] ? ras_q[ras_sp_q - 2'd1] : (f2c_pc[c] + imm);
+  end
+  assign f2_v = Dual && !straddle_q && !fetch_fault && !fetch_stall && pg_ok &&
+                !straddle_enter && !bp_taken && !bp_jalr && f2c_ok[parcel_long];
+  assign f2_taken = f2c_taken[parcel_long];
+  assign f2_call = f2c_call[parcel_long];
+  assign f2_ret = f2c_ret[parcel_long];
+  assign f2_rvc = f2c_rvc[parcel_long];
+  assign f2_parcel = f2c_parcel[parcel_long];
+  assign f2_instr = f2c_instr[parcel_long];
+  assign f2_pc = f2c_pc[parcel_long];
+  assign f2_seq = f2c_seq[parcel_long];
+  assign f2_target = f2c_target[parcel_long];
+
+  // IF/ID: a queue of two instructions. ID issues the older one, or
+  // both; what is left moves up and IF refills the rest. The younger
+  // entry never holds a fetch fault.
+  logic        ifid1_valid_q;
+  logic [63:0] ifid1_pc_q;
+  logic [31:0] ifid1_instr_q;
+  logic        ifid1_rvc_q;
+  logic [15:0] ifid1_parcel_q;
+  logic        ifid1_pred_q;
+  logic [63:0] ifid1_ptgt_q;
+  logic        pair;            // ID issues both
+  logic        id_go;           // the older entry leaves ID (or is empty)
+  logic        rem0, rem1;      // entries still occupied after this cycle's issue
+  logic        if_room;         // IF can hand over an instruction
+  logic        if_give1, if_give2;
+  assign id_go = !stall && !ex_hold;
+  assign rem0 = id_go ? (ifid1_valid_q && !pair) : (ifid_valid_q || !Dual);
+  assign rem1 = !id_go && ifid1_valid_q;
+  assign if_room = (Dual && !fetch_fault) ? !rem1 : !rem0;
+
   // IF/ID register
   logic        ifid_valid_q;
   logic [63:0] ifid_pc_q;
@@ -399,8 +490,6 @@ module slop_core import slop_pkg::*, slop_cache_pkg::*; #(
   slop_pkg::ctrl_t id_ctrl;
   logic [63:0] id_imm;
   logic [4:0]  id_rs1, id_rs2, id_rd;
-  logic [63:0] rf_rs1, rf_rs2;
-  logic [63:0] id_rs1_val, id_rs2_val;
   logic        id_exc;
   logic [63:0] id_cause, id_tval, id_gpa;
   logic        irq_inject;
@@ -450,23 +539,87 @@ module slop_core import slop_pkg::*, slop_cache_pkg::*; #(
   assign irq_inject = irq_valid && ifid_valid_q && !stall && !flush &&
                       !freeze && !mem_stall && !ex_hold;
 
-  // Which sources the ID instruction reads (load-use interlock).
-  logic [6:0] id_opcode;
+  // Which sources an ID instruction reads (load-use interlock).
+  /* verilator lint_off UNUSEDSIGNAL */
+  function automatic logic [1:0] f_uses(input logic [6:0] op,
+                                        input slop_pkg::ctrl_t c);
+    f_uses[0] = (op != 7'b0110111) && (op != 7'b0010111) && (op != 7'b1101111);
+    f_uses[1] = (op == 7'b0110011) ||
+                (op == 7'b0111011) ||
+                (op == 7'b0100011) ||
+                (op == 7'b1100011) ||
+                (op == 7'b0101111) ||  // AMO/SC source
+                (c.hlv && c.mem_write) ||  // HSV data
+                (c.vec && (c.bext_op == VLS_STRIDED)) ||  // stride
+                (c.vset && (c.fpu_aux == 2'd2));  // vsetvl vtype
+                // (LR's rs2 field is x0; the rd!=0 guard covers it)
+  endfunction
+  /* verilator lint_on UNUSEDSIGNAL */
   logic       id_uses_rs1, id_uses_rs2;
-  assign id_opcode = ifid_instr_q[6:0];
-  assign id_uses_rs1 = (id_opcode != 7'b0110111) &&
-                       (id_opcode != 7'b0010111) &&
-                       (id_opcode != 7'b1101111);
-  assign id_uses_rs2 = (id_opcode == 7'b0110011) ||
-                       (id_opcode == 7'b0111011) ||
-                       (id_opcode == 7'b0100011) ||
-                       (id_opcode == 7'b1100011) ||
-                       (id_opcode == 7'b0101111) ||  // AMO/SC source
-                       (id_ctrl.hlv && id_ctrl.mem_write) ||  // HSV data
-                       (id_ctrl.vec &&
-                        (id_ctrl.bext_op == VLS_STRIDED)) ||  // stride
-                       (id_ctrl.vset && (id_ctrl.fpu_aux == 2'd2));  // vsetvl vtype
-                       // (LR's rs2 field is x0; the rd!=0 guard covers it)
+  assign {id_uses_rs2, id_uses_rs1} = f_uses(ifid_instr_q[6:0], id_ctrl);
+
+  // The younger ID instruction (#58). A pair needs one plain ALU
+  // instruction, which goes to the second lane: that lane cannot trap,
+  // redirect or stall. The other one goes to the full pipeline (lane 0)
+  // and is an ALU, B-extension, multiply, scalar load/store, branch or
+  // jump instruction. Everything else issues alone.
+  slop_pkg::ctrl_t id1_ctrl;
+  logic [63:0] id1_imm;
+  logic [4:0]  id1_rs1, id1_rs2, id1_rd;
+  logic        id1_uses_rs1, id1_uses_rs2;
+  slop_decoder u_decoder1 (
+      .instr_i (ifid1_instr_q),
+      .ctrl_o  (id1_ctrl),
+      .imm_o   (id1_imm),
+      .rs1_o   (id1_rs1),
+      .rs2_o   (id1_rs2),
+      .rd_o    (id1_rd)
+  );
+  assign {id1_uses_rs2, id1_uses_rs1} = f_uses(ifid1_instr_q[6:0], id1_ctrl);
+  /* verilator lint_off UNUSEDSIGNAL */
+  function automatic logic f_alu(input logic [6:0] op, input slop_pkg::ctrl_t c);
+    f_alu = c.valid && !c.muldiv && !c.bext &&
+            ((op == 7'b0010011) || (op == 7'b0011011) || (op == 7'b0110011) ||
+             (op == 7'b0111011) || (op == 7'b0110111) || (op == 7'b0010111));
+  endfunction
+  function automatic logic f_pairs(input logic [6:0] op, input slop_pkg::ctrl_t c);
+    f_pairs = c.valid && !c.vec && !(c.muldiv && c.funct3[2]) &&
+              ((op == 7'b0010011) || (op == 7'b0011011) || (op == 7'b0110011) ||
+               (op == 7'b0111011) || (op == 7'b0110111) || (op == 7'b0010111) ||
+               (op == 7'b0000011) || (op == 7'b0000111) ||   // loads
+               (op == 7'b0100011) || (op == 7'b0100111) ||   // stores
+               (op == 7'b1100011) || (op == 7'b1101111) || (op == 7'b1100111));
+  endfunction
+  /* verilator lint_on UNUSEDSIGNAL */
+  logic id_alu, id1_alu, id_dep, stall1, id_swap;
+  assign id_alu = f_alu(ifid_instr_q[6:0], id_ctrl);
+  assign id1_alu = f_alu(ifid1_instr_q[6:0], id1_ctrl);
+  // The younger one reads or writes what the older one writes.
+  assign id_dep = id_ctrl.reg_write && (id_rd != 5'd0) &&
+                  ((id1_uses_rs1 && (id1_rs1 == id_rd)) ||
+                   (id1_uses_rs2 && (id1_rs2 == id_rd)) ||
+                   (id1_ctrl.reg_write && (id1_rd == id_rd)));
+  assign pair = Dual && ifid_valid_q && ifid1_valid_q && !ifid_exc_q && !irq_valid &&
+                f_pairs(ifid_instr_q[6:0], id_ctrl) &&
+                f_pairs(ifid1_instr_q[6:0], id1_ctrl) &&
+                (id_alu || id1_alu) && !id_dep && !stall1;
+  // The older one is the ALU instruction and takes the second lane.
+  // Without a pair it goes to lane 0 as always; it then reads no FP
+  // register, so the FP read addresses may follow id_swap alone.
+  assign id_swap = Dual && ifid1_valid_q && id_alu && !id1_alu;
+
+  // What goes to lane 0.
+  slop_pkg::ctrl_t is_ctrl;
+  logic        is_from1;
+  logic [63:0] is_imm, is_rs1_val, is_rs2_val;
+  logic [4:0]  is_rs1, is_rs2, is_rs3, is_rd;
+  assign is_from1 = pair && id_swap;
+  assign is_ctrl = is_from1 ? id1_ctrl : id_ctrl;
+  assign is_imm = is_from1 ? id1_imm : id_imm;
+  assign is_rs1 = is_from1 ? id1_rs1 : id_rs1;
+  assign is_rs2 = is_from1 ? id1_rs2 : id_rs2;
+  assign is_rd = is_from1 ? id1_rd : id_rd;
+  assign is_rs3 = id_swap ? ifid1_instr_q[31:27] : ifid_instr_q[31:27];
 
   // ID/EX register
   logic        idex_valid_q;
@@ -483,6 +636,20 @@ module slop_core import slop_pkg::*, slop_cache_pkg::*; #(
   logic        idex_rvc_q;
   logic        idex_pred_q;
   logic [63:0] idex_ptgt_q;
+
+  // Lane 1 (#58): a plain ALU instruction. valid implies that lane 0
+  // is valid in the same stage; old = it comes before lane 0's.
+  logic        idex1_valid_q, idex1_old_q;
+  logic [63:0] idex1_pc_q, idex1_imm_q, idex1_rs1_q, idex1_rs2_q;
+  logic [4:0]  idex1_rs1_addr_q, idex1_rs2_addr_q, idex1_rd_q;
+  slop_pkg::alu_op_e idex1_alu_op_q;
+  logic        idex1_word_q, idex1_src_imm_q, idex1_a_pc_q;
+  logic        exmem1_valid_q, exmem1_old_q;
+  logic [63:0] exmem1_result_q;
+  logic [4:0]  exmem1_rd_q;
+  logic        memwb1_valid_q, memwb1_old_q;
+  logic [63:0] memwb1_result_q;
+  logic [4:0]  memwb1_rd_q;
 
   // FP sources of the ID instruction (from the decoder ctrl).
   logic [4:0] id_rs3;
@@ -501,24 +668,35 @@ module slop_core import slop_pkg::*, slop_cache_pkg::*; #(
   assign exmem_mul = (MuldivComb == 0) && exmem_valid_q && !exmem_exc_q &&
                      exmem_ctrl_q.muldiv && !exmem_ctrl_q.funct3[2];
   assign exmem_mulh = exmem_mul && (exmem_ctrl_q.funct3[1:0] != 2'b00);
+  // Loads and multiplies are only ever in lane 0.
+  function automatic logic f_hit(input logic [1:0] uses, input logic [4:0] rs1,
+                                 input logic [4:0] rs2, input logic [4:0] rd);
+    f_hit = (rd != 5'd0) && ((uses[0] && (rd == rs1)) || (uses[1] && (rd == rs2)));
+  endfunction
+  /* verilator lint_off UNUSEDSIGNAL */
+  function automatic logic f_fp_hit(input slop_pkg::ctrl_t c, input logic [4:0] rs1,
+                                    input logic [4:0] rs2, input logic [4:0] rs3,
+                                    input logic [4:0] rd);
+    f_fp_hit = (c.fp_rs1 && (rd == rs1)) || (c.fp_rs2 && (rd == rs2)) ||
+               (c.fp_op && (c.fpu_op >= 5'd12) && (c.fpu_op <= 5'd15) && (rd == rs3));
+  endfunction
+  /* verilator lint_on UNUSEDSIGNAL */
+  logic idex_load;
+  assign idex_load = idex_valid_q && idex_ctrl_q.mem_read && !idex_exc_q;
   assign mul_stall = ifid_valid_q && !ifid_exc_q &&
-      ((idex_mul && (idex_rd_q != 5'd0) &&
-        ((id_uses_rs1 && (idex_rd_q == id_rs1)) ||
-         (id_uses_rs2 && (idex_rd_q == id_rs2)))) ||
-       (exmem_mulh && (exmem_rd_q != 5'd0) &&
-        ((id_uses_rs1 && (exmem_rd_q == id_rs1)) ||
-         (id_uses_rs2 && (exmem_rd_q == id_rs2)))));
-  assign lu_stall = idex_valid_q && idex_ctrl_q.mem_read &&
-                 !idex_exc_q && ifid_valid_q && !ifid_exc_q &&
-                 ((!idex_ctrl_q.fp_rd && (idex_rd_q != 5'd0) &&
-                   ((id_uses_rs1 && (idex_rd_q == id_rs1)) ||
-                    (id_uses_rs2 && (idex_rd_q == id_rs2)))) ||
-                  (idex_ctrl_q.fp_rd &&
-                   ((id_ctrl.fp_rs1 && (idex_rd_q == id_rs1)) ||
-                    (id_ctrl.fp_rs2 && (idex_rd_q == id_rs2)) ||
-                    (id_ctrl.fp_op && id_ctrl.fpu_op >= 5'd12 &&
-                     id_ctrl.fpu_op <= 5'd15 &&
-                     (idex_rd_q == id_rs3)))));
+      ((idex_mul && f_hit({id_uses_rs2, id_uses_rs1}, id_rs1, id_rs2, idex_rd_q)) ||
+       (exmem_mulh && f_hit({id_uses_rs2, id_uses_rs1}, id_rs1, id_rs2, exmem_rd_q)));
+  assign lu_stall = idex_load && ifid_valid_q && !ifid_exc_q &&
+      (idex_ctrl_q.fp_rd ? f_fp_hit(id_ctrl, id_rs1, id_rs2, id_rs3, idex_rd_q)
+                         : f_hit({id_uses_rs2, id_uses_rs1}, id_rs1, id_rs2, idex_rd_q));
+  // The younger instruction would have to wait: the older issues alone.
+  assign stall1 =
+      (idex_mul && f_hit({id1_uses_rs2, id1_uses_rs1}, id1_rs1, id1_rs2, idex_rd_q)) ||
+      (exmem_mulh && f_hit({id1_uses_rs2, id1_uses_rs1}, id1_rs1, id1_rs2, exmem_rd_q)) ||
+      (idex_load &&
+       (idex_ctrl_q.fp_rd ? f_fp_hit(id1_ctrl, id1_rs1, id1_rs2, 5'd0, idex_rd_q)
+                          : f_hit({id1_uses_rs2, id1_uses_rs1}, id1_rs1, id1_rs2,
+                                  idex_rd_q)));
 
   // ------------------------------------------------------------
   // EX stage
@@ -572,42 +750,68 @@ module slop_core import slop_pkg::*, slop_cache_pkg::*; #(
   assign wb_fp_write = memwb_valid_q && memwb_fp_write_q &&
                        !memwb_exc_q;
   assign trap_fire = memwb_valid_q && memwb_exc_q;
+  // Instructions leaving WB. Lane 1's, if older than a trapping
+  // instruction, retires as the trap is taken.
+  logic retire0, retire1;
+  assign retire0 = memwb_valid_q && !memwb_exc_q && !mem_stall;
+  assign retire1 = memwb1_valid_q && (memwb_exc_q ? (memwb1_old_q && trap_take)
+                                                  : !mem_stall);
   assign trap_take = trap_fire && !trap_halt_i;
   assign freeze = trap_fire && trap_halt_i;
   assign trap_o = trap_fire;
   assign trap_cause_o = memwb_cause_q;
   assign trap_pc_o = memwb_pc_q;
 
-  slop_regfile u_regfile (
-      .clk_i     (clk_i),
-      .we_i      (wb_write && !freeze),
-      .waddr_i   (memwb_rd_q),
-      .wdata_i   (wb_result),
-      .raddr_a_i (id_rs1),
-      .rdata_a_o (rf_rs1),
-      .raddr_b_i (id_rs2),
-      .rdata_b_o (rf_rs2)
+  // Lane 1 writes back unless it comes after a trapping instruction.
+  logic wb1_write;
+  assign wb1_write = memwb1_valid_q && (memwb1_old_q || !memwb_exc_q);
+  logic [3:0][4:0]  rf_ra;
+  logic [3:0][63:0] rf_rd, rf_byp;
+  assign rf_ra = {id1_rs2, id1_rs1, id_rs2, id_rs1};
+  slop_regfile #(.LVT(FPGA_TIMING)) u_regfile (
+      .clk_i   (clk_i),
+      .we_i    ({wb1_write, wb_write && !freeze}),
+      .waddr_i ({memwb1_rd_q, memwb_rd_q}),
+      .wdata_i ({memwb1_result_q, wb_result}),
+      .raddr_i (rf_ra),
+      .rdata_o (rf_rd)
   );
+  // WB-to-ID bypass (the lanes never write the same register at once).
+  always_comb begin
+    for (int p = 0; p < 4; p++) begin
+      if (wb_write && (memwb_rd_q != 5'd0) && (memwb_rd_q == rf_ra[p]))
+        rf_byp[p] = wb_result;
+      else if (wb1_write && (memwb1_rd_q != 5'd0) && (memwb1_rd_q == rf_ra[p]))
+        rf_byp[p] = memwb1_result_q;
+      else
+        rf_byp[p] = rf_rd[p];
+    end
+  end
+  assign is_rs1_val = is_from1 ? rf_byp[2] : rf_byp[0];
+  assign is_rs2_val = is_from1 ? rf_byp[3] : rf_byp[1];
 
   logic [63:0] frf_rs1, frf_rs2, frf_rs3;
   logic [63:0] id_frs1_val, id_frs2_val, id_frs3_val;
+  logic [4:0]  frf_ra1, frf_ra2;
+  assign frf_ra1 = id_swap ? id1_rs1 : id_rs1;
+  assign frf_ra2 = id_swap ? id1_rs2 : id_rs2;
   slop_fpregfile u_fpregfile (
       .clk_i     (clk_i),
       .we_i      (wb_fp_write && !freeze),
       .waddr_i   (memwb_rd_q),
       .wdata_i   (memwb_result_q),
-      .raddr1_i  (id_rs1),
-      .raddr2_i  (id_rs2),
-      .raddr3_i  (id_rs3),
+      .raddr1_i  (frf_ra1),
+      .raddr2_i  (frf_ra2),
+      .raddr3_i  (is_rs3),
       .rdata1_o  (frf_rs1),
       .rdata2_o  (frf_rs2),
       .rdata3_o  (frf_rs3)
   );
-  assign id_frs1_val = (wb_fp_write && (memwb_rd_q == id_rs1))
+  assign id_frs1_val = (wb_fp_write && (memwb_rd_q == frf_ra1))
                        ? memwb_result_q : frf_rs1;
-  assign id_frs2_val = (wb_fp_write && (memwb_rd_q == id_rs2))
+  assign id_frs2_val = (wb_fp_write && (memwb_rd_q == frf_ra2))
                        ? memwb_result_q : frf_rs2;
-  assign id_frs3_val = (wb_fp_write && (memwb_rd_q == id_rs3))
+  assign id_frs3_val = (wb_fp_write && (memwb_rd_q == is_rs3))
                        ? memwb_result_q : frf_rs3;
 
   logic [63:0] ex_frs1, ex_frs2, ex_frs3;
@@ -638,33 +842,38 @@ module slop_core import slop_pkg::*, slop_cache_pkg::*; #(
       ex_frs3 = idex_frs3_q;
   end
 
-  assign id_rs1_val = (wb_write && (memwb_rd_q != 5'd0) &&
-                       (memwb_rd_q == id_rs1)) ? wb_result : rf_rs1;
-  assign id_rs2_val = (wb_write && (memwb_rd_q != 5'd0) &&
-                       (memwb_rd_q == id_rs2)) ? wb_result : rf_rs2;
-
+  // Forwarding to EX, for both lanes' operands, from both lanes in MEM
+  // and WB. MEM is the younger stage and wins; within a stage at most
+  // one lane matches.
+  logic [3:0][4:0]  fw_a;
+  logic [3:0][63:0] fw_held, fw_val;
+  logic             fw_m0, fw_m1, fw_w0, fw_w1;
+  logic [63:0]      ex1_rs1, ex1_rs2, alu1_result;
+  assign fw_a = {idex1_rs2_addr_q, idex1_rs1_addr_q, idex_rs2_addr_q, idex_rs1_addr_q};
+  assign fw_held = {idex1_rs2_q, idex1_rs1_q, idex_rs2_q, idex_rs1_q};
+  assign fw_m0 = exmem_valid_q && exmem_ctrl_q.reg_write && !exmem_ctrl_q.mem_read &&
+                 !exmem_exc_q && (exmem_rd_q != 5'd0);
+  assign fw_m1 = exmem1_valid_q && (exmem1_rd_q != 5'd0);
+  assign fw_w0 = wb_write && (memwb_rd_q != 5'd0);
+  assign fw_w1 = wb1_write && (memwb1_rd_q != 5'd0);
   always_comb begin
-    if (exmem_valid_q && exmem_ctrl_q.reg_write && !exmem_ctrl_q.mem_read &&
-        !exmem_exc_q && (exmem_rd_q != 5'd0) &&
-        (exmem_rd_q == idex_rs1_addr_q)) begin
-      ex_rs1 = exmem_result_q;
-    end else if (wb_write && (memwb_rd_q != 5'd0) &&
-                 (memwb_rd_q == idex_rs1_addr_q)) begin
-      ex_rs1 = memwb_result_q;
-    end else begin
-      ex_rs1 = idex_rs1_q;
-    end
-    if (exmem_valid_q && exmem_ctrl_q.reg_write && !exmem_ctrl_q.mem_read &&
-        !exmem_exc_q && (exmem_rd_q != 5'd0) &&
-        (exmem_rd_q == idex_rs2_addr_q)) begin
-      ex_rs2 = exmem_result_q;
-    end else if (wb_write && (memwb_rd_q != 5'd0) &&
-                 (memwb_rd_q == idex_rs2_addr_q)) begin
-      ex_rs2 = memwb_result_q;
-    end else begin
-      ex_rs2 = idex_rs2_q;
+    for (int p = 0; p < 4; p++) begin
+      if (fw_m0 && (exmem_rd_q == fw_a[p]))        fw_val[p] = exmem_result_q;
+      else if (fw_m1 && (exmem1_rd_q == fw_a[p]))  fw_val[p] = exmem1_result_q;
+      else if (fw_w0 && (memwb_rd_q == fw_a[p]))   fw_val[p] = memwb_result_q;
+      else if (fw_w1 && (memwb1_rd_q == fw_a[p]))  fw_val[p] = memwb1_result_q;
+      else                                         fw_val[p] = fw_held[p];
     end
   end
+  assign {ex1_rs2, ex1_rs1, ex_rs2, ex_rs1} = fw_val;
+
+  slop_alu u_alu1 (
+      .op_i      (idex1_alu_op_q),
+      .word_op_i (idex1_word_q),
+      .a_i       (idex1_a_pc_q ? idex1_pc_q : ex1_rs1),
+      .b_i       (idex1_src_imm_q ? idex1_imm_q : ex1_rs2),
+      .result_o  (alu1_result)
+  );
 
   assign alu_a = idex_ctrl_q.alu_a_pc ? idex_pc_q : ex_rs1;
   assign alu_b = idex_ctrl_q.alu_src_imm ? idex_imm_q : ex_rs2;
@@ -2090,6 +2299,18 @@ module slop_core import slop_pkg::*, slop_cache_pkg::*; #(
        (idex_ctrl_q.mem_read || idex_ctrl_q.mem_write)) |->
       (pre_ex_addr == alu_result[11:0]))
     else $error("core: look-ahead address differs from EX's");
+  a_lane1: assert property (@(posedge clk_i) disable iff (!chk_live_q)
+      (!ifid1_valid_q || ifid_valid_q) && (!idex1_valid_q || idex_valid_q) &&
+      (!exmem1_valid_q || exmem_valid_q) && (!memwb1_valid_q || memwb_valid_q))
+    else $error("slop_core: lane 1 valid without lane 0");
+  a_lane1_waw: assert property (@(posedge clk_i) disable iff (!chk_live_q)
+      (wb_write && wb1_write && (memwb_rd_q != 5'd0)) |-> (memwb_rd_q != memwb1_rd_q))
+    else $error("slop_core: both lanes write one register");
+  a_lane1_mul: assert property (@(posedge clk_i) disable iff (!chk_live_q)
+      (idex1_valid_q && wb_write && memwb_mulh_q && (memwb_rd_q != 5'd0)) |->
+      (idex1_a_pc_q || (memwb_rd_q != idex1_rs1_addr_q)) &&
+      (idex1_src_imm_q || (memwb_rd_q != idex1_rs2_addr_q)))
+    else $error("slop_core: lane 1 forwards an unready high product");
   a_page: assert property (@(posedge clk_i) disable iff (!chk_live_q)
       (pg_ok && mmu_if_ok && !straddle_q) |-> pmp_allow_fetch)
     else $error("slop_core: page verdict allows a word the PMP refuses");
@@ -2450,7 +2671,7 @@ module slop_core import slop_pkg::*, slop_cache_pkg::*; #(
       .hgatp_o       (csr_hgatp),
       .mstatus_o     (csr_mstatus),
       .xret_pc_o     (xret_pc),
-      .retire_i      (memwb_valid_q && !memwb_exc_q && !mem_stall),
+      .retire_i      ({retire1, retire0}),
       .pmp_addr_a_i  (mmu_if_pa),
       .pmp_acc_a_i   (2'd2),
       .pmp_priv_a_i  (priv),
@@ -2596,10 +2817,10 @@ module slop_core import slop_pkg::*, slop_cache_pkg::*; #(
   // ------------------------------------------------------------
   always_comb begin
     if (flush)                             pc_d = redirect_pc;
-    else if (stall || freeze || fetch_stall || straddle_enter ||
-             ex_hold)
+    else if (!if_room || freeze || fetch_stall || straddle_enter)
                                            pc_d = pc_q;
     else if (fetch_fault)                  pc_d = pc_q + 64'd4;
+    else if (f2_v && !rem0)                pc_d = f2_taken ? f2_target : f2_seq;
     else                                   pc_d = bp_taken ? bp_target : bp_seq;
   end
 
@@ -2633,11 +2854,12 @@ module slop_core import slop_pkg::*, slop_cache_pkg::*; #(
       ras_arch_q <= ras_arch_d;
       if (if_redirect) begin
         ras_sp_q <= ras_arch_d;
-      end else if (if_consume && !straddle_enter && !fetch_fault) begin
-        if (bp_call) begin
-          ras_q[ras_sp_q] <= bp_seq;
+      end else if (if_give1 && !fetch_fault) begin
+        // (No second instruction behind a call or return.)
+        if (bp_call || (if_give2 && f2_call)) begin
+          ras_q[ras_sp_q] <= bp_call ? bp_seq : f2_seq;
           ras_sp_q <= ras_sp_q + 2'd1;
-        end else if (bp_ret) begin
+        end else if (bp_ret || (if_give2 && f2_ret)) begin
           ras_sp_q <= ras_sp_q - 2'd1;
         end
       end
@@ -2664,10 +2886,13 @@ module slop_core import slop_pkg::*, slop_cache_pkg::*; #(
   logic if_redirect, if_consume, if_jump, ifq_issue, ifq_left, csr_fetch_ctx;
   assign if_redirect = trap_take || (flush && !freeze && !mem_stall);
   assign if_consume = !trap_take && !freeze && !mem_stall && !flush &&
-                      !stall && !fetch_stall && !ex_hold;
-  assign if_shift = if_consume && !straddle_enter && !bp_taken && (pc_d[3] != pc_q[3]);
+                      !fetch_stall && if_room;
+  assign if_give1 = if_consume && !straddle_enter;
+  assign if_give2 = if_give1 && f2_v && !rem0;
+  assign if_shift = if_give1 && !bp_taken && !(if_give2 && f2_taken) &&
+                    (pc_d[3] != pc_q[3]);
   // A predicted jump leaves the buffer like a flush does.
-  assign if_jump = if_consume && !straddle_enter && bp_taken;
+  assign if_jump = if_give1 && (bp_taken || (if_give2 && f2_taken));
   // An uncacheable fetch may have side effects, so it is only made
   // for an instruction that will execute: it waits (slop_icache)
   // until no older instruction is left that could redirect or trap.
@@ -2773,6 +2998,10 @@ module slop_core import slop_pkg::*, slop_cache_pkg::*; #(
       idex_valid_q <= 1'b0;
       exmem_valid_q <= 1'b0;
       memwb_valid_q <= 1'b0;
+      ifid1_valid_q <= 1'b0;
+      idex1_valid_q <= 1'b0;
+      exmem1_valid_q <= 1'b0;
+      memwb1_valid_q <= 1'b0;
       ifid_pc_q <= 64'd0;
       ifid_pred_q <= 1'b0;
       ifid_ptgt_q <= 64'd0;
@@ -2822,6 +3051,30 @@ module slop_core import slop_pkg::*, slop_cache_pkg::*; #(
       memwb_cause_q <= 64'd0;
       memwb_tval_q <= 64'd0;
       memwb_gpa_q <= 64'd0;
+      ifid1_pc_q <= 64'd0;
+      ifid1_instr_q <= 32'd0;
+      ifid1_rvc_q <= 1'b0;
+      ifid1_parcel_q <= 16'd0;
+      ifid1_pred_q <= 1'b0;
+      ifid1_ptgt_q <= 64'd0;
+      idex1_old_q <= 1'b0;
+      idex1_pc_q <= 64'd0;
+      idex1_imm_q <= 64'd0;
+      idex1_rs1_q <= 64'd0;
+      idex1_rs2_q <= 64'd0;
+      idex1_rs1_addr_q <= 5'd0;
+      idex1_rs2_addr_q <= 5'd0;
+      idex1_rd_q <= 5'd0;
+      idex1_alu_op_q <= slop_pkg::ALU_ADD;
+      idex1_word_q <= 1'b0;
+      idex1_src_imm_q <= 1'b0;
+      idex1_a_pc_q <= 1'b0;
+      exmem1_old_q <= 1'b0;
+      exmem1_result_q <= 64'd0;
+      exmem1_rd_q <= 5'd0;
+      memwb1_old_q <= 1'b0;
+      memwb1_result_q <= 64'd0;
+      memwb1_rd_q <= 5'd0;
     end else if (trap_take) begin
       // Precise trap entry: redirect and empty the pipeline,
       // including any half-fetched straddled instruction.
@@ -2832,6 +3085,10 @@ module slop_core import slop_pkg::*, slop_cache_pkg::*; #(
       idex_valid_q <= 1'b0;
       exmem_valid_q <= 1'b0;
       memwb_valid_q <= 1'b0;
+      ifid1_valid_q <= 1'b0;
+      idex1_valid_q <= 1'b0;
+      exmem1_valid_q <= 1'b0;
+      memwb1_valid_q <= 1'b0;
       ifid_exc_q <= 1'b0;
     end else if (!freeze && !mem_stall) begin
       // (mem_stall holds every pipeline register; the parked
@@ -2851,6 +3108,16 @@ module slop_core import slop_pkg::*, slop_cache_pkg::*; #(
       memwb_cause_q <= mem_cause;
       memwb_tval_q <= mem_tval;
       memwb_gpa_q <= mem_gpa;
+
+      memwb1_valid_q <= exmem1_valid_q;
+      memwb1_old_q <= exmem1_old_q;
+      memwb1_result_q <= exmem1_result_q;
+      memwb1_rd_q <= exmem1_rd_q;
+      // A redirect by lane 0 squashes lane 1 if that is the younger.
+      exmem1_valid_q <= idex1_valid_q && !ex_hold && !(flush && !idex1_old_q);
+      exmem1_old_q <= idex1_old_q;
+      exmem1_result_q <= alu1_result;
+      exmem1_rd_q <= idex1_rd_q;
 
       exmem_valid_q <= idex_valid_q && !ex_hold;
       exmem_pc_q <= idex_pc_q;
@@ -2877,12 +3144,16 @@ module slop_core import slop_pkg::*, slop_cache_pkg::*; #(
         // through MEM/WB and would fall out of forwarding range.
         idex_rs1_q <= ex_rs1;
         idex_rs2_q <= ex_rs2;
+        idex1_rs1_q <= ex1_rs1;
+        idex1_rs2_q <= ex1_rs2;
         idex_frs1_q <= ex_frs1;
         idex_frs2_q <= ex_frs2;
         idex_frs3_q <= ex_frs3;
       end else if (stall || flush) begin
         idex_valid_q <= 1'b0;
+        idex1_valid_q <= 1'b0;
       end else if (irq_inject) begin
+        idex1_valid_q <= 1'b0;
         // The fetched instruction has not executed; epc will
         // point at it so it re-executes after the handler.
         idex_valid_q <= 1'b1;
@@ -2903,58 +3174,89 @@ module slop_core import slop_pkg::*, slop_cache_pkg::*; #(
         idex_gpa_q <= 64'd0;
       end else begin
         idex_valid_q <= ifid_valid_q;
-        idex_pc_q <= ifid_pc_q;
-        idex_ctrl_q <= ifid_exc_q ? '0 : id_ctrl;
-        idex_imm_q <= id_imm;
-        idex_instr_q <= ifid_rvc_q ? {16'b0, ifid_parcel_q}
-                                   : ifid_instr_q;
-        idex_rvc_q <= ifid_rvc_q;
-        idex_pred_q <= ifid_pred_q;
-        idex_ptgt_q <= ifid_ptgt_q;
-        idex_rs1_q <= id_rs1_val;
-        idex_rs2_q <= id_rs2_val;
+        idex_pc_q <= is_from1 ? ifid1_pc_q : ifid_pc_q;
+        idex_ctrl_q <= ifid_exc_q ? '0 : is_ctrl;
+        idex_imm_q <= is_imm;
+        idex_instr_q <= is_from1 ? (ifid1_rvc_q ? {16'b0, ifid1_parcel_q} : ifid1_instr_q)
+                                 : (ifid_rvc_q ? {16'b0, ifid_parcel_q} : ifid_instr_q);
+        idex_rvc_q <= is_from1 ? ifid1_rvc_q : ifid_rvc_q;
+        idex_pred_q <= is_from1 ? ifid1_pred_q : ifid_pred_q;
+        idex_ptgt_q <= is_from1 ? ifid1_ptgt_q : ifid_ptgt_q;
+        idex_rs1_q <= is_rs1_val;
+        idex_rs2_q <= is_rs2_val;
         idex_frs1_q <= id_frs1_val;
         idex_frs2_q <= id_frs2_val;
         idex_frs3_q <= id_frs3_val;
-        idex_rs3_addr_q <= id_rs3;
-        idex_rs1_addr_q <= id_rs1;
-        idex_rs2_addr_q <= id_rs2;
-        idex_rd_q <= id_rd;
+        idex_rs3_addr_q <= is_rs3;
+        idex_rs1_addr_q <= is_rs1;
+        idex_rs2_addr_q <= is_rs2;
+        idex_rd_q <= is_rd;
         idex_exc_q <= id_exc;
         idex_cause_q <= id_cause;
         idex_tval_q <= id_tval;
         idex_gpa_q <= id_gpa;
+        // Lane 1: the older instruction if id_swap, else the younger
+        // (contents do not matter without a pair).
+        idex1_valid_q <= pair;
+        idex1_old_q <= id_swap;
+        idex1_pc_q <= id_swap ? ifid_pc_q : ifid1_pc_q;
+        idex1_imm_q <= id_swap ? id_imm : id1_imm;
+        idex1_rs1_q <= id_swap ? rf_byp[0] : rf_byp[2];
+        idex1_rs2_q <= id_swap ? rf_byp[1] : rf_byp[3];
+        idex1_rs1_addr_q <= id_swap ? id_rs1 : id1_rs1;
+        idex1_rs2_addr_q <= id_swap ? id_rs2 : id1_rs2;
+        idex1_rd_q <= id_swap ? id_rd : id1_rd;
+        idex1_alu_op_q <= id_swap ? id_ctrl.alu_op : id1_ctrl.alu_op;
+        idex1_word_q <= id_swap ? id_ctrl.word_op : id1_ctrl.word_op;
+        idex1_src_imm_q <= id_swap ? id_ctrl.alu_src_imm : id1_ctrl.alu_src_imm;
+        idex1_a_pc_q <= id_swap ? id_ctrl.alu_a_pc : id1_ctrl.alu_a_pc;
       end
 
+      // IF/ID (the queue of two).
       if (flush) begin
         ifid_valid_q <= 1'b0;
+        ifid1_valid_q <= 1'b0;
         ifid_exc_q <= 1'b0;
         straddle_q <= 1'b0;
-      end else if (!stall && !fetch_stall && !ex_hold) begin
-        if (straddle_enter) begin
-          // Hold the low parcel; complete it next cycle.
-          ifid_valid_q <= 1'b0;
+      end else begin
+        if (!rem0) begin
+          ifid_valid_q <= if_give1;
+          ifid_exc_q <= if_give1 && fetch_fault;
+          if (if_give1) begin
+            ifid_pc_q <= pc_q;
+            ifid_instr_q <= fetch_fault ? 32'd0 : fetch_instr;
+            ifid_cause_q <= fetch_cause;
+            ifid_rvc_q <= fetch_rvc && !fetch_fault;
+            ifid_pred_q <= bp_taken;
+            ifid_ptgt_q <= bp_target;
+            ifid_parcel_q <= parcel16;
+            ifid_tval_q <= fetch_tval;
+            ifid_gpa_q <= mmu_if_fault_guest ? mmu_if_fault_gpa : 64'd0;
+          end
+        end else if (id_go) begin
+          // The younger one moves up.
           ifid_exc_q <= 1'b0;
-          straddle_q <= 1'b1;
-          straddle_lo_q <= parcel16;
-        end else begin
-          ifid_valid_q <= 1'b1;
-          ifid_pc_q <= pc_q;
-          ifid_instr_q <= fetch_fault ? 32'd0 : fetch_instr;
-          ifid_exc_q <= fetch_fault;
-          ifid_cause_q <= fetch_cause;
-          ifid_rvc_q <= fetch_rvc && !fetch_fault;
-          ifid_pred_q <= bp_taken;
-          ifid_ptgt_q <= bp_target;
-          ifid_parcel_q <= parcel16;
-          ifid_tval_q <= fetch_tval;
-          ifid_gpa_q <= mmu_if_fault_guest ? mmu_if_fault_gpa : 64'd0;
-          straddle_q <= 1'b0;
+          ifid_pc_q <= ifid1_pc_q;
+          ifid_instr_q <= ifid1_instr_q;
+          ifid_rvc_q <= ifid1_rvc_q;
+          ifid_pred_q <= ifid1_pred_q;
+          ifid_ptgt_q <= ifid1_ptgt_q;
+          ifid_parcel_q <= ifid1_parcel_q;
         end
-      end else if (fetch_stall && !stall && !ex_hold) begin
-        // Walker is resolving this PC: bubble ID until it lands.
-        ifid_valid_q <= 1'b0;
-        ifid_exc_q <= 1'b0;
+        if (!rem1) begin
+          ifid1_valid_q <= rem0 ? if_give1 : if_give2;
+          ifid1_pc_q <= rem0 ? pc_q : f2_pc;
+          ifid1_instr_q <= rem0 ? fetch_instr : f2_instr;
+          ifid1_rvc_q <= rem0 ? fetch_rvc : f2_rvc;
+          ifid1_pred_q <= rem0 ? bp_taken : f2_taken;
+          ifid1_ptgt_q <= rem0 ? bp_target : f2_target;
+          ifid1_parcel_q <= rem0 ? parcel16 : f2_parcel;
+        end
+        if (if_consume) begin
+          // A straddle holds the low parcel and completes next cycle.
+          straddle_q <= straddle_enter;
+          if (straddle_enter) straddle_lo_q <= parcel16;
+        end
       end
     end
   end
@@ -3030,6 +3332,36 @@ module slop_core import slop_pkg::*, slop_cache_pkg::*; #(
   // The pipeline registers advance (EX->MEM->WB) at this edge.
   logic tr_adv;
   assign tr_adv = !trap_take && !freeze && !mem_stall;
+
+  // Lane 1: pc and raw instruction (rd and result are in MEM/WB).
+  logic [63:0] tr1_m_pc_q, tr1_w_pc_q;
+  logic [31:0] tr1_x_instr_q, tr1_m_instr_q, tr1_w_instr_q;
+  logic        tr1_x_rvc_q, tr1_m_rvc_q, tr1_w_rvc_q;
+  always @(posedge clk_i) begin
+    if (tr_adv) begin
+      tr1_w_pc_q <= tr1_m_pc_q;
+      tr1_w_instr_q <= tr1_m_instr_q;
+      tr1_w_rvc_q <= tr1_m_rvc_q;
+      tr1_m_pc_q <= idex1_pc_q;
+      tr1_m_instr_q <= tr1_x_instr_q;
+      tr1_m_rvc_q <= tr1_x_rvc_q;
+      if (!ex_hold) begin
+        tr1_x_rvc_q <= id_swap ? ifid_rvc_q : ifid1_rvc_q;
+        tr1_x_instr_q <= id_swap
+            ? (ifid_rvc_q ? {16'b0, ifid_parcel_q} : ifid_instr_q)
+            : (ifid1_rvc_q ? {16'b0, ifid1_parcel_q} : ifid1_instr_q);
+      end
+    end
+  end
+  task automatic tr1_write;
+    if (tr1_w_rvc_q)
+      $fwrite(tr_fd, "I %0d %0d %h %h", tr_cycle_q, tr_w_priv_q, tr1_w_pc_q,
+              tr1_w_instr_q[15:0]);
+    else
+      $fwrite(tr_fd, "I %0d %0d %h %h", tr_cycle_q, tr_w_priv_q, tr1_w_pc_q, tr1_w_instr_q);
+    if (memwb1_rd_q != 5'd0) $fwrite(tr_fd, " x%0d=%h", memwb1_rd_q, memwb1_result_q);
+    $fwrite(tr_fd, "\n");
+  endtask
 
   logic [31:0] tr_x_vregs_q;  // rows the EX instruction wrote so far
   logic [31:0] tr_m_instr_q, tr_w_instr_q;
@@ -3121,6 +3453,7 @@ module slop_core import slop_pkg::*, slop_cache_pkg::*; #(
 
   always @(posedge clk_i) begin
     if ((tr_fd != 0) && chk_live_q) begin
+      if (retire1 && memwb1_old_q) tr1_write();
       if (memwb_valid_q && !memwb_exc_q && !mem_stall && !freeze) begin
         if (tr_w_rvc_q) begin
           $fwrite(tr_fd, "I %0d %0d %h %h", tr_cycle_q, tr_w_priv_q,
@@ -3150,6 +3483,7 @@ module slop_core import slop_pkg::*, slop_cache_pkg::*; #(
         end
         $fwrite(tr_fd, "\n");
       end
+      if (retire1 && !memwb1_old_q) tr1_write();
       if (trap_take) begin
         $fwrite(tr_fd, "E %0d %0d %h %h %h\n", tr_cycle_q, tr_w_priv_q,
                 memwb_pc_q, memwb_cause_q, memwb_tval_q);

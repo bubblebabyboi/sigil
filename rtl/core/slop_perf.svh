@@ -28,7 +28,7 @@
 //
 // Accounting. Every cycle in the window is charged to exactly one
 // stk_* category (they sum to `cycles`; checked at each dump):
-//   stk_retire           an instruction retires in WB
+//   stk_retire           an instruction retires in WB (or two, #58)
 //   stk_trap             WB holds a trapping instruction, or the slot
 //                        was emptied by a trap flush
 //   stk_dc_lat .. stk_vls  the whole pipeline is frozen by MEM
@@ -69,6 +69,7 @@
     PE_RET_JAL, PE_RET_JALR, PE_RET_MUL, PE_RET_DIV, PE_RET_FP, PE_RET_VEC,
     PE_RET_VLS, PE_RET_VSET, PE_RET_CSR, PE_RET_FENCE, PE_RET_SYSTEM,
     PE_RET_RVC,  // compressed (16-bit) instructions, any class
+    PE_RET_LANE1,  // retired in the second lane (#58), also counted above
     // Taken branches, then redirect / flush events (counted when the flush
     // takes effect): PE_BR_MISS = branches predicted the wrong way.
     PE_BR_TAKEN, PE_BR_MISS, PE_JAL_REDIR, PE_JALR_REDIR, PE_XRET_FLUSH, PE_FENCEI_FLUSH,
@@ -105,7 +106,7 @@
   logic [31:0] perf_seq_q;
   logic [63:0] perf_mc_b_q, perf_mi_b_q;
   logic [63:0] perf_cnt_q [PerfN];
-  logic [PerfN-1:0] perf_inc;
+  logic [PerfN-1:0] perf_inc, perf_inc1;  // lane 0 and everything else; lane 1
   assign perf_active = (perf_on_q || perf_begin) && !perf_end;
 
   // Outstanding-request classification for the L1s (set by the
@@ -169,6 +170,7 @@
   logic [4:0] perf_t_ifid_q, perf_t_idex_q, perf_t_exmem_q, perf_t_memwb_q;
   logic [3:0] perf_c_idex_q, perf_c_exmem_q, perf_c_memwb_q;
   logic       perf_r_idex_q, perf_r_exmem_q, perf_r_memwb_q;
+  logic       perf_r1_idex_q, perf_r1_exmem_q, perf_r1_memwb_q;
   logic       perf_if_has_instr;
   assign perf_if_has_instr = !u_core.fetch_stall && !u_core.straddle_enter;
   always_ff @(posedge clk_i or negedge rst_ni) begin
@@ -183,6 +185,9 @@
       perf_r_idex_q <= 1'b0;
       perf_r_exmem_q <= 1'b0;
       perf_r_memwb_q <= 1'b0;
+      perf_r1_idex_q <= 1'b0;
+      perf_r1_exmem_q <= 1'b0;
+      perf_r1_memwb_q <= 1'b0;
     end else if (u_core.trap_take) begin
       perf_t_ifid_q <= 5'(PE_STK_TRAP);
       perf_t_idex_q <= 5'(PE_STK_TRAP);
@@ -192,9 +197,11 @@
       perf_t_memwb_q <= perf_t_exmem_q;
       perf_c_memwb_q <= perf_c_exmem_q;
       perf_r_memwb_q <= perf_r_exmem_q;
+      perf_r1_memwb_q <= perf_r1_exmem_q;
       perf_t_exmem_q <= u_core.ex_hold ? perf_xtag : perf_t_idex_q;
       perf_c_exmem_q <= perf_c_idex_q;
       perf_r_exmem_q <= perf_r_idex_q;
+      perf_r1_exmem_q <= perf_r1_idex_q;
       if (!u_core.ex_hold) begin
         if (u_core.stall) begin
           perf_t_idex_q <= u_core.lu_stall ? 5'(PE_STK_LOADUSE) :
@@ -205,18 +212,18 @@
           perf_t_idex_q <= 5'(PE_STK_TRAP);
         end else begin
           perf_t_idex_q <= perf_t_ifid_q;
-          perf_c_idex_q <= perf_class(u_core.id_ctrl, u_core.ifid_instr_q[6:0]);
-          perf_r_idex_q <= u_core.ifid_rvc_q;
+          perf_c_idex_q <= perf_class(u_core.is_ctrl, u_core.ifid_instr_q[6:0]);
+          perf_r_idex_q <= u_core.is_from1 ? u_core.ifid1_rvc_q : u_core.ifid_rvc_q;
+          perf_r1_idex_q <= u_core.id_swap ? u_core.ifid_rvc_q : u_core.ifid1_rvc_q;
         end
       end
       if (u_core.flush) begin
         perf_t_ifid_q <= perf_if_has_instr ? perf_rtag :
                          u_core.fetch_stall ? perf_ftag : 5'(PE_STK_FETCH_STRADDLE);
-      end else if (!u_core.stall && !u_core.fetch_stall && !u_core.ex_hold) begin
-        perf_t_ifid_q <= u_core.straddle_enter ? 5'(PE_STK_FETCH_STRADDLE)
+      end else if (!u_core.rem0) begin
+        perf_t_ifid_q <= u_core.fetch_stall ? perf_ftag :
+                         u_core.straddle_enter ? 5'(PE_STK_FETCH_STRADDLE)
                                                : 5'(PE_STK_OTHER);
-      end else if (u_core.fetch_stall && !u_core.stall && !u_core.ex_hold) begin
-        perf_t_ifid_q <= perf_ftag;
       end
     end
   end
@@ -248,8 +255,7 @@
   end
 
   logic perf_retire, perf_flush_upd, perf_bus_first;
-  assign perf_retire = u_core.memwb_valid_q && !u_core.memwb_exc_q &&
-                       !u_core.mem_stall;
+  assign perf_retire = u_core.retire0;
   assign perf_flush_upd = u_core.flush && perf_upd;
   assign perf_bus_first = !u_arb.busy_q && bus_req_valid_o && bus_req_ready_i;
   always_comb begin
@@ -309,6 +315,15 @@
     perf_inc[PE_BUS_RSP_WAIT] = u_arb.busy_q && !bus_req_valid_o && !bus_rsp_valid_i;
   end
 
+  // The second lane retires plain ALU instructions only.
+  always_comb begin
+    perf_inc1 = '0;
+    perf_inc1[PE_INSTRET] = u_core.retire1;
+    perf_inc1[PE_RET_ALU] = u_core.retire1;
+    perf_inc1[PE_RET_RVC] = u_core.retire1 && perf_r1_memwb_q;
+    perf_inc1[PE_RET_LANE1] = u_core.retire1;
+  end
+
   always_ff @(posedge clk_i or negedge rst_ni) begin
     if (!rst_ni) begin
       perf_ic_miss_q <= 1'b0;
@@ -352,8 +367,9 @@
   for (genvar g = 0; g < PerfN; g++) begin : g_perf_cnt
     always_ff @(posedge clk_i or negedge rst_ni) begin
       if (!rst_ni)           perf_cnt_q[g] <= 64'd0;
-      else if (perf_begin)   perf_cnt_q[g] <= 64'(perf_inc[g]);
-      else if (perf_active)  perf_cnt_q[g] <= perf_cnt_q[g] + 64'(perf_inc[g]);
+      else if (perf_begin)   perf_cnt_q[g] <= 64'(perf_inc[g]) + 64'(perf_inc1[g]);
+      else if (perf_active)  perf_cnt_q[g] <= perf_cnt_q[g] + 64'(perf_inc[g]) +
+                                            64'(perf_inc1[g]);
     end
   end
 
@@ -409,9 +425,9 @@
         if (stk_sum != perf_cnt_q[PE_CYCLES])
           $error("slop_perf: accounting slots %0d != cycles %0d", stk_sum,
                  perf_cnt_q[PE_CYCLES]);
-        if (perf_cnt_q[PE_STK_RETIRE] != perf_cnt_q[PE_INSTRET])
-          $error("slop_perf: retire slots %0d != instret %0d",
-                 perf_cnt_q[PE_STK_RETIRE], perf_cnt_q[PE_INSTRET]);
+        if (perf_cnt_q[PE_STK_RETIRE] + perf_cnt_q[PE_RET_LANE1] != perf_cnt_q[PE_INSTRET])
+          $error("slop_perf: retire slots %0d + lane 1 %0d != instret %0d",
+                 perf_cnt_q[PE_STK_RETIRE], perf_cnt_q[PE_RET_LANE1], perf_cnt_q[PE_INSTRET]);
       end
     end
   end

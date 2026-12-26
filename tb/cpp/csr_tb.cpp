@@ -186,6 +186,18 @@ int main(int argc, char** argv) {
   d->retire_i = 0;
   CHECK(rd(0xB02) == 502);
   CHECK(rd(0xC02) == 502);
+  d->retire_i = 3;  // both lanes
+  tick();
+  d->retire_i = 2;  // lane 1 alone (older than a trapping instruction)
+  tick();
+  d->retire_i = 0;
+  CHECK(rd(0xB02) == 505);
+  wr(0xB02, 501);
+  d->retire_i = 1;
+  tick();
+  tick();
+  d->retire_i = 0;
+  CHECK(rd(0xB02) == 502);
   wr(0x320, 0x5);  // inhibit cycle + instret
   const uint64_t ci = rd(0xB00);
   const uint64_t ti = rd(0xC01);

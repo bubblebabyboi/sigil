@@ -177,8 +177,14 @@ $(BUILD)/regfile_tb: $(ROOT)/tb/cpp/regfile_tb.cpp $(RTL)/slop_regfile.sv | $(BU
 	  -o $(abspath $(BUILD)/regfile_tb) $(RTL)/slop_regfile.sv \
 	  $(abspath $(ROOT)/tb/cpp/regfile_tb.cpp)
 
-regfile: $(BUILD)/regfile_tb
+$(BUILD)/regfile_lvt_tb: $(ROOT)/tb/cpp/regfile_tb.cpp $(RTL)/slop_regfile.sv | $(BUILD) $(OBJ)
+	$(VERILATOR) $(VFLAGS) $(OBJ)/regfile_lvt --top-module slop_regfile -GLVT=1 \
+	  -o $(abspath $(BUILD)/regfile_lvt_tb) $(RTL)/slop_regfile.sv \
+	  $(abspath $(ROOT)/tb/cpp/regfile_tb.cpp)
+
+regfile: $(BUILD)/regfile_tb $(BUILD)/regfile_lvt_tb
 	cd $(BUILD) && COV_FILE=cov_regfile.dat ./regfile_tb
+	cd $(BUILD) && COV_FILE=cov_regfile_lvt.dat ./regfile_lvt_tb
 
 ## ---- CSR / privileged unit test ------------------------------------------
 $(BUILD)/csr_tb: $(ROOT)/tb/cpp/csr_tb.cpp $(RTL)/slop_csr.sv | $(BUILD) $(OBJ)

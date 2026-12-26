@@ -76,7 +76,7 @@ module slop_csr #(
     output logic [63:0] hgatp_o,
     output logic [63:0] mstatus_o,
     output logic [63:0] xret_pc_o,    // mepc or sepc per sys_op_i
-    input  wire        retire_i,      // an instruction retired in WB
+    input  wire [1:0]  retire_i,      // instructions retiring in WB, one bit per lane
     output logic [2:0] frm_o,
     output logic [1:0] fs_o,
     input  wire        fflags_we_i,   // OR flags from the FPU
@@ -1174,8 +1174,8 @@ module slop_csr #(
       // on this distinction; Linux takes its clocksource here).
       mtime_q <= mtime_q + 64'd1;
       if (!mcountinhibit_q[0]) mcycle_q <= mcycle_q + 64'd1;
-      if (retire_i && !mcountinhibit_q[2]) begin
-        minstret_q <= minstret_q + 64'd1;
+      if ((retire_i != 2'd0) && !mcountinhibit_q[2]) begin
+        minstret_q <= minstret_q + ((retire_i == 2'b11) ? 64'd2 : 64'd1);
       end
       // FPU side effects (explicit CSR writes in the chain
       // below win on the same edge by statement order).
