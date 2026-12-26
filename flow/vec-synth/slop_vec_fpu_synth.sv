@@ -62,6 +62,10 @@ module slop_vec_fpu_synth (
     output logic [4:0]   s_flags_o
 );
   logic        f_req, f_d, f_strm, f_sdone;
+  logic        m_req;
+  logic [1:0]  m_sgn;
+  logic [63:0] m_a, m_b;
+  logic [127:0] m_prod;
   logic [4:0]  f_op;
   logic [2:0]  f_rm;
   logic [1:0]  f_aux;
@@ -73,9 +77,25 @@ module slop_vec_fpu_synth (
       .ld_a_o, .ld_b_o, .ld_c_o, .re_a_o, .raddr_a_o, .rdata_a_i, .re_b_o, .raddr_b_o, .rdata_b_i,
       .re_c_o, .raddr_c_o, .rdata_c_i, .v0_i, .we_o, .waddr_o, .wbe_o,
       .wdata_o, .busy_o, .done_o, .scalar_o, .sat_o, .fflags_o,
-      .fpu_req_o(f_req), .fpu_strm_o(f_strm), .fpu_sdone_i(f_sdone), .fpu_op_o(f_op), .fpu_fmt_d_o(f_d), .fpu_rm_o(f_rm),
+      .fpu_req_o(f_req), .fpu_strm_o(f_strm), .fpu_sdone_i(f_sdone),
+      .mul_req_o(m_req), .mul_sgn_o(m_sgn), .mul_a_o(m_a), .mul_b_o(m_b), .mul_prod_i(m_prod), .fpu_op_o(f_op), .fpu_fmt_d_o(f_d), .fpu_rm_o(f_rm),
       .fpu_a_o(f_a), .fpu_b_o(f_b), .fpu_c_o(f_c), .fpu_aux_o(f_aux),
       .fpu_done_i(s_done_o), .fpu_result_i(s_result_o), .fpu_flags_i(s_flags_o));
+  /* verilator lint_off PINCONNECTEMPTY */
+  slop_mul_pipe u_mul (
+      .clk_i     (clk_i),
+      .en_i      (1'b1),
+      .mul_i     (m_req),
+      .funct3_i  (m_sgn),
+      .word_op_i (1'b0),
+      .a_i       (m_a),
+      .b_i       (m_b),
+      .lo_o      (),
+      .hi_o      (),
+      .prod_o    (m_prod)
+  );
+  /* verilator lint_on PINCONNECTEMPTY */
+
   slop_fpu u_fpu (
       .clk_i, .rst_ni,
       .req_i   (busy_o ? f_req : s_req_i),

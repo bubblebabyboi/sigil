@@ -299,13 +299,13 @@ rvc: $(BUILD)/rvc_tb
 $(BUILD)/vec_tb: $(ROOT)/tb/cpp/vec_tb.cpp $(PKG) $(RTL)/slop_cache_pkg.sv $(FPU_INC) \
                  $(RTL)/slop_vec_pkg.sv $(RTL)/slop_fpu_pkg.sv \
                  $(RTL)/slop_fpu.sv \
-                 $(RTL)/slop_vregfile.sv $(RTL)/slop_vec.sv \
+                 $(RTL)/slop_vregfile.sv $(RTL)/slop_muldiv.sv $(RTL)/slop_mul_pipe.sv $(RTL)/slop_vec.sv \
                  $(ROOT)/tb/sv/slop_vec_harness.sv | $(BUILD) $(OBJ)
 	$(VERILATOR) $(VFLAGS) $(OBJ)/vec --top-module slop_vec_harness \
 	  -o $(abspath $(BUILD)/vec_tb) $(PKG) $(RTL)/slop_cache_pkg.sv \
 	  $(RTL)/slop_vec_pkg.sv $(RTL)/slop_fpu_pkg.sv \
 	  $(RTL)/slop_fpu.sv \
-	  $(RTL)/slop_vregfile.sv $(RTL)/slop_vec.sv \
+	  $(RTL)/slop_vregfile.sv $(RTL)/slop_muldiv.sv $(RTL)/slop_mul_pipe.sv $(RTL)/slop_vec.sv \
 	  $(ROOT)/tb/sv/slop_vec_harness.sv \
 	  $(abspath $(ROOT)/tb/cpp/vec_tb.cpp)
 
@@ -319,7 +319,7 @@ vec: $(BUILD)/vec_tb
 $(BUILD)/vec_tb_xinit: $(ROOT)/tb/cpp/vec_tb.cpp $(PKG) $(RTL)/slop_cache_pkg.sv $(FPU_INC) \
                  $(RTL)/slop_vec_pkg.sv $(RTL)/slop_fpu_pkg.sv \
                  $(RTL)/slop_fpu.sv \
-                 $(RTL)/slop_vregfile.sv $(RTL)/slop_vec.sv \
+                 $(RTL)/slop_vregfile.sv $(RTL)/slop_muldiv.sv $(RTL)/slop_mul_pipe.sv $(RTL)/slop_vec.sv \
                  $(ROOT)/tb/sv/slop_vec_harness.sv | $(BUILD) $(OBJ)
 	$(VERILATOR) --cc --exe --build $(VJFLAGS) -Wall -Wno-DECLFILENAME --assert --coverage-line \
 	  --x-initial unique -I$(RTL) -CFLAGS "-std=c++17 -O2" \
@@ -327,7 +327,7 @@ $(BUILD)/vec_tb_xinit: $(ROOT)/tb/cpp/vec_tb.cpp $(PKG) $(RTL)/slop_cache_pkg.sv
 	  -o $(abspath $(BUILD)/vec_tb_xinit) $(PKG) $(RTL)/slop_cache_pkg.sv \
 	  $(RTL)/slop_vec_pkg.sv $(RTL)/slop_fpu_pkg.sv \
 	  $(RTL)/slop_fpu.sv \
-	  $(RTL)/slop_vregfile.sv $(RTL)/slop_vec.sv \
+	  $(RTL)/slop_vregfile.sv $(RTL)/slop_muldiv.sv $(RTL)/slop_mul_pipe.sv $(RTL)/slop_vec.sv \
 	  $(ROOT)/tb/sv/slop_vec_harness.sv \
 	  $(abspath $(ROOT)/tb/cpp/vec_tb.cpp)
 
@@ -795,13 +795,13 @@ SRAM_MACROS := fakeram45 sky130 oreg vrforeg fpga
 .SECONDEXPANSION:
 $(BUILD)/vec_tb_%: $(ROOT)/tb/cpp/vec_tb.cpp $(PKG) $(RTL)/slop_cache_pkg.sv $(FPU_INC) $(RTL)/slop_vec_pkg.sv \
                  $(RTL)/slop_fpu_pkg.sv $(RTL)/slop_fpu.sv \
-                 $(RTL)/slop_vregfile.sv $(RTL)/slop_vec.sv \
+                 $(RTL)/slop_vregfile.sv $(RTL)/slop_muldiv.sv $(RTL)/slop_mul_pipe.sv $(RTL)/slop_vec.sv \
                  $(ROOT)/tb/sv/slop_vec_harness.sv $$(SRAM_MOD_$$*) | $(BUILD) $(OBJ)
 	$(VERILATOR) $(VFLAGS) $(OBJ)/vec_$* --top-module slop_vec_harness \
 	  $(SRAM_DEF_$*) $(SRAM_MOD_$*) -o $(abspath $@) $(PKG) $(RTL)/slop_cache_pkg.sv \
 	  $(RTL)/slop_vec_pkg.sv $(RTL)/slop_fpu_pkg.sv \
 	  $(RTL)/slop_fpu.sv \
-	  $(RTL)/slop_vregfile.sv $(RTL)/slop_vec.sv \
+	  $(RTL)/slop_vregfile.sv $(RTL)/slop_muldiv.sv $(RTL)/slop_mul_pipe.sv $(RTL)/slop_vec.sv \
 	  $(ROOT)/tb/sv/slop_vec_harness.sv \
 	  $(abspath $(ROOT)/tb/cpp/vec_tb.cpp)
 

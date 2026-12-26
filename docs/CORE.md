@@ -591,8 +591,6 @@ per cycle in steady state:
 | S3 | write-back register: places the element in its word with byte enables (or writes a whole word) |
 
 Multi-cycle elements hold S2 and back-pressure S1/S0:
-radix-2^16 iterative multiplier on magnitudes (prep, 1/1/2/4
-partial-product steps for SEW 8/16/32/64, sign, post, write),
 radix-2 restoring divider (prep, SEW iterations, sign/special
 cases), and FP elements as one or more FP sub-steps
 (widening forms: convert vs2, convert vs1, operate;
@@ -615,7 +613,10 @@ instruction run the same operation, so they follow each other
 through the FPU's stage registers, one per cycle (`fpu_strm_o`),
 and come out in order after the scalar latency (`fpu_sdone_i`).
 A small queue (`sf_q`) keeps their write addresses, and `done`
-waits until it is empty. Compares, min/max, conversions, divide,
+waits until it is empty. Integer multiplies (all widths,
+widening, MAC, `vsmul`) stream the same way through the core's
+`slop_mul_pipe`: MEM and WB have drained by then, so its stages are
+free; their addend waits in `sa_q`. Compares, min/max, conversions, divide,
 square root, widening forms and reductions still take sub-steps.
 
 Read-ahead safety: S0 reads up to three elements ahead of
@@ -689,9 +690,10 @@ inclusive; `vec_tb` prints these probes; N = elements in
 | integer ALU, compare, mask, fixed-point, shift, slide, merge, gather .vx/.vi, iota, id, compress, cpop/first | N + 4 (e.g. `vadd.vv` e8 m8 vl=512: 516; e64 m1 vl=8: 12) |
 | `vrgather.vv` / `vrgatherei16` | 2N + 4 (e32 m1 vl=16: 36) |
 | reductions | N + 6 (e32 m1 vl=16: 22) |
-| multiply family (incl. widening, MAC, `vsmul`) | (k+4)N + 4, k = 1/1/2/4 for SEW 8/16/32/64 (e8 vl=64: 324; e64 vl=8: 68) |
+| multiply family (incl. widening, MAC, `vsmul`) | N + 7 (#112) |
 | divide/remainder | (SEW+2)N + 4 (e8 vl=64: 644; e64 vl=8: 532) |
-| FP single-step / widening / `vfwred` | N + 4 / 3N + 4 / 2N + 6 |
+| `vfadd`, `vfsub`, `vfrsub`, `vfmul` / single-width `vfmacc` family | N + 8 / N + 10 (#112) |
+| other FP | per element, the sum of its sub-steps (above) |
 | `vmv<nr>r.v` | 8*nr + 4 (68 for nr=8) |
 | `vmv.x.s`, `vfmv.f.s` | 4 |
 | masked-off element | 1 (no sub-unit) |

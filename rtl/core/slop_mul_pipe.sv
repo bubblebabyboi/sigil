@@ -16,6 +16,10 @@
 // that mul_i keeps the registers still when no multiply does.
 //
 // funct3_i[1:0]: 00 MUL, 01 MULH, 10 MULHSU, 11 MULHU. word_op_i: MULW.
+// The vector unit's integer multiplies (#112) use the same stages
+// while it holds EX: the core feeds its operands, enables the registers
+// and hands it prod_o.
+//
 // The arithmetic is that of slop_muldiv_mc, which keeps the divider.
 `default_nettype none
 module slop_mul_pipe (
@@ -27,7 +31,8 @@ module slop_mul_pipe (
     input  wire  [63:0] a_i,
     input  wire  [63:0] b_i,
     output logic [63:0] lo_o,         // MUL, MULW in MEM
-    output wire  [63:0] hi_o          // MULH, MULHSU, MULHU in WB
+    output wire  [63:0] hi_o,         // MULH, MULHSU, MULHU in WB
+    output wire  [127:0] prod_o       // the same, whole product
 );
 
   // MEM: operands, extended to 65 bits (MULH both signed, MULHSU a
@@ -80,11 +85,12 @@ module slop_mul_pipe (
                 {{30{w_lh_q[65]}}, w_lh_q, 32'd0} +
                 {{30{w_hl_q[65]}}, w_hl_q, 32'd0};
   assign hi_o = prod[127:64];
+  assign prod_o = prod;
 
   // The 32x32 product has 64 bits; bits of p_hh above 63 are beyond 128.
   /* verilator lint_off UNUSEDSIGNAL */
   logic unused_mp;
-  assign unused_mp = ^{p_ll[65:64], p_hh[65:64], prod[63:0]};
+  assign unused_mp = ^{p_ll[65:64], p_hh[65:64]};
   /* verilator lint_on UNUSEDSIGNAL */
 
 `ifndef SYNTHESIS

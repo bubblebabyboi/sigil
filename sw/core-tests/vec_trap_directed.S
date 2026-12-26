@@ -1,11 +1,11 @@
 // Vector trap / interrupt directed test (element-serial vector
 // unit, issue #32). Run with --irq-timer-after 2000.
 //  1-2: an M-timer interrupt that arrives while a long vector op
-//       (vmacc e64 m8, ~0.5k cycles each) holds EX is taken at the
+//       (vmacc e64 m8, about 70 cycles each) holds EX is taken at the
 //       next instruction boundary (mepc = the instruction after
 //       the vmacc; the loop's other two instructions if it arrives
 //       in the few cycles between two vmaccs) and the op is neither cut short nor replayed:
-//       the non-idempotent vmacc accumulates exactly 20 times.
+//       the non-idempotent vmacc accumulates exactly 100 times.
 //  3:   indexed load with a misaligned element 2: elements 0-1
 //       commit, element 2+ untouched, vstart = 2, tval = address.
 //  4-5: unit-stride segment load whose element 2 field 1 is
@@ -58,7 +58,7 @@ _start:
     li t1, (1 << 7)                  // mie.MTIE
     csrs mie, t1
     csrsi mstatus, 8                 // mstatus.MIE
-    li s2, 20
+    li s2, 100
 1:  vmacc.vv v16, v8, v24
 irq_after_vmacc:
     addi s2, s2, -1
@@ -78,11 +78,11 @@ irq_after_vmacc:
     andi a2, a2, 3
     bnez a2, fail
     li t0, 2
-    li a1, 20
+    li a1, 100
     vmseq.vx v1, v16, a1
     vcpop.m a2, v1
     li a3, 64
-    bne a2, a3, fail                 // every element exactly 20
+    bne a2, a3, fail                 // every element exactly 100
 
     // ---- 3: misaligned indexed element, partial commit ----
     li t0, 3

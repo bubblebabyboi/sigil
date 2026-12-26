@@ -53,6 +53,10 @@ module slop_vec_harness (
   logic        tb_own;
   logic        f_req, f_d, f_done;
   logic         f_strm, f_sdone;
+  logic         m_req;
+  logic [1:0]   m_sgn;
+  logic [63:0]  m_a, m_b;
+  logic [127:0] m_prod;
   logic [4:0]  f_op, f_flags;
   logic [2:0]  f_rm;
   logic [1:0]  f_aux;
@@ -136,6 +140,11 @@ module slop_vec_harness (
       .fpu_req_o    (f_req),
       .fpu_strm_o   (f_strm),
       .fpu_sdone_i  (f_sdone),
+      .mul_req_o    (m_req),
+      .mul_sgn_o    (m_sgn),
+      .mul_a_o      (m_a),
+      .mul_b_o      (m_b),
+      .mul_prod_i   (m_prod),
       .fpu_op_o     (f_op),
       .fpu_fmt_d_o  (f_d),
       .fpu_rm_o     (f_rm),
@@ -147,6 +156,21 @@ module slop_vec_harness (
       .fpu_result_i (f_res),
       .fpu_flags_i  (f_flags)
   );
+
+  /* verilator lint_off PINCONNECTEMPTY */
+  slop_mul_pipe u_mul (
+      .clk_i     (clk_i),
+      .en_i      (1'b1),
+      .mul_i     (m_req),
+      .funct3_i  (m_sgn),
+      .word_op_i (1'b0),
+      .a_i       (m_a),
+      .b_i       (m_b),
+      .lo_o      (),
+      .hi_o      (),
+      .prod_o    (m_prod)
+  );
+  /* verilator lint_on PINCONNECTEMPTY */
 
   slop_fpu u_fpu (
       .clk_i     (clk_i),

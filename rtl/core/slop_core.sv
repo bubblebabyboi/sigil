@@ -746,6 +746,10 @@ module slop_core import slop_pkg::*, slop_cache_pkg::*; #(
   logic [63:0] vfpu_a, vfpu_b, vfpu_c;
   logic [1:0]  vfpu_aux;
   logic        vec_busy;
+  logic        vmul_req;
+  logic [1:0]  vmul_sgn;
+  logic [63:0] vmul_a, vmul_b;
+  logic [127:0] vmul_prod;
   slop_fpu u_fpu (
       .clk_i     (clk_i),
       .rst_ni    (rst_ni),
@@ -1329,6 +1333,11 @@ module slop_core import slop_pkg::*, slop_cache_pkg::*; #(
       .fpu_req_o    (vfpu_req),
       .fpu_strm_o   (vfpu_strm),
       .fpu_sdone_i  (vfpu_sdone),
+      .mul_req_o    (vmul_req),
+      .mul_sgn_o    (vmul_sgn),
+      .mul_a_o      (vmul_a),
+      .mul_b_o      (vmul_b),
+      .mul_prod_i   (vmul_prod),
       .fpu_op_o     (vfpu_op),
       .fpu_fmt_d_o  (vfpu_fmt_d),
       .fpu_rm_o     (vfpu_rm),
@@ -1365,18 +1374,21 @@ module slop_core import slop_pkg::*, slop_cache_pkg::*; #(
       .result_o  (muldiv_result)
   );
 
+  // While the vector unit holds EX, MEM and WB drain and its integer
+  // multiplies use the stages (#112).
   // Multiplies move with the pipeline: sampled here, low half
   // ready in MEM, high half in WB.
   slop_mul_pipe u_mul (
       .clk_i     (clk_i),
-      .en_i      (!freeze && !mem_stall),
-      .mul_i     (idex_mul && !ex_hold),
-      .funct3_i  (idex_ctrl_q.funct3[1:0]),
-      .word_op_i (idex_ctrl_q.word_op),
-      .a_i       (ex_rs1),
-      .b_i       (ex_rs2),
+      .en_i      (vec_busy || (!freeze && !mem_stall)),
+      .mul_i     (vec_busy ? vmul_req : (idex_mul && !ex_hold)),
+      .funct3_i  (vec_busy ? vmul_sgn : idex_ctrl_q.funct3[1:0]),
+      .word_op_i (!vec_busy && idex_ctrl_q.word_op),
+      .a_i       (vec_busy ? vmul_a : ex_rs1),
+      .b_i       (vec_busy ? vmul_b : ex_rs2),
       .lo_o      (mul_lo),
-      .hi_o      (mul_hi)
+      .hi_o      (mul_hi),
+      .prod_o    (vmul_prod)
   );
 
   // CSR execution in EX.
@@ -2064,6 +2076,12 @@ module slop_core import slop_pkg::*, slop_cache_pkg::*; #(
       tb_alloc |->
       pma_cacheable(mmu_if_pa, cache_en_i, C0_BASE, C0_SIZE, C1_BASE, C1_SIZE))
     else $error("core: uncached code in the target buffer");
+  a_vl_max: assert property (@(posedge clk_i) disable iff (!chk_live_q)
+      (!vls_ff_trim || (vls_cur <= 64'd512)) && (csr_vset_vl <= 64'd512))
+    else $error("core: vl above VLMAX");
+  a_vmul: assert property (@(posedge clk_i) disable iff (!chk_live_q)
+      vmul_req |-> !mem_stall && !exmem_valid_q && !memwb_mulh_q)
+    else $error("core: vector multiply while older instructions use the multiplier");
   a_mul_fwd: assert property (@(posedge clk_i) disable iff (!chk_live_q)
       (idex_valid_q && !idex_exc_q && idex_ctrl_q.muldiv && wb_write && memwb_mulh_q &&
        (memwb_rd_q != 5'd0)) |->
@@ -2394,7 +2412,7 @@ module slop_core import slop_pkg::*, slop_cache_pkg::*; #(
       .vstart_wdata_i(!vls_fault ? 64'd0 :
                       vls_whole ? (vls_cur >> vls_idx_eew) : vls_cur),
       .vl_we_i       (vls_ff_trim && !trap_fire),
-      .vl_wdata_i    (vls_cur),
+      .vl_wdata_i    (vls_cur[9:0]),
       .vxrm_o        (csr_vxrm),
       .vxsat_set_i   (vec_sat && vec_commit),
       .wdata_i       (csr_wdata),
