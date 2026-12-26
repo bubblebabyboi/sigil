@@ -135,6 +135,7 @@ memory, same binary throughout. Release notes quote this table.
 | Pipelined multiplier (#142) | 6,415,186 | 3.12 | 1.03x | 2.23x |
 | Streamed vector floating point (#143) | 6,415,186 | 3.12 | unchanged | 2.23x |
 | Streamed vector integer multiplies (#144) | 6,415,186 | 3.12 | unchanged | 2.23x |
+| 8 bytes of code every cycle (#58) | 6,284,041 | 3.18 | 1.02x | 2.28x |
 
 ## Contents
 

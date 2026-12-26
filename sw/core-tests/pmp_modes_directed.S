@@ -22,6 +22,8 @@
 //          without X faults at its second parcel (mepc = pc, tval =
 //          pc+2), also after a c.nop; a 16-bit parcel inside that word
 //          faults at itself; the same fetches pass in M with L=0
+//   22:    (after 19) the same straddle out of an NA4 that allows X into
+//          a word that no entry allows X
 //   20-21: locked entries (last, as L stays set): an M-mode dword
 //          access split by a locked NA4 fails, its word alone passes;
 //          an M-mode fetch straddling into a locked NA4 without X faults
@@ -543,6 +545,32 @@ _start:
     EXP_NONE
     csrw pmpcfg0, zero
 
+    // ---- 22: the deciding entry allows part of the page and nothing
+    //      allows the rest: NA4 RWX over word 0 of C, entry 15 without
+    //      X. S: the instruction at C+2 faults at its second parcel ----
+    li t0, 22
+    PADDR 0, s5, 0
+    la t4, s_stub                  // entry 1: X for the stub
+    PADDR 1, t4, 0
+    li t1, ((NAPOT | 7) << 8) | NA4 | 7
+    csrw pmpcfg0, t1
+    li t1, (NAPOT | 3) << 56
+    csrw pmpcfg2, t1
+    addi t2, s5, 2
+    CLR
+    mv a0, t2
+    call run_s
+    EXP 1, t3
+    EXP_EPC t2
+    CLR
+    mv a0, s5
+    call run_s
+    EXP 1, t3
+    EXP_EPC t2
+    csrw pmpcfg0, zero
+    li t1, (NAPOT | 7) << 56
+    csrw pmpcfg2, t1
+
     // ---- 20: locked NA4 RWX over word 1 of D (entry 13), M: ld D
     //      fails, lw D+4 passes ----
     li t0, 20
@@ -590,6 +618,7 @@ run_s:
     csrw mepc, t1
     mret
 1:  jr s11
+    .balign 8                      // (test 22: a NAPOT 8 region)
 s_stub:
     jalr ra, 0(a0)
     ecall

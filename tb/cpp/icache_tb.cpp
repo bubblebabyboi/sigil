@@ -16,6 +16,8 @@
 //   - after an inval that hit a refill in flight, the refilled
 //     line is not left valid (the next fetch sees new data);
 //   - one response per request, never in the accept cycle;
+//   - a hit accepts the next cacheable request in the cycle it
+//     answers, and never an uncached one;
 //   - I/O fetches are single beats with the exact address and
 //     lanes, line refills are aligned full-line bursts.
 #include "Vslop_icache.h"
@@ -71,7 +73,7 @@ int main(int argc, char** argv) {
   for (int i = 0; i < 4; ++i) lines_fixed.push_back(kC1Base + 0x20 + uint64_t(i) * 4 * kLineBytes);
   const std::vector<uint64_t> io_fixed = {0x0, 0x900, 0x3000, 0x80001000ULL, 0x10000000};
 
-  long checks = 0, n_fetch = 0, n_inval = 0, n_kill = 0, n_io = 0;
+  long checks = 0, n_fetch = 0, n_inval = 0, n_kill = 0, n_io = 0, n_b2b = 0;
   for (int phase = 0; phase < 10; ++phase) {
     MbusConfig cfg;
     cfg.seed = 900 + phase;
@@ -195,6 +197,12 @@ int main(int argc, char** argv) {
         pending = false;
       }
       const bool fire = have_req && dut->req_ready_o;
+      if (dut->rsp_valid_o && have_req) {
+        const bool want = dut->rsp_wide_o && cache_en && Cacheable(req_addr);
+        CHECK(fire == want, "phase %d request 0x%llx during a response: ready %d want %d", phase,
+              (unsigned long long)req_addr, int(fire), int(want));
+        if (fire) ++n_b2b;
+      }
       if (fire) {
         CHECK(!pending, "accept while outstanding");
         CHECK(!spec || (cache_en && Cacheable(req_addr)), "speculative uncached fetch accepted");
@@ -221,8 +229,9 @@ int main(int argc, char** argv) {
     }
     CHECK(!bad_beat, "phase %d illegal bus beat", phase);
   }
-  std::printf("icache_tb: %ld checks, %ld fetches, %ld invals (%ld during a miss), %ld I/O, %d errors\n",
-              checks, n_fetch, n_inval, n_kill, n_io, g_errors);
+  std::printf("icache_tb: %ld checks, %ld fetches, %ld invals (%ld during a miss), %ld I/O, %ld back to back, %d errors\n",
+              checks, n_fetch, n_inval, n_kill, n_io, n_b2b, g_errors);
+  CHECK(n_b2b > 1000, "only %ld back-to-back requests", n_b2b);
   dut->final();
   if (const char* cov = std::getenv("COV_FILE")) context.coveragep()->write(cov);
   if (g_errors != 0) {

@@ -7,6 +7,8 @@
 // aligned doubleword around it. rsp_wide_o says whether both words
 // are valid (cacheable) or only the requested one (uncacheable: a
 // fetch never touches a word of a device it was not asked for).
+// A hit accepts the next cacheable request in the cycle it answers, so
+// a run of hits delivers a doubleword every cycle (#58).
 // inval_i (FENCE.I, after the D$ has been cleaned)
 // clears every valid bit in one cycle; a refill in flight when
 // it arrives completes and answers its request but does not
@@ -182,6 +184,17 @@ module slop_icache import slop_cache_pkg::*; #(
           data_en = '1;
         end
       end
+      S_LOOKUP: begin
+        // The next request's arrays are read before the hit is known;
+        // a miss ignores them and reads its own again in S_REPLAY.
+        req_ready_o = hit && req_cacheable;
+        tag_addr = f_idx(req_addr_i);
+        data_addr = {f_idx(req_addr_i), f_beat(req_addr_i)};
+        if (FPGA_TIMING || (req_valid_i && req_cacheable)) begin
+          tag_en = '1;
+          data_en = '1;
+        end
+      end
       S_FILL_REQ: begin
         bus_req_valid_o = 1'b1;
         bus_req_addr_o = {r_addr_q[63:OFF_W], OFF_W'(0)};
@@ -204,7 +217,7 @@ module slop_icache import slop_cache_pkg::*; #(
         data_en = '1;
       end
       S_UNC_REQ: bus_req_valid_o = 1'b1;
-      default: ;  // S_LOOKUP, S_RD, S_UNC_RSP, S_UNC_DONE
+      default: ;  // S_RD, S_UNC_RSP, S_UNC_DONE
     endcase
   end
 
@@ -227,7 +240,8 @@ module slop_icache import slop_cache_pkg::*; #(
         end
         S_LOOKUP: begin
           if (hit) begin
-            state_q <= S_IDLE;
+            if (FPGA_TIMING || req_valid_i) r_addr_q <= req_addr_i;
+            state_q <= (req_valid_i && req_ready_o) ? S_RD_NEXT : S_IDLE;
           end else begin
             victim_q <= victim;
             if (!any_invalid) rr_q <= (rr_q == WAY_W'(WAYS - 1)) ? '0 : rr_q + 1'b1;

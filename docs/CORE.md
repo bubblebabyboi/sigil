@@ -191,16 +191,20 @@ gets exactly one response, no earlier than the next cycle, except that
 the D$ answers a look-ahead hit in the accept cycle. The core may change or withdraw a request that has not been
 accepted (e.g. a fetch whose PC was just redirected), so an L1
 must decide acceptance in the cycle itself (the caches accept
-whenever idle).
+whenever idle; the I$ also in the cycle of a hit).
 
 Pipeline behaviour:
 
 - **IF** holds `pc_q` until its fetch word is in the fetch buffer
   (`fetch_stall`). The buffer (`fb_q`) has two doubleword slots:
-  the one `pc_q` is in and the next one. While IF has its word,
-  the next doubleword is prefetched if it is in the same page,
-  the current one came from cacheable memory, and the PMP allows
-  all of it. The buffer only supplies data: every word IF
+  the one `pc_q` is in and the next one. While IF has its word or
+  is waiting for it, the next doubleword is prefetched if it is in the
+  same page, the current one came from cacheable memory, and the PMP
+  allows the whole page. The I$ accepts a request in the cycle it
+  answers the previous one with a hit, so sequential code gets 8 bytes
+  per cycle (#58). The page's PMP verdict is kept (`pgv_*`) until fetch
+  leaves the page or the target buffer is emptied; code in a page that
+  the PMP splits is fetched word by word. The buffer only supplies data: every word IF
   consumes is translated and PMP-checked in that cycle, so faults
   do not depend on what was prefetched. A 32-bit instruction that
   crosses a word boundary takes one cycle when both halves are
@@ -222,7 +226,7 @@ Pipeline behaviour:
   `pc[6:3]`, each with the doubleword at a recent target and its whole
   virtual address as tag. A hit fills buffer slot 0 in the target's
   first cycle, while the I$ fetches the doubleword after it. Only
-  cacheable doublewords that the PMP allows as a whole are stored. The
+  cacheable doublewords in pages that the PMP allows as a whole are stored. The
   word consumed is still translated and PMP-checked, and a trap, any
   flush not caused by a jump or branch (xRET, `sfence`, `hfence`,
   `fence.i`), I$ invalidation, or a CSR write to `satp`, `vsatp`,
