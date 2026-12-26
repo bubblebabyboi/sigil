@@ -910,6 +910,7 @@ int main(int argc, char** argv) {
         for (int n = static_cast<int>(rnd(4)); n > 0; --n) tick();
       }
       for (int n = rnd(12) + 1; n > 0; --n) {
+        for (int t = static_cast<int>(rnd(4)); t > 0; --t) tick();
         const int i = static_cast<int>(rnd(16));
         const bool locked = (cfg[i] & 0x80) != 0;
         if (rnd(2)) {
@@ -928,10 +929,11 @@ int main(int argc, char** argv) {
       }
       for (int k = 0; k < 12; ++k) {
         // 8-byte accesses are aligned: misaligned ones trap before this.
-        const uint64_t pa = (k || rnd(2)) ? near() * 4 + rnd(4) : d->pmp_addr_a_i, pc = (near() * 4) & ~7ull;
+        const bool keep = k == 0 && rnd(4) != 0;  // the access that was waiting
+        const uint64_t pa = keep ? d->pmp_addr_a_i : near() * 4 + rnd(4), pc = (near() * 4) & ~7ull;
         const int aa = static_cast<int>(rnd(3)), ab = static_cast<int>(rnd(4)), ac = static_cast<int>(rnd(2));
-        const bool ma = rnd(3) == 0, mb = rnd(3) == 0, wb = rnd(2);
-        const uint64_t pb = wb ? (near() * 4) & ~7ull : near() * 4 + rnd(4);
+        const bool ma = rnd(3) == 0, mb = rnd(3) == 0, wb = !keep && rnd(2);
+        const uint64_t pb = keep ? d->pmp_addr_b_i : wb ? (near() * 4) & ~7ull : near() * 4 + rnd(4);
         d->pmp_addr_a_i = pa; d->pmp_acc_a_i = static_cast<uint8_t>(aa); d->pmp_priv_a_i = ma ? 3 : rnd(2);
         d->pmp_addr_b_i = pb; d->pmp_acc_b_i = static_cast<uint8_t>(ab); d->pmp_priv_b_i = mb ? 3 : rnd(2);
         d->pmp_wide_b_i = wb;
