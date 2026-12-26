@@ -99,8 +99,20 @@ these kernels):
 | `ddot` | 26,989 | 12,845 | 2.10x |
 | `daxpy` | 31,557 | 17,413 | 1.81x |
 
+None of the 122 measured regions got slower.
+
+Vector integer multiplies stream too, through the core's multiplier
+(#112). Measured the same way:
+
+| Cycles | Before | After | Speedup |
+|---|---:|---:|---:|
+| `mac_i16` | 51,211 | 18,635 | 2.75x |
+| `mac_i8` | 108,048 | 42,704 | 2.53x |
+| `idot_i32` | 34,319 | 14,031 | 2.45x |
+| `vmul_e64_vl8` | 17,975 | 4,407 | 4.08x |
+
 None of the 122 measured regions got slower. The tables in §11–14 are
-from before these seven changes.
+from before these eight changes.
 
 The hash and field engine ("accelerator") was removed on 2026-12-26.
 Its rows in §11–14 are kept as the record of what was measured;
