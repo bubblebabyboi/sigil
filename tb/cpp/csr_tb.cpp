@@ -175,7 +175,11 @@ int main(int argc, char** argv) {
   wr(0xB00, 1000);
   CHECK(rd(0xC00) >= 1000 && rd(0xC00) <= 1010);
   CHECK(rd(0xC01) < 1000);  // time is not an mcycle alias
+  // The write's own retirement follows it and makes the count exact.
   wr(0xB02, 500);
+  d->retire_i = 1;
+  tick();
+  CHECK(rd(0xB02) == 500);
   d->retire_i = 1;
   tick();
   tick();
@@ -193,6 +197,11 @@ int main(int argc, char** argv) {
   CHECK(rd(0xB00) == ci);
   CHECK(rd(0xC01) >= ti + 3);  // real time is not CY-inhibited
   CHECK(rd(0xB02) == 502);
+  wr(0xB02, 700);  // inhibited: its retirement does not count
+  d->retire_i = 1;
+  tick();
+  d->retire_i = 0;
+  CHECK(rd(0xB02) == 700);
   wr(0x320, 0);
   CHECK(rd(0xB03) == 0);  // mhpmcounter3 reads zero
   wr(0xB03, 12345);
