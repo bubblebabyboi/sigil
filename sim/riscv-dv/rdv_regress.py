@@ -253,6 +253,21 @@ def gen_seed(test, seed):
     return (zlib.crc32(test.encode()) + seed) & 0x7FFFFFFF
 
 
+def drop_partial_line(path):
+    """Cut a file after its last newline."""
+    with open(path, "rb+") as fh:
+        end = fh.seek(0, os.SEEK_END)
+        while end > 0:
+            start = max(0, end - 65536)
+            fh.seek(start)
+            nl = fh.read(end - start).rfind(b"\n")
+            if nl >= 0:
+                end = start + nl + 1
+                break
+            end = start
+        fh.truncate(end)
+
+
 def run_one(entry, seed, a):
     test = entry["test"]
     d = os.path.join(a.out, test, str(seed))
@@ -342,12 +357,15 @@ def run_one(entry, seed, a):
             row["dut_cycles"] = tok
     if not os.path.exists(p["dut_trace"]):
         open(p["dut_trace"], "w").close()
+    if dut_rc is None:
+        # Killed at the wall-clock limit, maybe in the middle of a line.
+        drop_partial_line(p["dut_trace"])
 
     # 4. Compare.
     try:
         res = rdv_trace.run(p["elf"], p["spike_log"], p["dut_trace"],
                             p["ref_csv"], p["dut_csv"], p["report"])
-    except (OSError, ValueError, KeyError, subprocess.CalledProcessError) as e:
+    except (OSError, ValueError, LookupError, subprocess.CalledProcessError) as e:
         return done("DUT_FAIL", "trace compare error: %s" % e)
     row["ref_records"] = res["ref_records"]
     row["dut_records"] = res["dut_records"]
@@ -355,7 +373,11 @@ def run_one(entry, seed, a):
         return done("SPIKE_FAIL", "reference did not end with tohost=1 (%s)" % res["ref_exit"])
     why = res["divergence"]
     if dut_rc is None:
-        return done("DUT_TIMEOUT", why or "wall-clock limit (%ds)" % a.sim_timeout)
+        # A trace that is only shorter is the limit, not a divergence.
+        if why and "DUT trace ends" not in why:
+            return done("MISMATCH", why)
+        return done("DUT_TIMEOUT", "wall-clock limit (%ds) after %d matching records"
+                    % (a.sim_timeout, res["dut_records"]))
     if dut_rc == 2:
         return done("DUT_TIMEOUT", why or dut_msg)
     if dut_rc != 0:
