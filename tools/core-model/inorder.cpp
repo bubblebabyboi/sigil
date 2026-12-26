@@ -313,17 +313,11 @@ Result RunInOrder(const Trace& t, const InOrderConfig& cfg) {
           if (older->cls != kAlu && x.cls != kAlu) break;
           if (Depends(x, *older)) break;
         }
-        // Operands at the start of EX; the late ALU reads them after MEM.
-        uint64_t need = std::max({ready[x.rs1], ready[x.rs2], ready[x.rs3]});
-        const bool alu = x.cls == kAlu || x.cls == kBext || x.cls == kBranch;
-        bool late = false;
-        if (need > p + 1 && cfg.late && alu && need <= p + 1 + cfg.load) late = true;
-        else if (need > p + 1) break;
+        if (std::max({ready[x.rs1], ready[x.rs2], ready[x.rs3]}) > p + 1) break;
         int latency = 1;
         if (x.cls == kLoad || x.cls == kAmo) latency = cfg.load;
         if (x.cls == kMul) latency = cfg.mul;
         if (x.cls == kMulh) latency = cfg.mulh;
-        if (late) latency += cfg.load;
         if (x.rd) ready[x.rd] = p + 1 + latency;
         int busy = 1;
         if (x.cls == kDiv) busy = int(x.aux);
@@ -332,7 +326,7 @@ Result RunInOrder(const Trace& t, const InOrderConfig& cfg) {
         if (busy > 1) ex_free = now + 1 + busy;
         if (PrivilegedCsrWrite(x)) id_wait = p + 3;
         ex.push_back({i, p + 1});
-        if (guess[i].wrong || x.cls == kSystem) redirect_p = p + 1 + (late ? cfg.load : 0);
+        if (guess[i].wrong || x.cls == kSystem) redirect_p = p + 1;
         if (i + 1 < n && in[i + 1].trap) trap_p = p + 1 + cfg.load + 1;
         if (x.cls == kCsr && x.insn >> 20 == 0x180) asid = x.aux >> 44 & 0xffff;
         // The counters learn when a branch leaves EX.

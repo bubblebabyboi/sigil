@@ -160,7 +160,22 @@ int CheckPredictors() {
 // over all programs, a single short one can lose more.
 constexpr double kAllTolerance = 0.005, kOneTolerance = 0.025;
 
-const char* const kSteps[] = {
+const std::vector<std::string> kInOrderSteps = {
+    "lanes=1,2",
+    "front=5,3,1,0",
+    "queue=2,4,8",
+    "btb=1,4,16,256",
+    "load=4,3,2",
+    "mul=4,3,2,1",
+    "lat=100,40,10,1",
+    "icache=2,8,32",
+    "dcache=4,16,64",
+    "returns=1,4,16",
+    "indirect=0,1,2",
+    "pred=counters:64,tage:1024,perfect",
+};
+
+const std::vector<std::string> kSteps = {
     "width=1,2,3,4,8",
     "fetch=8,16,32,64",
     "jumps=1,2,4",
@@ -205,7 +220,7 @@ int CheckSteps(const std::vector<Trace>& traces, const Config& start, bool print
       std::printf("FAIL %s %s: %s is slower, %" PRIu64 " -> %" PRIu64 " cycles\n",
                   start.label.c_str(), program.c_str(), step.c_str(), before, now);
   };
-  for (const std::string text : kSteps) {
+  for (const std::string& text : start.ooo ? kSteps : kInOrderSteps) {
     const std::string key = text.substr(0, text.find('='));
     std::vector<uint64_t> before;
     for (const std::string& value : Split(text.substr(key.size() + 1), ',')) {
@@ -228,7 +243,7 @@ int CheckSteps(const std::vector<Trace>& traces, const Config& start, bool print
 }  // namespace
 
 int Check(const std::vector<Trace>& traces) {
-  int failed = CheckPredictors();
+  int failed = CheckPredictors() + CheckSteps(traces, FromPreset("today"), true);
   for (const char* name : {"ooo2", "ooo3", "ooo4"}) {
     const Config c = FromPreset(name);
     failed += CheckKnown(c, true) + CheckSteps(traces, c, true);

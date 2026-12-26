@@ -31,7 +31,7 @@ std::map<std::string, Option> Options(Config* c) {
   const std::map<std::string, Option> in_order = {
       {"lanes", {&i->lanes, 1}}, {"btb", {&i->btb, 1}},   {"queue", {&i->queue, 2}},
       {"front", {&i->front, 0}}, {"load", {&i->load, 2}}, {"mul", {&i->mul, 1}},
-      {"mulh", {&i->mulh, 1}},   {"late", {&i->late, 0}},
+      {"mulh", {&i->mulh, 1}},
   };
   const std::map<std::string, Option> out_of_order = {
       {"width", {&o->width, 1}},           {"fetch", {&o->fetch, 4}},

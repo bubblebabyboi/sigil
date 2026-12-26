@@ -30,7 +30,6 @@ struct InOrderConfig {
   int front = 0;      // extra stages between fetch and ID
   int load = 2;       // cycles from a load to an instruction that uses it
   int mul = 2, mulh = 3;
-  int late = 0;       // 1: second ALU behind the memory stage, both lanes (#157)
 };
 
 // The queues hold an instruction from rename until it starts, the load

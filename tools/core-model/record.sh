@@ -81,7 +81,7 @@ for name in "$@"; do
       fetch fw_jump.bin d98908b4ce2187b3a7e26b27f78747b03eb9bd2ee457e4e974d05a49649cacbf
       fetch Image-initramfs 2e55185b25b8abb67318d24f86f455ad2ae259a22528f478303072e148d03aac
       fetch slop-sim.dtb 211402571939496908467c5fbe6f4a814bfa8939bf77b0bd51de4a2db7616e07
-      record $name 40 "LINUX_WINDOW" SLOP_LINUX_BOOT_OK 0x80000000=$OUT/linux/fw_jump.bin \
+      record $name 40 "skip=60000000 count=4000000" SLOP_LINUX_BOOT_OK 0x80000000=$OUT/linux/fw_jump.bin \
         0x80200000=$OUT/linux/Image-initramfs 0x83000000=$OUT/linux/slop-sim.dtb ;;
     *) echo "record.sh: no program $name" >&2; exit 1 ;;
   esac
