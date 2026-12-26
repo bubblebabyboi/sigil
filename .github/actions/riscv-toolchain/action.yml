@@ -1,0 +1,32 @@
+name: RISC-V GCC 15+
+description: >-
+  Puts the pinned riscv64-unknown-elf GCC on PATH. ACT4 needs GCC 15 or newer;
+  Ubuntu 24.04 ships GCC 13.
+runs:
+  using: composite
+  steps:
+    - name: Cache RISC-V GCC toolchain
+      id: cache
+      uses: actions/cache@v4
+      with:
+        path: ~/riscv-toolchain
+        key: riscv-gnu-toolchain-2026.08.27-riscv64-elf-ubuntu-24.04-gcc.tar.xz
+
+    - name: Download the toolchain
+      if: steps.cache.outputs.cache-hit != 'true'
+      shell: bash
+      run: |
+        set -euo pipefail
+        mkdir -p "$HOME/riscv-toolchain"
+        curl -fsSL "https://github.com/riscv-collab/riscv-gnu-toolchain/releases/download/2026.08.27/riscv64-elf-ubuntu-24.04-gcc.tar.xz" \
+          -o /tmp/riscv-toolchain.tar.xz
+        tar -xJf /tmp/riscv-toolchain.tar.xz -C "$HOME/riscv-toolchain"
+
+    - name: Put it on PATH
+      shell: bash
+      run: |
+        set -euo pipefail
+        gcc_path=$(find "$HOME/riscv-toolchain" -path '*/bin/riscv64-unknown-elf-gcc' -print -quit)
+        test -n "$gcc_path"
+        dirname "$gcc_path" >> "$GITHUB_PATH"
+        "$gcc_path" --version

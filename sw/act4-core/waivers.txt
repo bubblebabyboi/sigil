@@ -1,0 +1,2 @@
+# Tests that may fail on the core, one per line: "<test> <reason>".
+PMPSm_cfg_A_tor_zero-00 probes address 0, which is RAM in core_tb but faults in Sail's memory map

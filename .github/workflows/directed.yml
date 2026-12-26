@@ -1,0 +1,75 @@
+name: Directed core tests
+
+# The directed test programs, one job per suite. Called by
+# core-regression.yml and full-regression.yml.
+
+"on":
+  workflow_call:
+    inputs:
+      full:
+        description: The whole suites instead of the pull-request subset
+        required: true
+        type: boolean
+
+permissions:
+  contents: read
+
+# As in core-regression.yml.
+env:
+  COV: "0"
+  BJOBS: "4"
+  OBJCACHE: ccache
+  CCACHE_MAXSIZE: 200M
+  CCACHE_SLOPPINESS: pch_defines,time_macros
+
+jobs:
+  directed:
+    name: Directed core tests (${{ matrix.suite }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        # The subset, on the default core and on the FPGA version. Full: every
+        # run, with L1 caches on and random memory timing, with caches off,
+        # and on the FPGA version.
+        suite: ${{ fromJSON(inputs.full && '["core-par-rand", "core-par-nocache", "core-par-fpga"]' || '["core-quick", "core-quick-fpga"]') }}
+    steps:
+      - name: Check out Slopcore
+        uses: actions/checkout@v4
+
+      - name: Install Verilator and RISC-V toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y verilator ccache gcc-riscv64-unknown-elf \
+            build-essential python3
+          verilator --version
+          riscv64-unknown-elf-gcc --version
+
+      - name: Cache compiled C++
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ccache
+          key: ccache-core-${{ matrix.suite }}-${{ github.sha }}
+          restore-keys: ccache-core-
+
+      - name: Run directed core tests
+        shell: bash
+        env:
+          SUITE: ${{ matrix.suite }}
+        run: |
+          set -o pipefail
+          ccache -z
+          make -C sim "$SUITE" 2>&1 | tee build-ci-core.log
+          grep -E "directed suite" build-ci-core.log >> "$GITHUB_STEP_SUMMARY"
+          ccache -s
+
+      - name: Upload core TB log
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: directed-${{ matrix.suite }}-${{ github.sha }}
+          path: build-ci-core.log
+          if-no-files-found: warn
+          retention-days: 30
+

@@ -1,0 +1,37 @@
+# Tests without an ELF: the Sail run that computes the expected results stops
+# with "Trap signature overflow in sig mode". One failure blocks every other
+# ELF of the build, so scripts/build_act4_core.sh removes these sources first.
+Vls8-vloxei16.v-00
+Vls8-vloxei32.v-00
+Vls8-vloxei64.v-00
+Vls8-vloxseg2ei16.v-00
+Vls8-vloxseg4ei16.v-00
+Vls8-vloxseg4ei32.v-00
+Vls8-vloxseg8ei16.v-00
+Vls8-vloxseg8ei32.v-00
+Vls8-vloxseg8ei64.v-00
+Vls8-vsoxseg2ei16.v-00
+Vls8-vsoxseg4ei16.v-00
+Vls8-vsoxseg4ei32.v-00
+Vls8-vsoxseg8ei16.v-00
+Vls8-vsoxseg8ei32.v-00
+Vls8-vsoxseg8ei64.v-00
+Vls16-vloxei32.v-00
+Vls16-vloxei64.v-00
+Vls16-vloxseg2ei32.v-00
+Vls16-vloxseg4ei32.v-00
+Vls16-vloxseg4ei64.v-00
+Vls16-vloxseg8ei32.v-00
+Vls16-vloxseg8ei64.v-00
+Vls16-vsoxseg2ei32.v-00
+Vls16-vsoxseg4ei32.v-00
+Vls16-vsoxseg4ei64.v-00
+Vls16-vsoxseg8ei32.v-00
+Vls16-vsoxseg8ei64.v-00
+Vls32-vloxei64.v-00
+Vls32-vloxseg2ei64.v-00
+Vls32-vloxseg4ei64.v-00
+Vls32-vloxseg8ei64.v-00
+Vls32-vsoxseg2ei64.v-00
+Vls32-vsoxseg4ei64.v-00
+Vls32-vsoxseg8ei64.v-00

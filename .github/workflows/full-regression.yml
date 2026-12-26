@@ -1,0 +1,221 @@
+name: Full regression
+
+# The checks that are too long for every pull request: a Linux boot, all ACT
+# suites and the whole directed suites, each on the default core and on the
+# FPGA version. By hand for any branch
+#   gh workflow run full-regression.yml --ref <branch>
+# or on a pull request with the label `full-regression`, when the label is set
+# and on every push while it is there. docs/VERIFICATION.md, "Full regression".
+
+"on":
+  workflow_dispatch:
+  pull_request:
+    types: [labeled, synchronize, reopened]
+
+permissions:
+  contents: read
+
+concurrency:
+  # One run per pull request, a push replaces it. Setting another label must
+  # not: that run gets a group of its own, and skips every job.
+  group: full-regression-${{ github.event_name == 'workflow_dispatch' && github.sha || github.event.action == 'labeled' && github.event.label.name != 'full-regression' && github.run_id || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  # Every other job needs this one, so without the label nothing runs.
+  plan:
+    name: Plan
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      contains(github.event.pull_request.labels.*.name, 'full-regression') &&
+      (github.event.action != 'labeled' || github.event.label.name == 'full-regression')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      shards: ${{ steps.shards.outputs.shards }}
+    steps:
+      - name: Check out Slopcore
+        uses: actions/checkout@v4
+
+      - name: List the ACT shards (sw/act4-core/suites.txt)
+        id: shards
+        run: |
+          awk '!/^#/ { print $1 }' sw/act4-core/suites.txt | jq -Rnr '"shards=\([inputs])"' | tee -a "$GITHUB_OUTPUT"
+
+  linux:
+    name: Linux boot (${{ matrix.core }})
+    needs: plan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - core: default
+            tb: soc_rtl_tb
+          - core: fpga
+            tb: soc_rtl_tb_fpga
+    env:
+      RELEASE: slop-linux-f2-2026-12-26
+    steps:
+      - name: Check out Slopcore
+        uses: actions/checkout@v4
+
+      - name: Install Verilator and the device tree compiler
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y verilator build-essential device-tree-compiler
+          verilator --version
+
+      - name: Build this branch's device tree
+        run: bash scripts/build_dtbs.sh
+
+      - name: Download the kernel and OpenSBI
+        working-directory: build/linux
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download "$RELEASE" -R "$GITHUB_REPOSITORY" -p SHA256SUMS -p fw_jump.bin -p Image-initramfs
+          sha256sum -c --ignore-missing --strict SHA256SUMS
+
+      - name: Build the SoC
+        run: make -C sim BJOBS=4 ../build/sim/${{ matrix.tb }}
+
+      - name: Boot
+        shell: bash
+        run: |
+          set -o pipefail
+          bash sim/run_linux_boot.sh build/sim/${{ matrix.tb }} build/linux linux-boot-uart.log | tee boot.log
+          tail -1 boot.log >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload the console log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: linux-boot-${{ matrix.core }}-${{ github.sha }}
+          path: linux-boot-uart.log
+          if-no-files-found: warn
+          retention-days: 30
+
+  act:
+    name: ACT (${{ matrix.shard }})
+    needs: plan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(needs.plan.outputs.shards) }}
+    env:
+      ELFS: third_party/riscv-arch-test/work/slop-core/elfs
+      COV: "0"
+      BJOBS: "4"
+      OBJCACHE: ccache
+      CCACHE_SLOPPINESS: pch_defines,time_macros
+    steps:
+      - name: Check out Slopcore
+        uses: actions/checkout@v4
+
+      - name: Install host tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y verilator ccache build-essential
+          verilator --version
+
+      # Everything the ELFs depend on: the core's configuration and suites, the
+      # ACT and Sail pins (setup.sh) and the compiler.
+      - name: Restore the generated ELFs
+        id: elfs
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ env.ELFS }}
+          key: act-elfs-${{ matrix.shard }}-${{ hashFiles('sw/act4-core/*', '!sw/act4-core/README.md', '!sw/act4-core/waivers.txt', 'scripts/build_act4_core.sh', 'scripts/setup.sh', '.github/actions/riscv-toolchain/action.yml') }}
+
+      - name: Install the RISC-V toolchain
+        if: steps.elfs.outputs.cache-hit != 'true'
+        uses: ./.github/actions/riscv-toolchain
+
+      - name: Fetch ACT4 and Sail
+        if: steps.elfs.outputs.cache-hit != 'true'
+        run: |
+          sudo apt-get install -y z3
+          curl https://mise.run | sh
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          ./scripts/setup.sh --fetch-act
+          cd third_party/riscv-arch-test
+          "$HOME/.local/bin/mise" trust
+          "$HOME/.local/bin/mise" install
+
+      - name: Generate the ELFs
+        if: steps.elfs.outputs.cache-hit != 'true'
+        run: SHARD=${{ matrix.shard }} bash scripts/build_act4_core.sh
+
+      - name: Save the generated ELFs
+        if: steps.elfs.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ env.ELFS }}
+          key: ${{ steps.elfs.outputs.cache-primary-key }}
+
+      - name: Restore compiled C++
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.cache/ccache
+          key: ccache-core-
+          restore-keys: ccache-core-
+
+      - name: Build both core harnesses
+        run: make -C sim ../build/sim/core_tb ../build/sim/core_tb_fpga
+
+      # Both cores run even if the first one fails.
+      - name: Run on the default core and on the FPGA version
+        shell: bash
+        run: |
+          status=0
+          for tb in core_tb core_tb_fpga; do
+            bash sim/run_act_core_par.sh build/sim/$tb act-$tb.csv "$ELFS" "$(nproc)" > act-$tb.log || status=1
+            cat act-$tb.log
+            grep -E "^(ACT|FAIL)|mismatch|no ELFs" act-$tb.log | sed "s/^/- $tb: /" >> "$GITHUB_STEP_SUMMARY"
+          done
+          exit $status
+
+      - name: Upload the results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: act-${{ matrix.shard }}-${{ github.sha }}
+          path: act-*
+          if-no-files-found: warn
+          retention-days: 30
+
+  directed:
+    needs: plan
+    uses: ./.github/workflows/directed.yml
+    with:
+      full: true
+
+  full-regression:
+    name: Full regression
+    if: ${{ !cancelled() && needs.plan.result != 'skipped' }}
+    needs: [plan, linux, act, directed]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: read
+    steps:
+      - name: List every job and its time
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          {
+            echo "| Job | Result | Time |"
+            echo "|---|---|---:|"
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs?per_page=100" --jq '
+              .jobs[] | select(.conclusion)
+              | "| \(.name) | \(.conclusion) | \((.completed_at | fromdate) - (.started_at | fromdate) | . / 6 | round / 10) min |"'
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Require every job to have passed
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: jq -e 'all(.[]; .result == "success")' <<< "$NEEDS"
