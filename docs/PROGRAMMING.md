@@ -618,7 +618,7 @@ How the trap vector behaves:
   `docs/CORE.md`).
 
 Measured in `timer_irq`: from the deadline to the handler's first
-instruction takes about 200 cycles, mostly the register save. For
+instruction takes up to 87 cycles, mostly the register save. For
 software interrupts, write 1 to `SLOP_CLINT_MSIP` and enable
 `SLOP_MIE_MSIE`.
 
@@ -646,16 +646,17 @@ on this core VLEN is 512 bits: `vlenb` = 64, and an `e32,m1` register
 holds 16 elements.
 
 The vector unit is **element-serial**. It processes one element per
-cycle for simple ops, more for multiplies, divides and FP, and two
-cycles per element for vector loads and stores (`docs/CORE.md`,
-"Vector unit"). Vector code is correct and needs far fewer
+cycle for simple ops, integer multiplies and FP add, multiply and
+multiply-add, and needs more for divides and the other FP ops. Loads and
+stores of consecutive elements move up to 8 bytes per access
+(`docs/CORE.md`, "Vector unit"). Vector code needs far fewer
 instructions, but it is not dramatically faster yet. Measured in
 `vector_dot`:
 
 | Work | Vector | Scalar |
 |---|---|---|
-| int32 dot product, n = 1000 (`vwmacc` into 64-bit lanes) | 12,692 cycles, 145 instructions | 19,036 cycles, 7,012 instructions |
-| copy 4096 bytes | 24,816 cycles (`vle8`/`vse8`) | 7,262 cycles (SDK `memcpy`, 8 bytes per `ld`/`sd`) |
+| int32 dot product, n = 1000 (`vwmacc` into 64-bit lanes) | 3,457 cycles, 146 instructions | 6,014 cycles, 7,012 instructions |
+| copy 4096 bytes | 2,149 cycles (`vle8`/`vse8`) | 2,107 cycles (SDK `memcpy`, 8 bytes per `ld`/`sd`) |
 
 ## 12. Floating point
 
@@ -830,13 +831,13 @@ which PASS was printed, including startup and UART output.
 | Example | What it shows and checks | Key numbers | Total cycles |
 |---|---|---|---|
 | [`hello`](../sw/examples/hello/hello.c) | UART, `misa` (RV64 IMAFDC+V present), exact `instret` of a known loop (2N+2), at most two instructions per cycle, `mtime` tracks `mcycle` | 1000-iteration loop: 2,002 instructions, 2,012 cycles | 48k |
-| [`timer_irq`](../sw/examples/timer_irq/timer_irq.c) | CLINT timer: pending but not taken while masked, exactly 10 periodic interrupts while sleeping in `wfi`, none after `slop_timer_off()`, one `msip` software interrupt | latency ~206 cycles, 10 ticks in 18,312 cycles (9 × 2000 period) | 51k |
+| [`timer_irq`](../sw/examples/timer_irq/timer_irq.c) | CLINT timer: pending but not taken while masked, exactly 10 periodic interrupts while sleeping in `wfi`, none after `slop_timer_off()`, one `msip` software interrupt | latency up to 87 cycles, 10 ticks in 18,062 cycles (9 × 2000 period) | 50k |
 | [`block_timer`](../sw/examples/block_timer/block_timer.c) | `slop_time.h`: named, repeated and nested blocks; an empty block takes 0 cycles, n dependent additions take n; an interrupt inside a block is reported; writes to `mtime` and `mcycle` do not disturb the timer | exact to the cycle | 71k |
 | [`sha256`](../sw/examples/sha256/sha256.c) | SHA-256 in plain C and with Zknh: FIPS vectors, 55 and 200 bytes vs hashlib, cycle counts for one block | 55 B: C 8,216 / Zknh 4,022 cycles | 150k |
 | [`crypto_instr`](../sw/examples/crypto_instr/crypto_instr.c) | every function of `slop_crypto.h`: AES-128 and AES-256 both ways (FIPS 197), SHA-256 and SHA-512 (FIPS 180-4), carry-less products and an S-box from the literature, and all 21 functions against plain C on 2,064 pairs of values | — | 3.84M |
-| [`vector_dot`](../sw/examples/vector_dot/vector_dot.c) | RVV intrinsics: VLEN = 512, int32 dot product == scalar for lengths 0..100 and 1000, vector byte copy at unaligned offsets with guard bytes intact | see [section 11](#11-vector-code) | 811k |
+| [`vector_dot`](../sw/examples/vector_dot/vector_dot.c) | RVV intrinsics: VLEN = 512, int32 dot product == scalar for lengths 0..100 and 1000, vector byte copy at unaligned offsets with guard bytes intact | see [section 11](#11-vector-code) | 256k |
 | [`hbm_touch`](../sw/examples/hbm_touch/hbm_touch.c) | **F2 memory map only** ([section 8.1](#81-the-f2-memory-map-64-gib-ddr4-and-16-gib-hbm)): a bump allocator over HBM, 256 KiB written and read back at the start and end of HBM and in DDR4 at +32 GiB, no aliasing | `fpga_top_tb_f2`: ~190 cycles per line written, 180 read (simulated AXI timing, not F2 latency) | 5.37M (`fpga_top_tb_f2`, GCC 16.1; 6.15M with Ubuntu's GCC 13.2) |
-| [`fp_math`](../sw/examples/fp_math/fp_math.c) | correctly rounded `fsqrt.d`/`fsqrt.s`, Newton sqrt(2) within 1 ulp in ≤ 6 steps (takes 5), e from its series within 2 ulp, exact dot product, `fmadd` rounds once, `frm` round-up and the NX flag, conversions | 100-element dot: ~2.5k cycles | 47k |
+| [`fp_math`](../sw/examples/fp_math/fp_math.c) | correctly rounded `fsqrt.d`/`fsqrt.s`, Newton sqrt(2) within 1 ulp in ≤ 6 steps (takes 5), e from its series within 2 ulp, exact dot product, `fmadd` rounds once, `frm` round-up and the NX flag, conversions | 100-element dot: 1,134 cycles | 37k |
 
 The starting point for your own code is `sw/sdk/template/`. For lower-level
 references, see `sw/soc-tests/cpu_soc_test.c` (SHA-256, AES-128 and X25519;
