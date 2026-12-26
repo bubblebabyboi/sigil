@@ -129,7 +129,7 @@ int main(int argc, char** argv) {
   wr(0x10A, 0xa5a5a5a5a5a5a5a5ULL);
   CHECK(rd(0x10A) == 0xa5a5a5a5a5a5a5a5ULL);
   wr(0x306, 0xffffffffULL);
-  CHECK(rd(0x306) == 0x7ULL);  // only CY|TM|IR exist
+  CHECK(rd(0x306) == 0x7FFULL);  // CY|TM|IR and counters 3 to 10 exist
   wr(0x106, 0x7ULL);
   CHECK(rd(0x106) == 0x7ULL);
 
@@ -229,10 +229,53 @@ int main(int argc, char** argv) {
   d->retire_i = 0;
   CHECK(rd(0xB02) == 700);
   wr(0x320, 0);
-  CHECK(rd(0xB03) == 0);  // mhpmcounter3 reads zero
-  wr(0xB03, 12345);
-  CHECK(rd(0xB03) == 0);
-  CHECK(!illegal(0xB03, true));
+  // Event counters 3 to 10 against a model: random events, selections,
+  // writes and stops. 11 to 31 read 0.
+  {
+    uint64_t seed = 0x161;
+    auto rnd = [&](uint64_t n) {
+      seed ^= seed << 13; seed ^= seed >> 7; seed ^= seed << 17;
+      return seed % n;
+    };
+    uint64_t cnt[8] = {}, stop = 0;
+    unsigned sel[8] = {};
+    bool ev[8] = {};
+    for (int cycle = 0; cycle < 20000; ++cycle) {
+      const int i = static_cast<int>(rnd(8)), what = static_cast<int>(rnd(12));
+      uint64_t v = seed;
+      int addr = 0;
+      if (what == 0) addr = 0x323 + i, v = rnd(32);
+      if (what == 1) addr = 0xB03 + i, v = rnd(4) ? v : ~0ull - rnd(3);
+      if (what == 2) addr = 0x320;
+      d->ev_i = static_cast<uint32_t>(rnd(1u << 25)) & ~1u;
+      d->addr_i = static_cast<uint16_t>(addr);
+      d->wdata_i = v;
+      d->wr_en_i = d->wr_intent_i = addr != 0;
+      for (int k = 0; k < 8; ++k) {
+        if (addr == 0xB03 + k) cnt[k] = v;
+        else if (ev[k] && !((stop >> (3 + k)) & 1)) ++cnt[k];
+        ev[k] = (d->ev_i >> sel[k]) & 1;
+      }
+      if (what == 0) sel[i] = v <= 24 ? static_cast<unsigned>(v) : 0;
+      if (what == 2) stop = v;
+      tick();
+      d->wr_en_i = d->wr_intent_i = 0;
+      const int k = static_cast<int>(rnd(8));
+      CHECK(rd(static_cast<uint16_t>(0xB03 + k)) == cnt[k]);
+      CHECK(rd(static_cast<uint16_t>(0xC03 + k)) == cnt[k]);
+      CHECK(rd(static_cast<uint16_t>(0x323 + k)) == sel[k]);
+    }
+    d->ev_i = 0x1FFFFFE;
+    wr(0x320, 0);
+    for (int k = 11; k < 32; ++k) {
+      wr(static_cast<uint16_t>(0x320 + k), 1);
+      wr(static_cast<uint16_t>(0xB00 + k), 12345);
+      CHECK(rd(static_cast<uint16_t>(0x320 + k)) == 0 && rd(static_cast<uint16_t>(0xB00 + k)) == 0);
+      CHECK(rd(static_cast<uint16_t>(0xC00 + k)) == 0);
+    }
+    d->ev_i = 0;
+  }
+  CHECK(!illegal(0xB03, true) && illegal(0xC03, true));
 
   // Interrupt selection: priority and delegation steering.
   wr(0x304, (1ull << 7) | (1ull << 11) | (1ull << 5));  // MTIE|MEIE|STIE

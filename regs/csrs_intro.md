@@ -43,20 +43,19 @@ around it.
 | Hypervisor and guest | the `h*` registers and the guest's `vs*` copies |
 | Memory protection | 16 PMP entries: `pmpcfg0`, `pmpcfg2`, `pmpaddr0` to `pmpaddr15` |
 | Counters | `mcycle`, `minstret`, `cycle`, `time`, `instret`, `mcountinhibit` and the enable registers |
+| Event counters | eight, `mhpmcounter3` to `mhpmcounter10`, each counting one of [24 events](#mhpmevent) |
 | Our own | `sloptime` (cycles since reset) and `sloptraps` (traps taken), for timing code |
 
-**Present, but they do nothing:** the event counters `mhpmcounter3` to
-`mhpmcounter31` with their selectors, and the debug trigger registers
-(`tselect`, `tdata1` to `tdata3`, `tinfo`, `tcontrol`): there are no
-events and no triggers.
+**Present, but they do nothing:** event counters 11 to 31 with their
+selectors, and the debug trigger registers (`tselect`, `tdata1` to
+`tdata3`, `tinfo`, `tcontrol`): there are no triggers.
 
 **Not implemented; an access traps as an illegal instruction:**
 
 | Registers | What they are for |
 |---|---|
-| `hpmcounter3` to `hpmcounter31` | Event counters readable by user code |
 | `stimecmp`, `vstimecmp` | Timer interrupts set directly by S-mode (Sstc) |
-| `scountovf`, `mcyclecfg`, `minstretcfg` | Counter overflow and filtering by mode |
+| `scountovf`, `mcyclecfg`, `minstretcfg` | Counter overflow interrupts and filtering by mode |
 | `pmpcfg4` and up, `pmpaddr16` and up | PMP entries 16 to 63 |
 | `mseccfg` | Stricter machine-mode protection (Smepmp) |
 | `mstateen0`, `hstateen0`, `sstateen0` | State enable |

@@ -4,6 +4,8 @@ Slopcore Linux examples (docs/LINUX.md in the Slopcore repository)
   block_timer.c  times blocks of code with the core's hardware timer
                  (slop_time.h) and checks it against clock_gettime; not on
                  QEMU or on FPGA images without the timer registers
+  perf_events.c  counts branches, cache misses and other events with the
+                 core's counters; needs a real slopcore as well
   malloc_test.c  glibc malloc/realloc/free, small (brk) and large (mmap)
   numa_hbm.c     DDR4 (node 0) vs HBM (node 1) with libnuma: placement
                  check and a write / dependent-load timing per node

@@ -8,6 +8,7 @@
  * slop-f2-100.dts is this board with the 100 MHz timebase (recipe B5, #53).
  */
 /include/ "slop.dtsi"
+/include/ "slop-pmu.dtsi"
 
 / {
 	model = "Slopcore RV64 SoC on AWS F2 (VU47P)";

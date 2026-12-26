@@ -269,6 +269,13 @@ Pipeline behaviour:
   writes a pair as two lines with the same cycle, in program order.
   `+define+SLOP_SINGLE_ISSUE` builds the core without lane 1
   (`make -C sim core-single`). Tests: `pair_directed.S`.
+- **Event counters** (#161). `mhpmcounter3-10` count one of 24 events
+  each, chosen by `mhpmevent3-10`; `hpmcounter3-10` are the user copies.
+  The events are registered where they happen (`ev[]` in `slop_core.sv`,
+  misses in the caches), so nothing in the pipeline waits for them and a
+  count is a few cycles old when read. In simulation `slop_perf.svh`
+  compares every pulse with its own, separately derived counters. No
+  overflow interrupt (Sscofpmf).
 - **Block timer** (#115). Two read-only custom CSRs: `0xCC0` counts clock
   cycles since reset, `0xCC1` counts traps taken (interrupts in bits
   31:0, exceptions in 63:32). Neither can be written or stopped, and the

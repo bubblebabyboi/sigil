@@ -43,20 +43,19 @@ around it.
 | Hypervisor and guest | the `h*` registers and the guest's `vs*` copies |
 | Memory protection | 16 PMP entries: `pmpcfg0`, `pmpcfg2`, `pmpaddr0` to `pmpaddr15` |
 | Counters | `mcycle`, `minstret`, `cycle`, `time`, `instret`, `mcountinhibit` and the enable registers |
+| Event counters | eight, `mhpmcounter3` to `mhpmcounter10`, each counting one of [24 events](#mhpmevent) |
 | Our own | `sloptime` (cycles since reset) and `sloptraps` (traps taken), for timing code |
 
-**Present, but they do nothing:** the event counters `mhpmcounter3` to
-`mhpmcounter31` with their selectors, and the debug trigger registers
-(`tselect`, `tdata1` to `tdata3`, `tinfo`, `tcontrol`): there are no
-events and no triggers.
+**Present, but they do nothing:** event counters 11 to 31 with their
+selectors, and the debug trigger registers (`tselect`, `tdata1` to
+`tdata3`, `tinfo`, `tcontrol`): there are no triggers.
 
 **Not implemented; an access traps as an illegal instruction:**
 
 | Registers | What they are for |
 |---|---|
-| `hpmcounter3` to `hpmcounter31` | Event counters readable by user code |
 | `stimecmp`, `vstimecmp` | Timer interrupts set directly by S-mode (Sstc) |
-| `scountovf`, `mcyclecfg`, `minstretcfg` | Counter overflow and filtering by mode |
+| `scountovf`, `mcyclecfg`, `minstretcfg` | Counter overflow interrupts and filtering by mode |
 | `pmpcfg4` and up, `pmpaddr16` and up | PMP entries 16 to 63 |
 | `mseccfg` | Stricter machine-mode protection (Smepmp) |
 | `mstateen0`, `hstateen0`, `sstateen0` | State enable |
@@ -116,7 +115,8 @@ events and no triggers.
 | 0x306 | [`mcounteren`](#mcounteren) | M | Counters S-mode may read |
 | 0x30A | [`menvcfg`](#menvcfg) | M | Machine environment configuration |
 | 0x320 | [`mcountinhibit`](#mcountinhibit) | M | Stop counters |
-| 0x323 to 0x33F | [`mhpmevent3 to mhpmevent31`](#mhpmevent) | M | Event selector |
+| 0x323 to 0x32A | [`mhpmevent3 to mhpmevent10`](#mhpmevent) | M | Event selector |
+| 0x32B to 0x33F | [`mhpmevent11 to mhpmevent31`](#mhpmevent_unused) | M | Event selector without a counter |
 | 0x340 | [`mscratch`](#mscratch) | M | Machine scratch |
 | 0x341 | [`mepc`](#mepc) | M | Machine exception PC |
 | 0x342 | [`mcause`](#mcause) | M | Machine trap cause |
@@ -151,10 +151,13 @@ events and no triggers.
 | 0x7AA | [`mscontext`](#mscontext) | M | Machine supervisor debug context |
 | 0xB00 | [`mcycle`](#mcycle) | M | Clock cycles |
 | 0xB02 | [`minstret`](#minstret) | M | Retired instructions |
-| 0xB03 to 0xB1F | [`mhpmcounter3 to mhpmcounter31`](#mhpmcounter) | M | Event counter |
+| 0xB03 to 0xB0A | [`mhpmcounter3 to mhpmcounter10`](#mhpmcounter) | M | Event counter |
+| 0xB0B to 0xB1F | [`mhpmcounter11 to mhpmcounter31`](#mhpmcounter_unused) | M | Event counter that is not there |
 | 0xC00 | [`cycle`](#cycle) | U, read-only | Clock cycles |
 | 0xC01 | [`time`](#time) | U, read-only | Real time |
 | 0xC02 | [`instret`](#instret) | U, read-only | Retired instructions |
+| 0xC03 to 0xC0A | [`hpmcounter3 to hpmcounter10`](#hpmcounter) | U, read-only | Event counter |
+| 0xC0B to 0xC1F | [`hpmcounter11 to hpmcounter31`](#hpmcounter_unused) | U, read-only | Event counter that is not there |
 | 0xC20 | [`vl`](#vl) | U, read-only | Vector length |
 | 0xC21 | [`vtype`](#vtype) | U, read-only | Vector type |
 | 0xC22 | [`vlenb`](#vlenb) | U, read-only | Vector register size in bytes |
@@ -305,6 +308,7 @@ Specification: Supervisor: Counter-Enable (scounteren) Register.
 
 | Bits | Field | Access | Reset | |
 |---|---|---|---|---|
+| 10:3 | HPM | rw | 0 | Bit i: allow hpmcounter i. |
 | 2 | IR | rw | 0 | Allow instret. |
 | 1 | TM | rw | 0 | Allow time. |
 | 0 | CY | rw | 0 | Allow cycle. |
@@ -628,6 +632,7 @@ Specification: Machine: Machine Counter-Enable (mcounteren) Register.
 
 | Bits | Field | Access | Reset | |
 |---|---|---|---|---|
+| 10:3 | HPM | rw | 0 | Bit i: allow hpmcounter i. |
 | 2 | IR | rw | 0 | Allow instret. |
 | 1 | TM | rw | 0 | Allow time. |
 | 0 | CY | rw | 0 | Allow cycle. |
@@ -652,13 +657,25 @@ Specification: Machine: Machine Counter-Inhibit (mcountinhibit) Register.
 
 | Bits | Field | Access | Reset | |
 |---|---|---|---|---|
+| 10:3 | HPM | rw | 0 | Bit i: stop mhpmcounter i. |
 | 2 | IR | rw | 0 | Stop minstret. |
 | 0 | CY | rw | 0 | Stop mcycle. |
 
 <a id="mhpmevent"></a>
-### `mhpmevent3 to mhpmevent31` (0x323 to 0x33F)
+### `mhpmevent3 to mhpmevent10` (0x323 to 0x32A)
 
-Event selector. Not implemented. In simulation, writes to mhpmevent31 mark regions for the performance harness. Access: M.
+Event selector. What the mhpmcounter of the same number counts. Access: M.
+
+Specification: Machine: Hardware Performance Monitor.
+
+| Bits | Field | Access | Reset | |
+|---|---|---|---|---|
+| 4:0 | EVENT | rw | 0 | 0 = None, 1 = Branch (conditional branches executed), 2 = BranchMiss (conditional branches guessed wrong), 3 = Jump (jumps, calls and returns executed), 4 = JumpMiss (jumps whose target was not known in time), 5 = Load (loads executed, without atomics and vector loads), 6 = Store (stores executed, likewise), 7 = Fp (floating-point instructions executed, without loads and stores), 8 = Vector (vector instructions executed), 9 = Dual (instructions executed as the second of a pair), 10 = FetchWait (cycles without an instruction from memory), 11 = MemWait (cycles the pipeline waits for a data access), 12 = LoadUseWait (cycles an instruction waits for a load just before it), 13 = MulDivWait (cycles the multiplier or divider is busy), 14 = FpWait (cycles the FPU is busy), 15 = VectorWait (cycles the pipeline waits for the vector unit), 16 = ICacheAccess (instruction cache requests), 17 = ICacheMiss (instruction cache misses), 18 = DCacheLoad (data cache reads, page-table reads included), 19 = DCacheStore (data cache writes), 20 = DCacheMiss (data cache misses), 21 = ITlbMiss (instruction address translations that had to wait), 22 = DTlbMiss (data address translations that had to wait), 23 = Exception (exceptions taken), 24 = Interrupt (interrupts taken). Any other value is stored as 0. |
+
+<a id="mhpmevent_unused"></a>
+### `mhpmevent11 to mhpmevent31` (0x32B to 0x33F)
+
+Event selector without a counter. In simulation, writes to mhpmevent31 mark regions for the performance harness. Access: M.
 
 Specification: Machine: Hardware Performance Monitor.
 
@@ -929,6 +946,7 @@ Specification: Hypervisor: Hypervisor Counter-Enable (hcounteren) Register.
 
 | Bits | Field | Access | Reset | |
 |---|---|---|---|---|
+| 10:3 | HPM | rw | 0 | Bit i: allow hpmcounter i. |
 | 2 | IR | rw | 0 | Allow instret. |
 | 1 | TM | rw | 0 | Allow time. |
 | 0 | CY | rw | 0 | Allow cycle. |
@@ -1128,9 +1146,20 @@ Specification: Machine: Hardware Performance Monitor.
 | 63:0 | COUNT | rw | 0 |  |
 
 <a id="mhpmcounter"></a>
-### `mhpmcounter3 to mhpmcounter31` (0xB03 to 0xB1F)
+### `mhpmcounter3 to mhpmcounter10` (0xB03 to 0xB0A)
 
-Event counter. Not implemented. Access: M.
+Event counter. Counts the event that the mhpmevent of the same number selects. A read may miss the last three cycles. Access: M.
+
+Specification: Machine: Hardware Performance Monitor.
+
+| Bits | Field | Access | Reset | |
+|---|---|---|---|---|
+| 63:0 | COUNT | rw | 0 |  |
+
+<a id="mhpmcounter_unused"></a>
+### `mhpmcounter11 to mhpmcounter31` (0xB0B to 0xB1F)
+
+Event counter that is not there. Access: M.
 
 Specification: Machine: Hardware Performance Monitor.
 
@@ -1170,6 +1199,28 @@ Specification: Zicntr.
 | Bits | Field | Access | Reset | |
 |---|---|---|---|---|
 | 63:0 | COUNT | hw | 0 |  |
+
+<a id="hpmcounter"></a>
+### `hpmcounter3 to hpmcounter10` (0xC03 to 0xC0A)
+
+Event counter. Read-only copy of mhpmcounter. Access: U, read-only. Below M-mode it needs bit i of `mcounteren`, in U-mode of `scounteren` too, in a guest of `hcounteren` too. Same storage as [`mhpmcounter`](#mhpmcounter).
+
+Specification: Zihpm.
+
+| Bits | Field | Access | Reset | |
+|---|---|---|---|---|
+| 63:0 | COUNT | hw | 0 |  |
+
+<a id="hpmcounter_unused"></a>
+### `hpmcounter11 to hpmcounter31` (0xC0B to 0xC1F)
+
+Event counter that is not there. Only M-mode can read it: its counteren bits are always 0. Access: U, read-only. Below M-mode it needs bit i of `mcounteren`, in U-mode of `scounteren` too, in a guest of `hcounteren` too.
+
+Specification: Zihpm.
+
+| Bits | Field | Access | Reset | |
+|---|---|---|---|---|
+| 63:0 | ZERO | ro | 0 |  |
 
 <a id="vl"></a>
 ### `vl` (0xC20)

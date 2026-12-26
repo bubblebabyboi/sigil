@@ -362,6 +362,49 @@
       end
     end
   end
+  // The hardware's event pulses (u_core.hw_ev, one cycle late) against
+  // the ones above, every cycle: two derivations of the same events. TLB
+  // misses (21, 22) have no counterpart; the counters above are cycles.
+  logic [24:1] perf_hw, perf_hw_q;
+  always_comb begin
+    perf_hw = '0;
+    perf_hw[1] = perf_inc[PE_RET_BRANCH];
+    perf_hw[2] = perf_inc[PE_BR_MISS];
+    perf_hw[3] = perf_inc[PE_RET_JAL] || perf_inc[PE_RET_JALR];
+    perf_hw[4] = perf_inc[PE_JAL_REDIR] || perf_inc[PE_JALR_REDIR];
+    perf_hw[5] = perf_inc[PE_RET_LOAD];
+    perf_hw[6] = perf_inc[PE_RET_STORE];
+    perf_hw[7] = perf_inc[PE_RET_FP];
+    perf_hw[8] = perf_inc[PE_RET_VEC] || perf_inc[PE_RET_VLS] || perf_inc[PE_RET_VSET];
+    perf_hw[9] = perf_inc1[PE_RET_LANE1];
+    perf_hw[10] = perf_inc[PE_FETCH_STALL_CYC];
+    perf_hw[11] = perf_inc[PE_MEM_STALL_CYC];
+    perf_hw[12] = perf_inc[PE_LOADUSE_CYC];
+    perf_hw[13] = perf_inc[PE_MULDIV_BUSY];
+    perf_hw[14] = perf_inc[PE_FPU_BUSY];
+    perf_hw[15] = perf_inc[PE_VEC_EX_STALL];
+    perf_hw[16] = perf_inc[PE_IC_ACCESS];
+    perf_hw[17] = perf_inc[PE_IC_MISS];
+    perf_hw[18] = perf_inc[PE_DC_LOAD];
+    perf_hw[19] = perf_inc[PE_DC_STORE];
+    perf_hw[20] = perf_inc[PE_DC_MISS];
+    perf_hw[23] = perf_inc[PE_TRAP_EXC];
+    perf_hw[24] = perf_inc[PE_TRAP_IRQ];
+  end
+  always_ff @(posedge clk_i or negedge rst_ni) begin
+    if (!rst_ni) perf_hw_q <= '0;
+    else perf_hw_q <= perf_hw;
+  end
+  logic perf_chk_q;  // a reset has been seen: the registers have values
+  initial perf_chk_q = 1'b0;
+  always_ff @(posedge clk_i or negedge rst_ni) begin
+    if (!rst_ni) perf_chk_q <= 1'b0;
+    else perf_chk_q <= 1'b1;
+  end
+  always @(posedge clk_i) begin
+    if (perf_chk_q && ((u_core.hw_ev[24:1] & 24'hCF_FFFF) != perf_hw_q))
+      $error("slop_perf: hardware events %h, expected %h", u_core.hw_ev[24:1], perf_hw_q);
+  end
   // One process per counter (Verilator 5.020 has no non-blocking
   // writes to unpacked-array elements inside a loop).
   for (genvar g = 0; g < PerfN; g++) begin : g_perf_cnt
