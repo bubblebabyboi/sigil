@@ -641,6 +641,74 @@ void kill_scenarios() {
 }
 
 // ------------------------------------------------------------------
+// Streamed operations (strm_i, #112): one op, format and rounding mode,
+// a new operand set in any cycle, results in order on strm_done_o.
+// ------------------------------------------------------------------
+struct StrmOp { uint64_t a, b, c; int aux; Res want; };
+bool streams(int op) {
+  return op == OP_ADD || op == OP_SUB || op == OP_MUL || op == OP_FMA ||
+         op == OP_FMS || op == OP_FNMS || op == OP_FNMA;
+}
+
+// gap_pct: chance of an empty issue cycle. kill_at >= 0: kill in that
+// cycle; nothing may come out afterwards.
+void run_stream(const char* cat, int op, bool d, int rm,
+                const std::vector<StrmOp>& v, int gap_pct, int kill_at = -1) {
+  size_t in = 0, out = 0;
+  int idle = 0;
+  dut->req_i = 0; dut->ack_i = 1; dut->kill_i = 0;
+  for (int cyc = 0; out < v.size() && idle < 40; cyc++) {
+    bool kill = cyc == kill_at;
+    bool go = !kill && in < v.size() && (int)(rng() % 100) >= gap_pct;
+    if (go) set_inputs(op, d, rm, v[in].a, v[in].b, v[in].c, v[in].aux);
+    else scramble_inputs();
+    dut->strm_i = go;
+    dut->kill_i = kill;
+    dut->eval();
+    if (dut->strm_done_o && !kill) {
+      if (out >= in) { fails++; std::printf("FAIL stream result without an op\n"); break; }
+      report(cat, Res{dut->result_o, (uint8_t)dut->flags_o}, v[out].want, op, d,
+             rm, v[out].a, v[out].b, v[out].c, v[out].aux);
+      out++;
+      idle = 0;
+    } else {
+      idle++;
+    }
+    if (go) in++;
+    tick();
+    if (kill) {
+      dut->strm_i = 0; dut->kill_i = 0;
+      for (int i = 0; i < 10; i++) {
+        dut->eval();
+        if (dut->strm_done_o) { fails++; std::printf("FAIL stream result after a kill\n"); }
+        tick();
+      }
+      out = v.size();
+    }
+  }
+  if (out != v.size()) { fails++; std::printf("FAIL stream op=%d lost results\n", op); }
+  dut->strm_i = 0; dut->ack_i = 0;
+  dut->eval();
+}
+
+void stream_scenarios(int n) {
+  const int ops[] = {OP_ADD, OP_SUB, OP_MUL, OP_FMA, OP_FMS, OP_FNMS, OP_FNMA};
+  for (int t = 0; t < n; t++) {
+    int op = ops[rng() % 7], rm = (int)(rng() % 5);
+    bool d = rng() & 1;
+    std::vector<StrmOp> v(1 + rng() % 40);
+    for (auto& e : v) {
+      e.a = rnd_operand(d); e.b = rnd_operand(d); e.c = rnd_operand(d);
+      e.aux = (int)(rng() & 3);
+      e.want = golden(op, d, rm, e.a, e.b, e.c, e.aux);
+    }
+    run_stream("stream", op, d, rm, v, (rng() & 1) ? 0 : (int)(rng() % 80),
+               (rng() % 8 == 0) ? (int)(rng() % 20) : -1);
+    if (rng() & 1) one_random((int)(rng() % 18), d, rm);  // FSM op right behind it
+  }
+}
+
+// ------------------------------------------------------------------
 // TestFloat vector files: "<op> <d> <rm> <a> <b> <c> <want> <flags>"
 // lines produced by scripts/testfloat_fpu_vectors.sh (testfloat_gen).
 // ------------------------------------------------------------------
@@ -651,6 +719,12 @@ long run_vectors(const char* path) {
   long n = 0;
   ack_delay_pct = 5;
   scramble = false;
+  std::vector<StrmOp> batch;      // the same vectors, streamed
+  int bop = -1, bd = 0, brm = 0;
+  auto flush = [&] {
+    if (!batch.empty()) run_stream("testfloat-stream", bop, bd, brm, batch, 0);
+    batch.clear();
+  };
   while (std::fgets(line, sizeof line, f)) {
     unsigned op, d, rm, aux, fl;
     unsigned long long a, b, c, want;
@@ -662,7 +736,13 @@ long run_vectors(const char* path) {
     report("testfloat", got, Res{want, (uint8_t)fl}, (int)op, d, (int)rm, a,
            b, c, (int)aux);
     n++;
+    if (streams((int)op)) {
+      if (batch.size() == 64 || bop != (int)op || bd != (int)d || brm != (int)rm) flush();
+      bop = (int)op; bd = (int)d; brm = (int)rm;
+      batch.push_back(StrmOp{a, b, c, (int)aux, Res{want, (uint8_t)fl}});
+    }
   }
+  flush();
   std::fclose(f);
   return n;
 }
@@ -684,7 +764,7 @@ int main(int argc, char** argv) {
   }
 
   dut->clk_i = 0; dut->rst_ni = 0; dut->req_i = 0; dut->ack_i = 0;
-  dut->kill_i = 0;
+  dut->kill_i = 0; dut->strm_i = 0;
   dut->eval();
   tick();
   dut->rst_ni = 1;
@@ -762,6 +842,8 @@ int main(int argc, char** argv) {
       check("undef", op, rng() & 1, 0, rng(), rng(), rng(), 0);
     // 7. Handshake: kills and request drops mid-operation.
     kill_scenarios();
+    // 7b. Streamed ops, with gaps, kills and FSM ops in between.
+    stream_scenarios(20 * N);
     // 8. Asynchronous reset while an operation is in flight; the
     //    next operation must be clean.
     for (int t = 0; t < 40; t++) {
