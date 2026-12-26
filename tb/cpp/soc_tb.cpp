@@ -478,6 +478,7 @@ int main(int argc, char** argv) {
   for (uint64_t cycle = 0; cycle < max_cycles; ++cycle) {
     cur_cycle = cycle;
     plat.mtime++;
+    dut->time_i = plat.mtime;
     dut->irq_m_timer_i = plat.mtime >= plat.mtimecmp ? 1 : 0;
     dut->irq_m_soft_i = (plat.msip & 1) ? 1 : 0;
     dut->irq_m_ext_i = plat.PlicEip(0) ? 1 : 0;

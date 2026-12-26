@@ -167,6 +167,8 @@
 #define SLOP_CSR_VL 0xc20
 #define SLOP_CSR_VTYPE 0xc21
 #define SLOP_CSR_VLENB 0xc22
+#define SLOP_CSR_SLOPTIME 0xcc0
+#define SLOP_CSR_SLOPTRAPS 0xcc1
 #define SLOP_CSR_HGEIP 0xe12
 #define SLOP_CSR_MVENDORID 0xf11
 #define SLOP_CSR_MARCHID 0xf12
@@ -693,5 +695,9 @@
 #define SLOP_VTYPE_VTA SLOP_UL_(0x40)
 #define SLOP_VTYPE_VMA SLOP_UL_(0x80)
 #define SLOP_VTYPE_VILL SLOP_UL_(0x8000000000000000)
+
+/* sloptraps: Traps taken */
+#define SLOP_SLOPTRAPS_INTERRUPTS SLOP_UL_(0xffffffff)
+#define SLOP_SLOPTRAPS_EXCEPTIONS SLOP_UL_(0xffffffff00000000)
 
 #endif /* SLOP_CSR_H */

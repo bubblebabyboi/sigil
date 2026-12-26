@@ -54,6 +54,8 @@ module slop_csr #(
     output logic       irq_valid_o,
     output logic [63:0] irq_cause_o,  // full xcause value (interrupt bit set)
     // External interrupt pins
+    // Platform time (CLINT mtime); the time CSR reads it one cycle later.
+    input  wire [63:0] time_i,
     input  wire        irq_m_timer_i,
     input  wire        irq_m_soft_i,
     input  wire        irq_m_ext_i,
@@ -156,6 +158,10 @@ module slop_csr #(
   logic [63:0] stvec_q, scounteren_q, sscratch_q, sepc_q, scause_q;
   logic [63:0] stval_q, senvcfg_q, satp_q;
   logic [63:0] mcycle_q, minstret_q, mtime_q;
+  // Block timer (#115): clock cycles since reset, and how often a trap
+  // was taken. Read-only at every privilege level, never stopped.
+  logic [63:0] tmr_q;
+  logic [31:0] tmr_irqs_q, tmr_excs_q;
   // Hypervisor (ext:h) state. priv_q stays nominal (U/S/M);
   // virt_q distinguishes VU/VS (V=1) from U/HS (V=0).
   logic        virt_q;
@@ -412,6 +418,8 @@ module slop_csr #(
       12'hC01: csr_rdata = virt_q ? (mtime_q + htimedelta_q) : mtime_q;  // time
       12'hC02: csr_rdata = minstret_q;                            // instret
       12'hC20: csr_rdata = vl_o;                                  // vl
+      12'hCC0: csr_rdata = tmr_q;                                 // sloptime (custom)
+      12'hCC1: csr_rdata = {tmr_excs_q, tmr_irqs_q};              // sloptraps (custom)
       12'hC21: csr_rdata = vtype_o;                               // vtype
       12'hC22: csr_rdata = 64'd64;                                // vlenb
       12'hF11: csr_rdata = 64'd0;                                 // mvendorid
@@ -460,20 +468,24 @@ module slop_csr #(
   end
   // Counter access control: mcounteren gates S and U reads of
   // the unprivileged counters (0xC00-0xC1F), scounteren gates U.
+  // The block timer (0xCC0, 0xCC1) goes by the bit for `time`.
   logic counter_blocked, counter_virt;
+  logic [5:0] counter_bit;
+  assign counter_bit = (addr_i[11:5] == 7'h60) ? {1'b0, addr_i[4:0]} : 6'd1;
   always_comb begin
     counter_blocked = 1'b0;
     counter_virt = 1'b0;
-    if ((addr_i[11:5] == 7'h60) && (priv_q != PRIV_M)) begin
-      if (!mcounteren_q[{1'b0, addr_i[4:0]}]) begin
+    if (((addr_i[11:5] == 7'h60) || (addr_i[11:1] == 11'h660)) &&
+        (priv_q != PRIV_M)) begin
+      if (!mcounteren_q[counter_bit]) begin
         counter_blocked = 1'b1;
-      end else if (virt_q && (!hcounteren_q[{1'b0, addr_i[4:0]}] ||
+      end else if (virt_q && (!hcounteren_q[counter_bit] ||
                    ((priv_q == PRIV_U) &&
-                    !scounteren_q[{1'b0, addr_i[4:0]}]))) begin
+                    !scounteren_q[counter_bit]))) begin
         counter_blocked = 1'b1;
         counter_virt = 1'b1;
       end else if ((priv_q == PRIV_U) &&
-                   !scounteren_q[{1'b0, addr_i[4:0]}]) begin
+                   !scounteren_q[counter_bit]) begin
         counter_blocked = 1'b1;
       end
     end
@@ -594,6 +606,8 @@ module slop_csr #(
       12'hC01: trace_wval = virt_q ? (mtime_q + htimedelta_q) : mtime_q;  // time
       12'hC02: trace_wval = minstret_q;                            // instret
       12'hC20: trace_wval = vl_o;                                  // vl
+      12'hCC0: trace_wval = tmr_q;                                 // sloptime
+      12'hCC1: trace_wval = {tmr_excs_q, tmr_irqs_q};              // sloptraps
       12'hC21: trace_wval = vtype_o;                               // vtype
       12'hC22: trace_wval = 64'd64;                                // vlenb
       12'hF11: trace_wval = 64'd0;                                 // mvendorid
@@ -1111,6 +1125,9 @@ module slop_csr #(
       mcycle_q <= 64'd0;
       minstret_q <= 64'd0;
       mtime_q <= 64'd0;
+      tmr_q <= 64'd0;
+      tmr_irqs_q <= 32'd0;
+      tmr_excs_q <= 32'd0;
       virt_q <= 1'b0;
       mstatus_mpv_q <= 1'b0;
       mstatus_gva_q <= 1'b0;
@@ -1154,7 +1171,12 @@ module slop_csr #(
       // only: `time` is a real-time counter and must advance
       // even while CY is inhibited (OpenSBI PMU stop-all relies
       // on this distinction; Linux takes its clocksource here).
-      mtime_q <= mtime_q + 64'd1;
+      mtime_q <= time_i;
+      tmr_q <= tmr_q + 64'd1;
+      if (trap_take_i) begin
+        if (trap_is_irq) tmr_irqs_q <= tmr_irqs_q + 32'd1;
+        else             tmr_excs_q <= tmr_excs_q + 32'd1;
+      end
       if (!mcountinhibit_q[0]) mcycle_q <= mcycle_q + 64'd1;
       if ((retire_i != 2'd0) && !mcountinhibit_q[2]) begin
         minstret_q <= minstret_q + ((retire_i == 2'b11) ? 64'd2 : 64'd1);

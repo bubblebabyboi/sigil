@@ -182,6 +182,18 @@ addrmap slop_csrs {
     field { sw = r; hw = w; counter; } COUNT[63:0] = 0;
   } instret @ 0xC02*8;
 
+  reg {
+    name = "Block timer"; spec = "Slopcore custom"; counter_bit = 1;
+    desc = "Clock cycles since reset. Never stops and cannot be set. A read takes effect after all older instructions.";
+    field { sw = r; hw = w; counter; } CYCLES[63:0] = 0;
+  } sloptime @ 0xCC0*8;
+  reg {
+    name = "Traps taken"; spec = "Slopcore custom"; counter_bit = 1;
+    desc = "Tells whether a timed block was disturbed.";
+    field { sw = r; hw = w; desc = "Exceptions since reset"; } EXCEPTIONS[63:32] = 0;
+    field { sw = r; hw = w; desc = "Interrupts since reset"; } INTERRUPTS[31:0] = 0;
+  } sloptraps @ 0xCC1*8;
+
   // ---- supervisor ----
   sstatus_t sstatus @ 0x100*8;
   sstatus->name = "Supervisor status"; sstatus->spec = "Supervisor: Supervisor Status (sstatus) Register";

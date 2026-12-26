@@ -125,6 +125,7 @@ module slop_soc_top #(
   logic [63:0] c_req_addr, c_req_wdata, c_rsp_rdata;
   logic [7:0]  c_req_len, c_req_be;
   logic        irq_m_timer, irq_m_soft, irq_m_ext, irq_s_ext;
+  logic [63:0] mtime;
   // Device port (from the fabric).
   logic        dev_sel, dev_re;
   logic [63:0] dev_addr, dev_wdata, dev_rdata;
@@ -161,6 +162,7 @@ module slop_soc_top #(
       .trap_cause_o    (trap_cause_o),
       .trap_pc_o       (trap_pc_o),
       .trap_halt_i     (1'b0),
+      .time_i          (mtime),
       .irq_m_timer_i   (irq_m_timer),
       .irq_m_soft_i    (irq_m_soft),
       .irq_m_ext_i     (irq_m_ext),
@@ -249,7 +251,7 @@ module slop_soc_top #(
       .addr_i(dev_addr[15:0]),
       .be_i(sel_clint ? dev_be : 8'd0),
       .wdata_i(dev_wdata), .rdata_o(clint_rdata),
-      .irq_m_timer_o(irq_m_timer), .irq_m_soft_o(irq_m_soft));
+      .mtime_o(mtime), .irq_m_timer_o(irq_m_timer), .irq_m_soft_o(irq_m_soft));
   slop_plic u_plic (
       .clk_i(clk_i), .rst_ni(rst_n),
       .addr_i(dev_addr[25:0]),

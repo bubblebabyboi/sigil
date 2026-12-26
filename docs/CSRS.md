@@ -125,6 +125,8 @@ around it.
 | 0xC20 | [`vl`](#vl) | U, read-only | Vector length |
 | 0xC21 | [`vtype`](#vtype) | U, read-only | Vector type |
 | 0xC22 | [`vlenb`](#vlenb) | U, read-only | Vector register size in bytes |
+| 0xCC0 | [`sloptime`](#sloptime) | U, read-only | Block timer |
+| 0xCC1 | [`sloptraps`](#sloptraps) | U, read-only | Traps taken |
 | 0xE12 | [`hgeip`](#hgeip) | HS, read-only | Guest external interrupt pending |
 | 0xF11 | [`mvendorid`](#mvendorid) | M, read-only | Vendor |
 | 0xF12 | [`marchid`](#marchid) | M, read-only | Architecture |
@@ -1172,6 +1174,29 @@ Specification: V: Vector Byte Length vlenb.
 | Bits | Field | Access | Reset | |
 |---|---|---|---|---|
 | 63:0 | VLENB | ro | 0x40 |  |
+
+<a id="sloptime"></a>
+### `sloptime` (0xCC0)
+
+Block timer. Clock cycles since reset. Never stops and cannot be set. A read takes effect after all older instructions. Access: U, read-only. Below M-mode it needs bit 1 of `mcounteren`, in U-mode of `scounteren` too, in a guest of `hcounteren` too.
+
+Specification: Slopcore custom.
+
+| Bits | Field | Access | Reset | |
+|---|---|---|---|---|
+| 63:0 | CYCLES | hw | 0 |  |
+
+<a id="sloptraps"></a>
+### `sloptraps` (0xCC1)
+
+Traps taken. Tells whether a timed block was disturbed. Access: U, read-only. Below M-mode it needs bit 1 of `mcounteren`, in U-mode of `scounteren` too, in a guest of `hcounteren` too.
+
+Specification: Slopcore custom.
+
+| Bits | Field | Access | Reset | |
+|---|---|---|---|---|
+| 63:32 | EXCEPTIONS | hw | 0 | Exceptions since reset. |
+| 31:0 | INTERRUPTS | hw | 0 | Interrupts since reset. |
 
 <a id="hgeip"></a>
 ### `hgeip` (0xE12)

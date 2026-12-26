@@ -151,6 +151,8 @@ CSR_NAMES = {
     0xC20: "vl",
     0xC21: "vtype",
     0xC22: "vlenb",
+    0xCC0: "sloptime",
+    0xCC1: "sloptraps",
     0xE12: "hgeip",
     0xF11: "mvendorid",
     0xF12: "marchid",

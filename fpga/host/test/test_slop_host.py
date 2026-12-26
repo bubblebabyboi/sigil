@@ -210,6 +210,21 @@ with tempfile.TemporaryDirectory(prefix="slop-host-test-") as T:
     if any(not ok for c, _, ok in results if c == case):
         show(rc, out, err)
 
+    # 3b -------------------------------------------------------------------
+    case = "3b --calibrate on a clock that runs 50 ppm slow"
+    print(case)
+    rc, out, err, ev, dt = run("3b", data, ["--calibrate", "2"] +
+                               linux_args("", "slop-f2-100.dtb", "slop-debian-13-riscv64.ext4",
+                                          "slop-disk-saved3b.ext4", "dtb-in-memory3b.bin"),
+                               dict(expect(data, "slop-debian-13-riscv64.ext4"), MOCK_HOST_FLAGS="1",
+                                    MOCK_PPM="-50"))
+    check(case, rc == 0, f"exit 0 (got {rc}, {dt:.1f} s)")
+    tb, _ = dtb_timebases(os.path.join(data, "dtb-in-memory3b.bin"))
+    check(case, all(abs(t - 99995000) < 1000 for t in tb), f"Linux gets the measured clock, 50 +- 10 ppm slow (got {tb})")
+    check(case, "calibrated core clock" in err and "core clock during the run" in err, "both measurements printed")
+    if any(not ok for c, _, ok in results if c == case):
+        show(rc, out, err)
+
     # 4 --------------------------------------------------------------------
     case = "4 absolute paths from another directory (the trial's workaround)"
     print(case)

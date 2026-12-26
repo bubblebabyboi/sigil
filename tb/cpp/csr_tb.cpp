@@ -31,6 +31,7 @@ int main(int argc, char** argv) {
   const char* cov_path = std::getenv("COV_FILE");
 
   auto tick = [&]() {
+    d->time_i = d->time_i + 1;
     d->clk_i = 0; d->eval();
     d->clk_i = 1; d->eval();
     d->clk_i = 0; d->eval();
@@ -208,6 +209,18 @@ int main(int argc, char** argv) {
   d->retire_i = 0;
   CHECK(rd(0xB00) == ci);
   CHECK(rd(0xC01) >= ti + 3);  // real time is not CY-inhibited
+  // The time CSR is the platform's clock, one cycle late.
+  d->time_i = 0x123456789abcULL;
+  tick();
+  CHECK(rd(0xC01) == 0x123456789abdULL);
+  // The block timer is neither: it only counts cycles.
+  const uint64_t bt = rd(0xCC0);
+  tick();
+  tick();
+  CHECK(rd(0xCC0) == bt + 2);
+  CHECK(illegal(0xCC0, true) && illegal(0xCC1, true));
+  CHECK(!illegal(0xCC0, false) && !illegal(0xCC1, false));
+  CHECK(illegal(0xCC2, false));
   CHECK(rd(0xB02) == 502);
   wr(0xB02, 700);  // inhibited: its retirement does not count
   d->retire_i = 1;

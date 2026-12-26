@@ -201,7 +201,8 @@ Include `slop.h` and nothing else. The SDK sources are:
 `slop_csr_write/set/clear(csr, v)` (names such as `mstatus`, `mie`,
 `frm`, `vlenb`; `slop_csr.h` has every register's number and field
 masks, listed in [CSRS.md](CSRS.md)), `slop_rdcycle()`, `slop_rdinstret()`,
-`slop_rdtime()`, `slop_perf_now()` / `slop_perf_since()`,
+`slop_rdtime()`, `SLOP_TIME_BLOCK("name") { ... }` from `slop_time.h`
+([section 13](#13-performance-counters)), `slop_perf_now()` / `slop_perf_since()`,
 `slop_delay_cycles(n)`, `slop_fence()`, `slop_fence_i()`,
 `slop_wfi()`.
 
@@ -594,6 +595,72 @@ instructions. It may move an FP operation across a `csrw frm` or a
 
 ## 13. Performance counters
 
+### Timing a block of code
+
+`slop_time.h` measures the wall time of a block with the core's hardware
+timer. The same header works on bare metal and on Linux, in C and C++:
+
+```c
+#include "slop_time.h"
+
+SLOP_TIME_BLOCK("sha256") { sha256(msg, len, out); }
+// sha256: 12,340 ns (1,234 cycles)
+
+SLOP_TIME_REPEAT("sha256", 20) { sha256(msg, len, out); }
+// sha256: min 12,340 ns, median 12,350 ns, max 12,900 ns (20 runs)
+
+slop_timer_t t = slop_timer_start();
+work();
+slop_time_t r = slop_timer_stop(t);   // r.ns, r.cycles, r.interrupts, r.traps
+```
+
+**What it measures.** The timer counts core clock cycles from reset. A
+read takes effect after every older instruction, also behind a cache miss
+or a divide (a cached store counts as finished once it is in the data
+cache), and always costs the same, which `slop_timer_stop` subtracts. In
+[`block_timer`](../sw/examples/block_timer/block_timer.c) an empty block
+takes exactly 0 cycles, and 1, 10, 100 and 1000 dependent additions take
+exactly 1, 10, 100 and 1000.
+
+**Getting a good number:**
+
+- Use `SLOP_TIME_REPEAT` and take the minimum or the median. The first
+  runs include cache misses; time them on purpose if a cold start is what
+  you want to know.
+- `disturbed: 2 interrupts, 1 traps` means that other work ran inside
+  the block (a timer tick, a page fault, a system call): repeat it.
+  `SLOP_TIME_REPEAT` leaves such runs out when it can.
+- The compiler may move arithmetic that touches no memory across a timer
+  read, or drop it when the result is unused. Pass such values through
+  `SLOP_KEEP(x)`.
+- Printing happens after the block. An outer timer includes the
+  printing of an inner `SLOP_TIME_BLOCK`; use `slop_timer_start` and
+  `slop_timer_stop` for nested blocks.
+
+**Error.** The resolution is one cycle (10 ns at 100 MHz). For long
+blocks the clock's real frequency matters: the F2's 100 MHz clock ran
+about 4 parts per million off in our trials, which is 4 us per second.
+`slop_host --calibrate 600` measures it before the program starts, prints
+the bound of its error, and hands the value to Linux as the timebase, so
+that `slop_time.h` and `clock_gettime` count with the same frequency
+(Linux may also slew its clock when it runs a time service). On bare
+metal, build with `-DSLOP_CORE_HZ=<value it prints>` or call
+`slop_time_set_hz()`. In simulation the clock is ideal: 1 cycle = 10 ns.
+
+**The registers** are two read-only custom CSRs. Like `time`, they need
+the TM bit of `mcounteren` in S mode and also that of `scounteren` in U
+mode, which Linux sets.
+
+| CSR | Contents |
+|---|---|
+| `0xCC0` (`sloptime`) | clock cycles since reset; unlike `mcycle` and `mtime` it cannot be written or stopped |
+| `0xCC1` (`sloptraps`) | bits 31:0 interrupts taken, bits 63:32 exceptions taken, since reset, in every privilege mode |
+
+FPGA images built before these registers existed raise an
+illegal-instruction exception.
+
+### Counting cycles and instructions
+
 `slop_rdcycle()` and `slop_rdinstret()` read the 64-bit `mcycle` and
 `minstret` counters, which count from reset. Measure a region like
 this:
@@ -668,6 +735,7 @@ which PASS was printed, including startup and UART output.
 |---|---|---|---|
 | [`hello`](../sw/examples/hello/hello.c) | UART, `misa` (RV64 IMAFDC+V present), exact `instret` of a known loop (2N+2), cycles ≥ instructions, `mtime` tracks `mcycle` | 1000-iteration loop: 2,002 instructions, 8,037 cycles | 56k |
 | [`timer_irq`](../sw/examples/timer_irq/timer_irq.c) | CLINT timer: pending but not taken while masked, exactly 10 periodic interrupts while sleeping in `wfi`, none after `slop_timer_off()`, one `msip` software interrupt | latency ~206 cycles, 10 ticks in 18,312 cycles (9 × 2000 period) | 51k |
+| [`block_timer`](../sw/examples/block_timer/block_timer.c) | `slop_time.h`: named, repeated and nested blocks; an empty block takes 0 cycles, n dependent additions take n; an interrupt inside a block is reported; writes to `mtime` and `mcycle` do not disturb the timer | exact to the cycle | 71k |
 | [`sha256`](../sw/examples/sha256/sha256.c) | SHA-256 in plain C and with Zknh: FIPS vectors, 55 and 200 bytes vs hashlib, cycle counts for one block | 55 B: C 10,284 / Zknh 6,588 cycles | 199k |
 | [`vector_dot`](../sw/examples/vector_dot/vector_dot.c) | RVV intrinsics: VLEN = 512, int32 dot product == scalar for lengths 0..100 and 1000, vector byte copy at unaligned offsets with guard bytes intact | see [section 11](#11-vector-code) | 811k |
 | [`hbm_touch`](../sw/examples/hbm_touch/hbm_touch.c) | **F2 memory map only** ([section 8.1](#81-the-f2-memory-map-64-gib-ddr4-and-16-gib-hbm)): a bump allocator over HBM, 256 KiB written and read back at the start and end of HBM and in DDR4 at +32 GiB, no aliasing | `fpga_top_tb_f2`: ~190 cycles per line written, 180 read (simulated AXI timing, not F2 latency) | 5.37M (`fpga_top_tb_f2`, GCC 16.1; 6.15M with Ubuntu's GCC 13.2) |

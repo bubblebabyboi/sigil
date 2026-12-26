@@ -269,6 +269,17 @@ Pipeline behaviour:
   writes a pair as two lines with the same cycle, in program order.
   `+define+SLOP_SINGLE_ISSUE` builds the core without lane 1
   (`make -C sim core-single`). Tests: `pair_directed.S`.
+- **Block timer** (#115). Two read-only custom CSRs: `0xCC0` counts clock
+  cycles since reset, `0xCC1` counts traps taken (interrupts in bits
+  31:0, exceptions in 63:32). Neither can be written or stopped, and the
+  TM bits of `mcounteren`/`hcounteren`/`scounteren` gate them like
+  `time`. A read returns the cycle in which it leaves EX. It issues
+  alone, and a busy unit or a pending memory access of an older
+  instruction holds it in EX, so two reads differ by exactly the cycles
+  the code between them took plus one. `time` is no longer a counter of
+  the core: it is the CLINT's `mtime`, one cycle late (input `time_i`).
+  C interface: `slop_time.h` ([PROGRAMMING.md](PROGRAMMING.md#13-performance-counters)).
+  Tests: `block_timer_directed.S`, `sw/examples/block_timer`.
 - **Uncached fetches are never speculative** (#131). `ireq_spec_o`
   is high while any older instruction is in the pipeline, and the I$
   does not accept an uncached fetch until it is low. So a wrong path,

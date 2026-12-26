@@ -440,6 +440,13 @@ inline constexpr CsrField kF_vtype[] = {
 inline constexpr CsrField kF_vlenb[] = {
     {"VLENB", 0, 64, false, false, 0x0, 0, false},
 };
+inline constexpr CsrField kF_sloptime[] = {
+    {"CYCLES", 0, 64, false, true, 0x0, 0, false},
+};
+inline constexpr CsrField kF_sloptraps[] = {
+    {"INTERRUPTS", 0, 32, false, true, 0x0, 0, false},
+    {"EXCEPTIONS", 32, 32, false, true, 0x0, 0, false},
+};
 inline constexpr CsrField kF_hgeip[] = {
     {"ZERO", 0, 64, false, false, 0x0, 0, false},
 };
@@ -609,6 +616,8 @@ inline constexpr CsrReg kCsrs[] = {
     {"vl", 0xc20, 0x0ULL, false, -1, 0, -1, 0, -1, 'V', -1, kF_vl, 1},
     {"vtype", 0xc21, 0x8000000000000000ULL, false, -1, 0, -1, 0, -1, 'V', -1, kF_vtype, 5},
     {"vlenb", 0xc22, 0x40ULL, false, -1, 0, -1, 0, -1, 'V', -1, kF_vlenb, 1},
+    {"sloptime", 0xcc0, 0x0ULL, true, -1, 0, -1, 0, -1, 0, 1, kF_sloptime, 1},
+    {"sloptraps", 0xcc1, 0x0ULL, false, -1, 0, -1, 0, -1, 0, 1, kF_sloptraps, 2},
     {"hgeip", 0xe12, 0x0ULL, false, -1, 0, -1, 0, -1, 0, -1, kF_hgeip, 1},
     {"mvendorid", 0xf11, 0x0ULL, false, -1, 0, -1, 0, -1, 0, -1, kF_mvendorid, 1},
     {"marchid", 0xf12, 0x534c4f50ULL, false, -1, 0, -1, 0, -1, 0, -1, kF_marchid, 1},
@@ -616,4 +625,4 @@ inline constexpr CsrReg kCsrs[] = {
     {"mhartid", 0xf14, 0x0ULL, false, -1, 0, -1, 0, -1, 0, -1, kF_mhartid, 1},
     {"mconfigptr", 0xf15, 0x0ULL, false, -1, 0, -1, 0, -1, 0, -1, kF_mconfigptr, 1},
 };
-inline constexpr int kNumCsrs = 155;
+inline constexpr int kNumCsrs = 157;

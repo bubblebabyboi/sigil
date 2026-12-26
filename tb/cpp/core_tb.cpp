@@ -282,6 +282,7 @@ int main(int argc, char** argv) {
   // Legacy --expect-trap runs freeze at the first trap; normal
   // runs let the core take traps to its handlers.
   dut->trap_halt_i = (expect_trap >= 0) ? 1 : 0;
+  dut->time_i = 0;
   dut->irq_m_timer_i = 0;
   dut->irq_m_soft_i = 0;
   dut->irq_m_ext_i = 0;
@@ -333,6 +334,7 @@ int main(int argc, char** argv) {
       dut->irq_s_ext_i = (irq_ctl >> 9) & 1;
       dut->irq_m_ext_i = (irq_ctl >> 11) & 1;
     }
+    dut->time_i = cycle;
     // Clock-low phase: drive the bus slave outputs, settle.
     dut->clk_i = 0;
     MbusDrive(&bus, dut.get());

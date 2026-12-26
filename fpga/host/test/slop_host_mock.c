@@ -36,6 +36,7 @@ enum { M_BOOT = 0, M_RTC = 1, M_BASE = 0, M_SIZE = 1, M_SEED = 2 };  // MEM_*: i
 
 static uint8_t *mock_mem;  // PCIS BAR4 offset = AXI address = PA - RAM_BASE
 static bool mock_in_reset, mock_fin, mock_bar_ok[2];
+static double mock_ppm;  // MOCK_PPM: how far the real clock is off
 static uint32_t mock_ctrl, mock_host_flags, mock_khz = 100000, mock_fin_value, mock_mem_status;
 static uint32_t mock_scratch, mock_cycle_hi, mock_regs64_lo[8], mock_regs64_hi[8];
 static char mock_uart[16384];
@@ -82,6 +83,7 @@ static void mock_init(void) {
   mock_mem = p;
   const char *k = getenv("MOCK_CLK_KHZ");
   if (k) mock_khz = (uint32_t)strtoul(k, NULL, 0);
+  if (getenv("MOCK_PPM")) mock_ppm = atof(getenv("MOCK_PPM"));
   const char *hf = getenv("MOCK_HOST_FLAGS");
   if (hf) mock_host_flags = (uint32_t)strtoul(hf, NULL, 0);
 }
@@ -219,7 +221,8 @@ static uint32_t mock_rd(uint64_t off) {
       return (mock_in_reset ? ST_IN_RESET : 0) | ST_DDR_READY | ST_HBM_READY | (mock_fin ? ST_FIN : 0) |
              (mock_uart_head < mock_uart_tail ? ST_TX_VALID : 0);
     case R_CYCLE_LO: {
-      const uint64_t c = (uint64_t)((mock_now() - mock_t0) * mock_khz * 1000.0);
+      const uint64_t c = (uint64_t)((mock_now() - mock_t0) * mock_khz * 1000.0 *
+                                    (1.0 + mock_ppm * 1e-6));
       mock_cycle_hi = (uint32_t)(c >> 32);
       return (uint32_t)c;
     }
