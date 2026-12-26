@@ -116,9 +116,11 @@
     ld a3, 16(s1)
     sd zero, 32(s1)
     sd zero, 40(s1)
-    addi s2, zero, 1        // stores of settled FP registers behind
-    fsd fa0, 32(s1)         // ALU instructions
-    addi s2, zero, 1
+    csrr s2, mscratch       // issues alone, so the next two are a pair:
+    addi s2, zero, 1        // an FP store behind an ALU instruction
+    fsd fa0, 32(s1)
+    csrr s2, mscratch
+    addi s2, zero, 2
     fsd fa0, 40(s1)
     ld s3, 32(s1)
     ld s4, 40(s1)
