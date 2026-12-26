@@ -33,6 +33,17 @@
 2:
 .endm
 
+// irq_csr_window_stall_directed.S builds this file with WITH_STALL: a
+// load-use stall right before each enabling write lets the next
+// instruction catch up, so the two CSR writes run back to back.
+.macro STALL
+#ifdef WITH_STALL
+    .balign 16
+    la t6, stack_top
+    ld t5, -8(t6)
+#endif
+.endm
+
 _start:
     la sp, stack_top
     la t1, handler_m
@@ -55,6 +66,7 @@ _start:
     // Cases 1-2.
     csrsi mstatus, 8             // MIE = 1, nothing pending
     li s5, 0
+    STALL
     csrsi mip, 2                 // SSIP pending: taken here
 c12_n1:
     csrci mstatus, 8             // MIE = 0
@@ -71,6 +83,7 @@ c12_n1:
     csrw mie, x0
     csrsi mip, 2
     csrsi mstatus, 8
+    STALL
     csrsi mie, 2                 // enabled: taken here
 c3_n1:
     csrci mie, 2
@@ -87,6 +100,7 @@ c3_n1:
     csrw mie, t1
     csrsi mip, 2
     li s5, 0
+    STALL
     csrsi mstatus, 8             // taken here
 c4_n1:
     addi s5, s5, 1
@@ -114,6 +128,7 @@ c4_n1:
 s_code:
     csrsi sstatus, 2             // SIE = 1
     li s5, 0
+    STALL
     csrsi sip, 2                 // pending: taken here
 c56_n1:
     csrci sstatus, 2             // SIE = 0

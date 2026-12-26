@@ -194,6 +194,7 @@ run mem53r_vmisal_dbit mem53r_vmisal_dbit_directed.bin 4000000
 # HLV, fetch), Sv39 non-canonical VA and Sv39x4 GPA-width faults
 # (scalar, vector element, fetch parcel).
 run irq_csr_window irq_csr_window_directed.bin
+run irq_csr_window_stall irq_csr_window_stall_directed.bin
 run irq_ctl_window irq_ctl_window_directed.bin
 run pa56_trap pa56_trap_directed.bin
 run vm_bound_trap vm_bound_trap_directed.bin

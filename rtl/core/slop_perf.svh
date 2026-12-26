@@ -48,7 +48,8 @@
 //                        branch / jal / jalr (a slot that was already
 //                        empty keeps its own cause)
 //   stk_serial           squashed by xRET/FENCE.I/SFENCE, or fetch
-//                        blocked by a FENCE.I in MEM
+//                        blocked by a FENCE.I in MEM, or the cycle ID
+//                        waits behind a write of a privileged CSR
 //   stk_loaduse          load-use interlock bubble
 //   stk_muldiv/fpu/vec   EX held by the M unit / FPU / vector unit
 //   stk_other            reset or frozen (trap_halt_i) cycles
@@ -193,7 +194,7 @@
       perf_r_exmem_q <= perf_r_idex_q;
       if (!u_core.ex_hold) begin
         if (u_core.stall) begin
-          perf_t_idex_q <= 5'(PE_STK_LOADUSE);
+          perf_t_idex_q <= u_core.lu_stall ? 5'(PE_STK_LOADUSE) : 5'(PE_STK_SERIAL);
         end else if (u_core.flush) begin
           perf_t_idex_q <= u_core.ifid_valid_q ? perf_rtag : perf_t_ifid_q;
         end else if (u_core.irq_inject) begin
@@ -267,7 +268,7 @@
     perf_inc[PE_SQUASH_IF] = perf_flush_upd && perf_if_has_instr;
     perf_inc[PE_TRAP_EXC] = u_core.trap_take && !u_core.memwb_cause_q[63];
     perf_inc[PE_TRAP_IRQ] = u_core.trap_take && u_core.memwb_cause_q[63];
-    perf_inc[PE_LOADUSE_CYC] = perf_upd && u_core.stall && !u_core.ex_hold;
+    perf_inc[PE_LOADUSE_CYC] = perf_upd && u_core.lu_stall && !u_core.ex_hold;
     perf_inc[PE_MULDIV_BUSY] = u_core.muldiv_req && !u_core.muldiv_done;
     perf_inc[PE_FPU_BUSY] = u_core.fpu_req && !u_core.fpu_done;
     perf_inc[PE_VEC_BUSY] = u_core.vec_busy;
