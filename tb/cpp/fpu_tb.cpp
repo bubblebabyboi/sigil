@@ -671,8 +671,8 @@ void run_stream(const char* cat, int op, bool d, int rm,
              rm, v[out].a, v[out].b, v[out].c, v[out].aux);
       out++;
       idle = 0;
-    } else {
-      idle++;
+    } else if (in == v.size()) {
+      idle++;                       // everything is issued: must drain
     }
     if (go) in++;
     tick();
