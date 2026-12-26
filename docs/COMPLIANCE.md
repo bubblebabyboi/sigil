@@ -2,7 +2,7 @@
 
 "Compliant" here means: passes the named public test suite with a
 stored report. Anything else is marked **not yet claimed**.
-Last updated: 2026-10-22 (#20 close-out: in-house FPU TestFloat level-2 mulAdd and the ACT Zalrsc-sc case-level probe; in-house core stages 1–8 since 2026-10-14: RV64 IMABC FD SU + Sv39/PMP, B/Zicond/scalar crypto, Linux boot, H hypervisor with a KVM smoke, and integer V). Rows marked "CVA6 model" are the historical characterization of the third-party CVA6+Ara stack, not claims about the in-house core.
+Last updated: 2026-10-22 (#20 close-out: in-house FPU TestFloat level-2 mulAdd and the ACT Zalrsc-sc case-level probe; in-house core stages 1–8 since 2026-10-14: RV64 IMABC FD SU + Sv39/PMP, B/Zicond/scalar crypto, Linux boot and integer V). Rows marked "CVA6 model" are the historical characterization of the third-party CVA6+Ara stack, not claims about the in-house core.
 
 | Block | Suite | Status |
 |---|---|---|
@@ -21,13 +21,13 @@ Last updated: 2026-10-22 (#20 close-out: in-house FPU TestFloat level-2 mulAdd a
 | Privileged/Sv39 (sweep, #7), CVA6 model | ACT privileged suites for this config (134: Sv/Svbare/Svade/Svnapot/SvSm/SvPMP, PMP S/U/Sm/F/Za, ExceptionsSv*) on the CVA6 model | 126/134 PASS solo — `docs/evidence/act-priv-cva6-2026-10-13.csv`; 8 waived (6 LR cause-class, 1 PMP G=1 readback, 1 PA0 data); Misalign/Svadu/Svinval/Svpbmt/Zicbo suites deselected (not implemented); Linux boot not yet claimed |
 | OpenROAD macro (B3, #3; the macro was removed on 2026-12-26) | ORFS nangate45, `slop_crypto_top` @ 100 MHz | PASS — detail-route DRC 0, antenna 0, liberty max-cap/slew/fanout 0 (signoff script in repo), setup WS +4.52 ns / hold WS +0.039 ns @ 10 ns, TNS 0; 61,590 cells, 95,431 µm², 20.16 mW; GDS in GitHub release `b3-nangate45-2026-10-13`; see `docs/evidence/b3-openroad-nangate45-2026-10-13.log`. Local Docker (emulated amd64) run, not a foundry signoff |
 | In-house core scalar+priv (stages 1–6, #18/#21) | Own C++ Verilator TBs + directed asm (`make core-test`), riscv-tests, ACT, OpenSBI/Linux boot in `soc_tb` | PASS — riscv-tests 123/123, ACT 543/544 (1 PA0 waiver), Linux 6.6 to `/init` at 508,905,040 cycles; see stage-6 section of `docs/evidence/README.md` |
-| In-house core H hypervisor (stage 7, #22) | Own CSR/MMU/decoder TBs + `hyp_directed.S`; Linux KVM ioctl/entry/exit smoke in `soc_tb`. No ACT H suite exists in the pinned ACT tree | PASS (smoke scope) — KVM reports Sv39x4/VMID14, a 4-instruction VS guest exits via `KVM_EXIT_MMIO` with the expected data, `SOC TB PASS` at 502,972,620 cycles; ACT H **not yet claimed** (no suite to run); see stage-7 section of `docs/evidence/README.md` |
+| In-house core H hypervisor (stage 7, #22) | — | Removed on 2026-12-26 (#206), not claimed. Its instructions and CSRs are illegal in every mode (`no_hyp_directed.S`). The results for the core that had it are in the stage-7 section of `docs/evidence/README.md` |
 | In-house FPU TestFloat (#32, #20) | Berkeley TestFloat 3e (`a9c849f1`) vectors through `fpu_tb --testfloat` on `slop_fpu`, result bits + all five flags exact vs SoftFloat 3e RISCV: level 1 for all 36 F/D functions in all 5 rounding modes; level 2 `f32_mulAdd` complete stream (RNE) and every 13th grid triple (RTZ/RDN/RUP/RMM), `f64_mulAdd` every 97th grid triple (all 5 modes), plus fmadd/fmsub/fnmsub/fnmadd rotation passes | PASS — level 1 64,648,560/64,648,560 (`docs/evidence/fpu-multicycle-upstream-2026-10-15.log`); level 2 29,952,200,254 cases, 0 mismatches (`docs/evidence/testfloat-l2-muladd-core-2026-10-22.csv`). Complete level 2 is claimed for `f32_mulAdd` RNE only; full f64 level 2 (9.0e11 cases) not run; `roundToInt` not applicable (no Zfa) |
 | In-house core A: ACT Zalrsc-sc case-level probe (#20) | ACT `Zalrsc-sc.w`/`sc.d` and no-retry variants (every LR/SC retry budget cut to 1): self-check ELFs plus Sail's signature-mode ELFs on `core_tb`, signatures compared word by word with Sail; default, uncached and 16 randomized bus-timing seeds (cached and uncached) | PASS — 136/136 runs, 1,100/1,100 cases equal to Sail, no timeouts (`docs/evidence/act-zalrsc-sc-probe-core-2026-10-22.csv`); the CVA6-era hang does not reproduce |
 
 Configuration statements (not gaps): the in-house core implements Sv39
-only (`satp` MODE is WARL Bare/Sv39, `hgatp` Bare/Sv39x4), so Sv48/Sv57
-are not claimed; Zfa is not implemented, so TestFloat `roundToInt` has
+only (`satp` MODE is WARL Bare/Sv39), so Sv48/Sv57 are not claimed;
+no H, so no RVA23 profile; Zfa is not implemented, so TestFloat `roundToInt` has
 no instruction to test and stays unclaimed. See `docs/SPEC.md` §2.
 
 Reproduce locally:

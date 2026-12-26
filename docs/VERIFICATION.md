@@ -193,7 +193,6 @@ implements against what riscv-dv's pygen can generate:
 | Zbb, Zbs, Zbc, Zbkb `pack`/`packh` | yes, `riscv_b_ext_test` | pygen only has the draft-0.92 B extension (one RV32B group). The draft instructions that were ratified with unchanged encodings are generated, with the ratified mnemonics (patch D); the dropped draft instructions are in `unsupported_instr` |
 | Zba, Zbb/Zbs RV64 W forms, Zbkb (rest), Zbkc, Zbkx, Zkne, Zknd, Zknh, Zicond | no | not in pygen; covered by the directed `slop_bitmanip_crypto_test` (operands from a PRNG seeded per seed) |
 | RVV 1.0 Zve64d, VLEN 512 | no | pygen has no vector instruction classes; covered by the random directed `slop_vector_test` (random vtype, AVL, operands and data per seed; below) |
-| H | no | not in pygen, and no directed program yet |
 | M/S/U | yes | all three boot modes: `+boot_mode` where the test asks for one, otherwise random per (test, seed) as in SV (patch V). pygen does not delegate traps (`gen_delegation_instr` is a TODO), so in its tests every trap is handled in M-mode; delegation is covered by the random directed `slop_priv_test` (below) |
 | Sv39 (+Svnapot, Svadu) | no (`SATP_MODE = BARE`) | pygen cannot build page tables (`create_page_table` is a TODO upstream); covered by `slop_priv_test` |
 | PMP, 16 entries, G=0 | opened, not tested by pygen | pygen's PMP setup is a TODO; [`user_init.s`](../sim/riscv-dv/user_extension/user_init.s) opens entry 0 (NAPOT, RWX, whole PA space) so S/U code can run. `slop_priv_test` programs random NA4/NAPOT/TOR entries |
@@ -238,14 +237,14 @@ every test runs with `+num_of_sub_program=0`.
 ### Reference model configuration (Spike)
 
 ```
-spike --isa=rv64imafdcbvh_zicsr_zifencei_zicntr_zbc_zbkb_zbkc_zbkx_zkne_zknd_zknh_zicond_zcb_zvl512b_svnapot_svadu \
+spike --isa=rv64imafdcbv_zicsr_zifencei_zicntr_zbc_zbkb_zbkc_zbkx_zkne_zknd_zknh_zicond_zcb_zvl512b_svnapot_svadu \
       --priv=msu --triggers=0 --pmpregions=16 --pmpgranularity=4 --wfi-as-nop \
       -l --log-commits --log=spike.log --instructions=N test.elf
 ```
 
 | Slopcore | Spike setting |
 |---|---|
-| RV64IMAFDC, B (Zba/Zbb/Zbs), Zbc, Zbkb/c/x, Zkn, Zicond, Zcb, H | ISA string above. With it Spike's `misa` reads `0x8000_0000_0034_11AF`, the value Slopcore's read-only `misa` returns (checked on both) |
+| RV64IMAFDC, B (Zba/Zbb/Zbs), Zbc, Zbkb/c/x, Zkn, Zicond, Zcb | ISA string above. With it Spike's `misa` reads `0x8000_0000_0034_112F`, the value Slopcore's read-only `misa` returns (checked on both) |
 | RVV Zve64d, VLEN 512, ELEN 64 | `v` (Zve64d + Zvl128b) plus `_zvl512b`; Spike 1.1.1-dev takes VLEN from the ISA string (there is no `--varch`) |
 | M/S/U | `--priv=msu` |
 | 16 PMP entries, G=0 | `--pmpregions=16 --pmpgranularity=4` |
@@ -336,11 +335,7 @@ compares them in order; the first difference is reported:
   trap, so that line is dropped and the partial contents are compared
   when the program next logs the register (`01995ef`);
 - Spike's trace is cut after its first store to `tohost`; the DUT trace
-  must contain exactly the same records up to that point;
-- one implementation-defined CSR bit is left out of CSR-write
-  comparisons (`CSR_IMPL_DEFINED` in `rdv_trace.py`): `mideleg` bit 12
-  (SGEIP), which Spike with H reads as one even without guest external
-  interrupts, and Slopcore (GEILEN = 0) reads as zero.
+  must contain exactly the same records up to that point.
 
 The comparator was checked against corrupted DUT traces (a dropped
 record, changed x/f/vector/CSR/store values, a changed privilege or trap
@@ -543,10 +538,8 @@ Findings:
   patch
   (`compare report`).
 - Delegation: Slopcore keeps instruction/load/store access faults in M
-  (its `medeleg` write mask), Spike can delegate them; `mideleg` bit 12
-  (SGEIP) reads one on Spike and zero on Slopcore (GEILEN = 0). Both are
-  the implementation's choice: `slop_priv_test` delegates only what
-  both can, and the comparator ignores that one `mideleg` bit
+  (its `medeleg` write mask), Spike can delegate them. That is the
+  implementation's choice: `slop_priv_test` delegates only what both can
   (`evidence`).
 - Other implementation-defined behaviour the programs stay clear of:
   fractional LMUL with SEW > LMUL*ELEN (Slopcore supports it, Spike sets
@@ -568,9 +561,8 @@ Findings:
   that enables them (`slop_priv_test`).
 - Address translation is exercised by the directed `slop_priv_test`
   only: the generated tests run with satp Bare, so no random instruction
-  stream runs under Sv39. Not covered: the H extension (two-stage
-  translation), debug mode, random CSR accesses (`riscv_csr_test`),
-  sub-programs, PMP entry 0 in TOR mode (locked PMP entries and MPRV:
+  stream runs under Sv39. Not covered: debug mode, random CSR accesses
+  (`riscv_csr_test`), sub-programs, PMP entry 0 in TOR mode (locked PMP entries and MPRV:
   `slop_pmp_test`).
   ACT, riscv-tests `-v-` and the directed core tests cover parts of
   these.

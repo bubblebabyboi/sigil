@@ -329,7 +329,7 @@
     },
     "H": {
       "mutable_misa": false,
-      "supported": true,
+      "supported": false,
       "geilen": 0,
       "guest_page_fault_writes_htval": true,
       "transformed_instruction": {

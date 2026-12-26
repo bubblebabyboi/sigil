@@ -17,8 +17,8 @@
 #        + sw/linux/kernel/slop.config -> sw/linux/kernel/slop_defconfig
 #
 # Env: SLOP_INIT_SRC / SLOP_IMAGE_OUT choose another /init and output
-# name for the initramfs image (the KVM smoke uses sw/linux/kvm_smoke.c);
-# SLOP_JOBS (default: min(nproc, 16)); SLOP_KBUILD_TIMESTAMP.
+# name for the initramfs image; SLOP_JOBS (default: min(nproc, 16));
+# SLOP_KBUILD_TIMESTAMP.
 #
 # Toolchain: Ubuntu 24.04 packages gcc-riscv64-linux-gnu
 # libc6-dev-riscv64-cross bc bison flex libssl-dev libelf-dev cpio make

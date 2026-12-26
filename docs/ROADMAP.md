@@ -18,7 +18,7 @@ Open work: [TASKS.md](TASKS.md).
 
 ## Phase 1 — In-house RV64GCV core (replaces CVA6/Ara) ✅
 - [x] Stages 1–9 in `docs/CORE.md`: scalar IMABC, F/D, B/Zicond/scalar
-      crypto, Sv39/PMP, Linux 6.6 + OpenSBI boot, H, integer + FP vector
+      crypto, Sv39/PMP, Linux 6.6 + OpenSBI boot, integer + FP vector
       (RVV 1.0, VLEN 512); riscv-tests 123/123, ACT 2577/2578 (one PA0
       platform waiver)
 - [x] Timing-closure refactors (PRs #33–#50): multi-cycle FPU/M, L1

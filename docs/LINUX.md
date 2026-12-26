@@ -43,7 +43,7 @@ FPGA, and how to use it. To boot it on your own F2, go to
 | Root file system | Debian 13 trixie riscv64, ext4, 8 GiB file system on the 16 GiB pmem disk | snapshot.debian.org `20261020T000000Z` (Debian 13.7) |
 
 **Hardware view from Linux** (F2 build): one RV64 hart
-(`rv64imafdch` + Zicntr, Zicond, Zba/Zbb/Zbc/Zbs, Zbkb/Zbkc/Zbkx,
+(`rv64imafdc` + Zicntr, Zicond, Zba/Zbb/Zbc/Zbs, Zbkb/Zbkc/Zbkx,
 Zkne/Zknd/Zknh, Zca/Zcb/Zcd, Zve32x..Zve64d with VLEN 512), Sv39, a
 16550 console on `ttyS0`, the PLIC and CLINT, a test finisher for
 power-off/reboot, a goldfish RTC, and
@@ -370,7 +370,7 @@ slop login:
 
 | User | Password | Notes |
 |---|---|---|
-| `slop` (uid 1000) | `slop` | groups sudo, adm, systemd-journal, kvm, dialout |
+| `slop` (uid 1000) | `slop` | groups sudo, adm, systemd-journal, dialout |
 | `root` | `slop` | console login allowed |
 
 Change them with `passwd` (the image is a development system whose

@@ -28,7 +28,7 @@ OBJCOPY := $(RISCV_PREFIX)objcopy
 OBJDUMP := $(RISCV_PREFIX)objdump
 SIZE    := $(RISCV_PREFIX)size
 
-# What the core implements (docs/CORE.md; misa = RV64IMAFDCBHV + SU):
+# What the core implements (docs/CORE.md; misa = RV64IMAFDCBV + SU):
 # RV64GC + V (RVV 1.0, VLEN 512, ELEN 64) + B (Zba/Zbb/Zbs) + Zbc + Zcb
 # + Zicond + scalar crypto Zbkb/Zbkx/Zkne/Zknd/Zknh.
 SLOP_MARCH ?= rv64gcv_zba_zbb_zbc_zbs_zcb_zicond_zbkb_zbkx_zkne_zknd_zknh

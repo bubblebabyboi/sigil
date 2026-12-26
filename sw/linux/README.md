@@ -17,7 +17,6 @@ the hardware contract is [`docs/LINUX_PLATFORM.md`](../../docs/LINUX_PLATFORM.md
 | `debian/overlay/` | files the Debian image adds (fstab, issue/motd, systemd tuning, boot marker) |
 | `debian/examples/` | `~/examples` in the image (gcc, malloc, NUMA/HBM, RVV) |
 | `init.c` | initramfs `/init`: prints `SLOP_LINUX_BOOT_OK` (boot gate, F2 smoke) |
-| `kvm_smoke.c` | alternate `/init`: one KVM guest entry/exit (`SLOP_KVM_OK`) |
 | `boot_stub.S`, `s_hello.S` | simulator boot ROM stub; OpenSBI-only smoke payload |
 
 Build (Ubuntu 24.04; package list in `docs/LINUX.md` §2):
@@ -92,26 +91,3 @@ and ignores a completion for a source that is not enabled for the
 completing context. Linux 6.6.0's `plic_irq_eoi` wrote the completion
 without checking that; the guard that briefly re-enables a disabled
 source around the completion is present in 6.6.20+ and in 6.12.
-
-## KVM smoke (#22)
-
-The DT advertises H and the kernel has KVM built in. To build the
-alternate image whose `/init` creates a one-vCPU VM and runs a
-four-instruction guest to an MMIO exit:
-
-```bash
-SLOP_INIT_SRC=sw/linux/kvm_smoke.c \
-SLOP_IMAGE_OUT=build/linux/Image-kvm \
-  bash scripts/build_linux_kernel.sh
-build/sim/soc_tb 1500000000 \
-  --load 0x1000=build/linux/boot_stub.bin \
-  --load 0x80000000=build/linux/fw_jump.bin \
-  --load 0x83000000=build/linux/slop.dtb \
-  --load 0x80200000=build/linux/Image-kvm \
-  --uart-log build/linux/kvm-boot-uart.log \
-  --exit-string SLOP_KVM_OK
-```
-
-The recorded run (Linux 6.6) reaches `SOC TB PASS` at 502,972,620
-cycles. It proves the KVM ioctl path plus one guest entry/exit; it is
-not a guest-OS boot.
