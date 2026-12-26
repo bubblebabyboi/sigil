@@ -111,8 +111,25 @@ Vector integer multiplies stream too, through the core's multiplier
 | `idot_i32` | 34,319 | 14,031 | 2.45x |
 | `vmul_e64_vl8` | 17,975 | 4,407 | 4.08x |
 
-None of the 122 measured regions got slower. The tables in §11–14 are
-from before these eight changes.
+None of the 122 measured regions got slower.
+
+The fetch unit then learned to deliver 8 bytes every cycle, and the core
+to run two instructions at once (#58, [CORE.md](CORE.md)). The second
+lane alone, against the faster fetch:
+
+| Cycles | One lane | Two lanes | Speedup |
+|---|---:|---:|---:|
+| CoreMark, 20 iterations | 6,284,041 | 5,200,507 | 1.21x |
+| Dhrystone, 2,000 runs | 1,196,219 | 978,220 | 1.22x |
+| `memset` in C | 6,324 | 4,235 | 1.49x |
+| `memcpy` in C | 10,441 | 8,353 | 1.25x |
+| `idot_i32` in C | 32,860 | 24,648 | 1.33x |
+| `vadd_i64` in C | 17,150 | 13,049 | 1.31x |
+| `saxpy` in C | 57,831 | 49,638 | 1.17x |
+
+On CoreMark 23% of instructions retire in the second lane and IPC is
+1.01. None of the 61 measured regions got slower. The tables in §11–14
+are from before these ten changes.
 
 The hash and field engine ("accelerator") was removed on 2026-12-26.
 Its rows in §11–14 are kept as the record of what was measured;
@@ -136,6 +153,7 @@ memory, same binary throughout. Release notes quote this table.
 | Streamed vector floating point (#143) | 6,415,186 | 3.12 | unchanged | 2.23x |
 | Streamed vector integer multiplies (#144) | 6,415,186 | 3.12 | unchanged | 2.23x |
 | 8 bytes of code every cycle (#58) | 6,284,041 | 3.18 | 1.02x | 2.28x |
+| Two instructions per cycle (#58) | 5,200,507 | 3.85 | 1.21x | 2.76x |
 
 ## Contents
 

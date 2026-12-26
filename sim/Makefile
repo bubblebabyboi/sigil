@@ -90,7 +90,7 @@ TESTS    := rv64i_directed rv64m_directed md_directed md_irq_directed md_kill_di
             pmp_partial_directed pmp_modes_directed pmp_whole64_directed \
             mem53r_vmisal_fault_directed mem53r_vmisal_dbit_directed \
             irq_csr_window_directed irq_csr_window_stall_directed instret_exact_directed irq_ctl_window_directed irq_mie_sweep_directed \
-            pa56_trap_directed vm_bound_trap_directed vls_io_once_directed vls_pack_directed target_buffer_directed \
+            pa56_trap_directed vm_bound_trap_directed vls_io_once_directed vls_pack_directed target_buffer_directed pair_directed \
             mem53r_pmpvec_directed mem53r_pmpwalk_directed mem53r_vmisal_directed \
             mem53r_tlbthrash_directed mem53r_vst_ad_directed mem53r_race_directed \
             pipe53_page_hazard_directed pipe53_page_rand_1_directed pipe53_page_rand_2_directed \
@@ -98,11 +98,11 @@ TESTS    := rv64i_directed rv64m_directed md_directed md_irq_directed md_kill_di
             irq_mie_io_sweep_directed fs_dirty_load_directed spec_fetch_io_directed \
             store_buffer_directed
 
-.PHONY: all alu muldiv muldiv_mc decoder regfile csr plic mmu fpu fpu-ds1 bext rvc vec vec-xinit icache dcache core core-par core-quick core-ds1 core-xinit sw coverage clean riscv-tests riscv-dv \
+.PHONY: core-single all alu muldiv muldiv_mc decoder regfile csr plic mmu fpu fpu-ds1 bext rvc vec vec-xinit icache dcache core core-par core-quick core-ds1 core-xinit sw coverage clean riscv-tests riscv-dv \
         core-mdcomb srammacro directed-bins \
         axibridge fpgatop-quick fpgatop-f2-quick fpgatop fpgatop-rvtests fpgatop-hello \
         fpgaocl-quick fpgaocl examples examples-bins fpgatop-examples fpgatop-f2-examples
-all: alu muldiv muldiv_mc decoder regfile csr plic mmu fpu fpu-ds1 bext rvc vec vec-xinit icache dcache core core-ds1 core-mdcomb core-xinit srammacro axibridge fpgatop-quick fpgatop-f2-quick fpgatop-f2-examples fpgaocl-quick \
+all: alu muldiv muldiv_mc decoder regfile csr plic mmu fpu fpu-ds1 bext rvc vec vec-xinit icache dcache core core-ds1 core-single core-mdcomb core-xinit srammacro axibridge fpgatop-quick fpgatop-f2-quick fpgatop-f2-examples fpgaocl-quick \
      examples fpgatop-example-hello fpgatop-example-timer_irq coverage
 
 ## ---- Stage gate: upstream riscv-tests (not part of `all`) -------------
@@ -177,8 +177,14 @@ $(BUILD)/regfile_tb: $(ROOT)/tb/cpp/regfile_tb.cpp $(RTL)/slop_regfile.sv | $(BU
 	  -o $(abspath $(BUILD)/regfile_tb) $(RTL)/slop_regfile.sv \
 	  $(abspath $(ROOT)/tb/cpp/regfile_tb.cpp)
 
-regfile: $(BUILD)/regfile_tb
+$(BUILD)/regfile_lvt_tb: $(ROOT)/tb/cpp/regfile_tb.cpp $(RTL)/slop_regfile.sv | $(BUILD) $(OBJ)
+	$(VERILATOR) $(VFLAGS) $(OBJ)/regfile_lvt --top-module slop_regfile "-GLVT=1'b1" \
+	  -o $(abspath $(BUILD)/regfile_lvt_tb) $(RTL)/slop_regfile.sv \
+	  $(abspath $(ROOT)/tb/cpp/regfile_tb.cpp)
+
+regfile: $(BUILD)/regfile_tb $(BUILD)/regfile_lvt_tb
 	cd $(BUILD) && COV_FILE=cov_regfile.dat ./regfile_tb
+	cd $(BUILD) && COV_FILE=cov_regfile_lvt.dat ./regfile_lvt_tb
 
 ## ---- CSR / privileged unit test ------------------------------------------
 $(BUILD)/csr_tb: $(ROOT)/tb/cpp/csr_tb.cpp $(RTL)/slop_csr.sv | $(BUILD) $(OBJ)
@@ -870,6 +876,19 @@ $(BUILD)/core_tb_ds1: $(ROOT)/tb/cpp/core_tb.cpp $(ROOT)/tb/cpp/mbus_model.h $(C
 	  -CFLAGS -I$(abspath $(ROOT)/tb/cpp) \
 	  -o $(abspath $(BUILD)/core_tb_ds1) $(CPU_RTL) \
 	  $(abspath $(ROOT)/tb/cpp/core_tb.cpp)
+
+## ---- Single-issue build (+define+SLOP_SINGLE_ISSUE, #58) -------------
+$(BUILD)/core_tb_single: $(ROOT)/tb/cpp/core_tb.cpp $(ROOT)/tb/cpp/mbus_model.h $(CPU_RTL) $(CPU_INC) | $(BUILD) $(OBJ)
+	$(VERILATOR) $(VFLAGS) $(OBJ)/core_single --top-module slop_cpu \
+	  +define+SLOP_SINGLE_ISSUE \
+	  "-GC1_BASE=64'h0" "-GC1_SIZE=64'h10000000" \
+	  -CFLAGS -I$(abspath $(ROOT)/tb/cpp) \
+	  -o $(abspath $(BUILD)/core_tb_single) $(CPU_RTL) \
+	  $(abspath $(ROOT)/tb/cpp/core_tb.cpp)
+
+core-single: $(BUILD)/core_tb_single $(addprefix $(BUILD)/,$(addsuffix .bin,$(TESTS)))
+	QUICK=1 JOBS=$(CORE_JOBS) CORE_TB=./core_tb_single COV_PREFIX=cov_single \
+	  bash $(ROOT)/sim/run_directed_par.sh single $(CORE_RAND_ARGS)
 
 core-ds1: $(BUILD)/core_tb_ds1 $(BUILD)/fp_directed.bin $(BUILD)/fp_stall_directed.bin $(BUILD)/fp_irq_directed.bin $(BUILD)/fpvec_directed.bin
 	cd $(BUILD) && ./core_tb_ds1 fp_directed.bin $(CORE_RAND_ARGS)
