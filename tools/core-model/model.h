@@ -14,10 +14,11 @@
 struct MemoryConfig {
   int icache = 8, iways = 2;   // KiB; out of order also 0: never misses
   int dcache = 16, dways = 4;
-  int l2 = 0, l2ways = 8;      // KiB, 0: none
-  int l2lat = 12;              // cycles to the first word from the L2
   int lat = 1;                 // cycles to the first word from memory
   int tlb = 32;                // entries, 0: every translation is free
+  // Out of order only:
+  int l2 = 0, l2ways = 8;      // KiB, 0: none
+  int l2lat = 12;              // cycles to the first word from the L2
 };
 
 struct InOrderConfig {

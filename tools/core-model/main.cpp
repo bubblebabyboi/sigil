@@ -7,31 +7,37 @@
 
 namespace {
 
-bool HasVector(const Trace& t, const Region& g) {
-  for (size_t i = g.first; i < g.last; i++)
-    if (t.insts[i].cls == kVector) return true;
-  return false;
+enum Kind { kInteger, kFloat, kWithVector };
+
+Kind KindOf(const Trace& t, const Region& g) {
+  size_t fp = 0;
+  for (size_t i = g.first; i < g.last; i++) {
+    if (t.insts[i].cls == kVector) return kWithVector;
+    fp += t.insts[i].cls == kFp;
+  }
+  return fp * 20 > g.last - g.first ? kFloat : kInteger;
 }
 
-// One column of the table: a region, or all regions of a trace with more
-// than eight (the C kernels). Vector code is out of scope.
+// One column of the table: a region, or many regions of a trace with more
+// than eight (the C kernels). Vector code is out of scope. Floating point
+// has its own column and is not part of the mean.
 struct Column {
   std::string name;
   size_t trace;
   std::vector<size_t> regions;
 };
 
-std::vector<Column> Columns(const std::vector<Trace>& traces) {
+std::vector<Column> Columns(const std::vector<Trace>& traces, bool fp) {
   std::vector<Column> columns;
   for (size_t k = 0; k < traces.size(); k++) {
     const Trace& t = traces[k];
-    const bool one = t.regions.size() > 8;
-    if (one) columns.push_back({t.name, k, {}});
+    Column all = {t.name + (fp ? ".fp" : ""), k, {}};
     for (size_t g = 0; g < t.regions.size(); g++) {
-      if (HasVector(t, t.regions[g])) continue;
-      if (one) columns.back().regions.push_back(g);
+      if (KindOf(t, t.regions[g]) != (fp ? kFloat : kInteger)) continue;
+      if (fp || t.regions.size() > 8) all.regions.push_back(g);
       else columns.push_back({t.regions[g].name, k, {g}});
     }
+    if (!all.regions.empty()) columns.push_back(all);
   }
   return columns;
 }
@@ -57,7 +63,7 @@ int CompareRtl(const std::vector<Trace>& traces, const Config& c) {
   for (const Trace& t : traces) {
     const Result r = Run(t, c);
     for (size_t g = 0; g < t.regions.size(); g++) {
-      if (HasVector(t, t.regions[g])) continue;
+      if (KindOf(t, t.regions[g]) == kWithVector) continue;
       std::printf("%-14s %-18s %12" PRIu64 " %12" PRIu64 " %12" PRIu64 " %+7.2f%%\n",
                   t.name.c_str(), t.regions[g].name.c_str(), r.insts[g], r.rtl[g], r.cycles[g],
                   100.0 * double(r.cycles[g]) / double(r.rtl[g]) - 100);
@@ -70,9 +76,11 @@ int CompareRtl(const std::vector<Trace>& traces, const Config& c) {
 // mean speed (geometric) against the first configuration.
 int Table(const std::vector<Trace>& traces, const std::vector<Config>& configs, bool csv,
           bool gain) {
-  const std::vector<Column> columns = Columns(traces);
-  std::printf(csv ? "configuration" : "%-34s", "configuration");
-  for (const Column& c : columns) std::printf(csv ? ",%s" : " %9.9s", c.name.c_str());
+  std::vector<Column> columns = Columns(traces, false);
+  const size_t in_mean = columns.size();
+  for (const Column& c : Columns(traces, true)) columns.push_back(c);
+  std::printf(csv ? "configuration" : "%-30s", "configuration");
+  for (const Column& c : columns) std::printf(csv ? ",%s" : " %10.10s", c.name.c_str());
   std::printf(csv ? ",mean,wrong,imiss,dmiss\n" : " %8s %6s %6s %6s\n", "mean", "wrong",
               "imiss", "dmiss");
   std::vector<double> first(columns.size());
@@ -87,17 +95,17 @@ int Table(const std::vector<Trace>& traces, const std::vector<Config>& configs, 
       for (uint64_t n : r.insts) insts += double(n);
       results.push_back(r);
     }
-    std::printf(csv ? "%s" : "%-34s", c.label.c_str());
+    std::printf(csv ? "%s" : "%-30s", c.label.c_str());
     double log_sum = 0;
     for (size_t k = 0; k < columns.size(); k++) {
       const Sum s = Total(columns[k], results[columns[k].trace]);
       const double cycles = double(s.cycles);
       if (&c == &configs[0]) first[k] = cycles;
-      log_sum += std::log(first[k] / cycles);
-      if (gain) std::printf(csv ? ",%.2f" : " %+8.1f%%", 100 * first[k] / cycles - 100);
-      else std::printf(csv ? ",%.4f" : " %9.3f", double(s.insts) / cycles);
+      if (k < in_mean) log_sum += std::log(first[k] / cycles);
+      if (gain) std::printf(csv ? ",%.2f" : " %+9.1f%%", 100 * first[k] / cycles - 100);
+      else std::printf(csv ? ",%.4f" : " %10.3f", double(s.insts) / cycles);
     }
-    std::printf(csv ? ",%.4f" : " %7.3fx", std::exp(log_sum / double(columns.size())));
+    std::printf(csv ? ",%.4f" : " %7.3fx", std::exp(log_sum / double(in_mean)));
     // Events per 1,000 instructions, all programs together.
     for (double e : events) std::printf(csv ? ",%.2f" : " %6.2f", 1000 * e / insts);
     std::printf("\n");

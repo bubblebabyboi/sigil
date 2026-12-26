@@ -85,6 +85,11 @@ int CheckKnown(const Config& c, bool print) {
   });
   failed += Expect(c, print, "chain of misses", "icache=0 pred=perfect lat=40", 100 * (o.load + 50),
                    [](Program* p, int i) { Add(p, Ld(5, 5), kData + 64 * i); });
+  // 400 lines in turn: too many for the L1, all in the L2 after one pass.
+  failed += Expect(c, print, "chain of L2 hits",
+                   "icache=0 dcache=1 dways=1 pred=perfect lat=100 l2=64 l2lat=9",
+                   100 * (o.load + 10 + 9),
+                   [](Program* p, int i) { Add(p, Ld(5, 5), kData + 64 * (i % 400)); });
   failed += Expect(c, print, "jumps", ideal, 100 / o.jumps, [](Program* p, int) {
     Add(p, kJump);
     p->pc += 60;
