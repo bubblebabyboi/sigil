@@ -169,9 +169,9 @@ code, getting files in and out — is in [`docs/LINUX.md`](docs/LINUX.md).
 ## Write code for Slopcore
 
 Slopcore comes with a small bare-metal SDK ([`sw/sdk/`](sw/sdk/)): startup
-code, one header (`slop.h`) with the memory map, UART `printf`, timers
-and interrupts, cycle counters, and drivers for the hash engine, field
-arithmetic and Ed25519 verify. Programs run unchanged in simulation and on
+code, a header (`slop.h`) with the memory map, UART `printf`, timers
+and interrupts and cycle counters, and C functions for the AES, SHA and
+carry-less multiply instructions. Programs run unchanged in simulation and on
 the F2 (except `hbm_touch`, which needs the F2's memory map; it has
 passed on the simulated F2 map but not yet run on the F2).
 
@@ -183,12 +183,13 @@ make run        # run on the RTL SoC simulator
 
 ```c
 #include "slop.h"
+#include "slop_crypto.h"
 
 int main(void) {
   uint64_t t0 = slop_rdcycle();
-  uint8_t digest[64];
-  slop_hash(SLOP_HASH_SHA512, "hello, slop", 12, digest, 64);
-  slop_printf("sha512 took %lu cycles\n", slop_rdcycle() - t0);
+  uint64_t p = slop_clmul(0x1234, 0x5678);   // one instruction
+  slop_printf("carry-less product: 0x%lx\n", p);
+  slop_printf("printing it took %lu cycles\n", slop_rdcycle() - t0);
   return 0;                     // prints "SLOP TEST PASS <name>"
 }
 ```
@@ -201,6 +202,7 @@ part of the regression):
 | `hello` | UART output, `misa`, cycle/instret counters |
 | `timer_irq` | CLINT timer + software interrupts, `wfi` |
 | `sha256` | SHA-256 in plain C vs with the CPU's Zknh instructions |
+| `crypto_instr` | every AES, SHA and carry-less multiply instruction from C |
 | `vector_dot` | RVV 1.0 vector code vs scalar |
 | `fp_math` | IEEE-754 double precision, rounding modes, FMA |
 | `hbm_touch` | F2 only: the 16 GiB of HBM and DDR4 beyond 128 MiB from bare-metal C ([`docs/PROGRAMMING.md` §8.1](docs/PROGRAMMING.md#81-the-f2-memory-map-64-gib-ddr4-and-16-gib-hbm)); passes on `fpga_top_tb_f2`, not yet run on the F2 |
