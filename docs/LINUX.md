@@ -260,6 +260,12 @@ The boot payloads are the same files as in QEMU, with the F2 device tree:
 OpenSBI is built with `FW_JUMP_FDT_ADDR=0x83000000`, so the DTB stays
 where the host put it and the kernel may be up to 46 MiB.
 
+**Exact clock.** `slop_host --calibrate 600` first measures the real
+core clock against the host's clock and boots Linux with that value as
+the timebase, instead of the nominal one, which is a few parts per
+million off. Programs can time blocks of code with `slop_time.h`
+(`~/examples/block_timer.c`, [PROGRAMMING.md](PROGRAMMING.md#13-performance-counters)).
+
 **The device tree must match the AFI's core clock.** `mtime` ticks once
 per core clock, so `/cpus/timebase-frequency` is the core clock:
 

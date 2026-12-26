@@ -96,6 +96,7 @@ module slop_core import slop_pkg::*, slop_cache_pkg::*; #(
     // 1 = freeze on first trap (directed-TB mode), 0 = take trap.
     input  wire        trap_halt_i,
     // Interrupt lines (CLINT/PLIC equivalents in a future SoC).
+    input  wire [63:0] time_i,          // platform time (CLINT mtime)
     input  wire        irq_m_timer_i,
     input  wire        irq_m_soft_i,
     input  wire        irq_m_ext_i,
@@ -930,7 +931,10 @@ module slop_core import slop_pkg::*, slop_cache_pkg::*; #(
   // free for the vector unit's FP sub-steps while it is busy
   // (asserted in simulation after vec_commit).
   // minstret counts in WB. A CSR access to it (or to mcountinhibit)
-  // waits in EX until every older instruction has been counted.
+  // waits in EX until every older instruction has been counted. The
+  // block timer (0xCC0) needs no wait: its value is the cycle in which
+  // the read leaves EX, and a busy unit or a pending memory access of an
+  // older instruction holds it there.
   assign ex_ir_wait = idex_valid_q && idex_ctrl_q.csr && !idex_exc_q &&
                       ((idex_imm_q[11:0] == 12'hB02) || (idex_imm_q[11:0] == 12'hC02) ||
                        (idex_imm_q[11:0] == 12'h320)) &&
@@ -2655,6 +2659,7 @@ module slop_core import slop_pkg::*, slop_cache_pkg::*; #(
       .trap_priv_o   (trap_priv_unused),
       .irq_valid_o   (irq_valid),
       .irq_cause_o   (irq_cause),
+      .time_i        (time_i),
       .irq_m_timer_i (irq_m_timer_i),
       .irq_m_soft_i  (irq_m_soft_i),
       .irq_m_ext_i   (irq_m_ext_i),
