@@ -20,7 +20,7 @@ slop_host: slop_host.c
 # relative and absolute image paths. Linux: the real host build (mmap,
 # copy threads); other hosts: the co-simulation seam (-DSV_TEST).
 TEST_BUILD ?= ../../build/host-test
-TEST_CFLAGS := -O1 -g -std=gnu11 -Wall -Wextra -Werror $(if $(filter Linux,$(shell uname -s)),,-DSV_TEST)
+TEST_CFLAGS := -O1 -g -std=gnu11 -Wall -Wextra -Werror -fsanitize=undefined -fno-sanitize-recover=undefined $(if $(filter Linux,$(shell uname -s)),,-DSV_TEST)
 $(TEST_BUILD)/slop_host_mock: slop_host.c test/slop_host_mock.c $(wildcard test/mock/*.h) cosim/slop_host_cosim.h
 	mkdir -p $(TEST_BUILD)
 	$(CC) -Itest/mock $(TEST_CFLAGS) -o $@ test/slop_host_mock.c -lpthread
