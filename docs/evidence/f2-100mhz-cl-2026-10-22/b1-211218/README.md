@@ -19,7 +19,7 @@ created from it yet.
 | Script | `fpga/scripts/build_cl_sigil.sh --recipe-b B5 --recipe-hbm H0 --fpga-timing` |
 | Core clock | AWS_CLK_GEN `clk_extra_b1`, recipe **B5 = 100 MHz** (`SIGIL_CORE_CLK_KHZ=100000`) |
 | HBM AXI clock | `clk_hbm_axi`, recipe H0 = 250 MHz (unchanged) |
-| Defines | `SIGIL_FPGA_TIMING` and `SIGIL_VRF_OREG`. Both reach CL synthesis; see [`synth_check.txt`](synth_check.txt) |
+| Defines | `SIGIL_FPGA_TIMING` and `SIGIL_VRF_OREG`. Both reach CL synthesis; see `synth_check.txt` |
 | Flow | HDK v2.3.5 Small Shell, `BuildAll --aws_clk_gen --no-encrypt`, Vivado 2025.2, `general.maxThreads` 16 |
 | Build time | 48 min (21:12 to 22:00 UTC) |
 | Result | WNS **+0.049 ns** (in `clk_main_a0`), TNS 0, WHS **+0.005 ns**, THS 0, 0 failing endpoints |
@@ -28,8 +28,8 @@ created from it yet.
 
 ## Timing per clock (post-route)
 
-The values come from [`post_route_timing_summary.rpt`](post_route_timing_summary.rpt)
-(intra-clock tables) and [`clock_summary.txt`](clock_summary.txt).
+The values come from `post_route_timing_summary.rpt`
+(intra-clock tables) and `clock_summary.txt`.
 
 | Clock | What | Period | Setup WNS | Hold WHS | Endpoints |
 |---|---|---|---|---|---|
@@ -50,11 +50,11 @@ Async resets: the core's recovery checks are at +2.254 ns and its
 removal checks at +0.059 ns (`**async_default**`).
 
 Bus skew: all 43 `set_bus_skew` constraints of the CDC IP are met, worst
-+2.838 ns ([`bus_skew_summary.txt`](bus_skew_summary.txt)).
++2.838 ns (`bus_skew_summary.txt`).
 
 ## Worst paths
 
-[`worst_paths.txt`](worst_paths.txt) lists the 10 worst setup paths and
+`worst_paths.txt` lists the 10 worst setup paths and
 the 5 worst hold paths for each of these four clocks, plus the worst
 inter-clock paths into and out of the core clock.
 
@@ -75,12 +75,12 @@ inter-clock paths into and out of the core clock.
 - **Rest of the core.** The next paths go from the FPU and
   `memwb_valid_q` to `exmem_result_q` at +0.665 ns or more. Only 75
   core endpoints have less than 1.0 ns of slack
-  ([`core_near_critical.txt`](core_near_critical.txt)).
+  (`core_near_critical.txt`).
 - **`clk_main_a0`, +0.049 ns (design WNS).** This is AWS/Xilinx IP, not
   Sigil: inside the DDR crossbar SmartConnect (`DDR_XBAR` `s00_mmu`), a
   one-LUT, route-dominated path. After it come the HBM register slices
   `HBM_SLC2 → HBM_SLC1 → HBM_SLC0` at +0.196 ns or more
-  ([`main_a0_near_critical.txt`](main_a0_near_critical.txt)). In the
+  (`main_a0_near_critical.txt`). In the
   62.5 MHz oops-fix build, `clk_main_a0` had +0.232 ns. These paths
   are fixed Shell-side IP on a 250 MHz clock, and the core recipe
   does not change them.
@@ -144,32 +144,32 @@ In `SIGIL`, the FPGA setting adds 744 flops, mainly the registered
 translations (`mt_q`, `it_q`) and the VRF output registers, and uses
 332 fewer LUTs. Outside `SIGIL`, the CL differs by about 200 LUTs and
 40 flops, which is place-and-route variation. Utilisation:
-[`post_route_util_cl.rpt`](post_route_util_cl.rpt) and
-[`post_route_util_hier.rpt`](post_route_util_hier.rpt).
+`post_route_util_cl.rpt` and
+`post_route_util_hier.rpt`.
 
 ## Files
 
-- [`build-steps.txt`](build-steps.txt): the commands, build timeline,
+- `build-steps.txt`: the commands, build timeline,
   tarball location and hash, and the AFI commands for the lead.
-- [`developer_cl_manifest.txt`](developer_cl_manifest.txt): the tarball
+- `developer_cl_manifest.txt`: the tarball
   listing, `manifest.txt` (`clock_recipe_b=B5`, `clock_recipe_hbm=H0`,
   `dcp_hash`) and the tarball's sha256.
-- [`post_route_timing_summary.rpt`](post_route_timing_summary.rpt):
+- `post_route_timing_summary.rpt`:
   `report_timing_summary -max_paths 5`, cut before "Timing Details",
   as in the earlier F2 evidence.
-- [`post_route_util_cl.rpt`](post_route_util_cl.rpt),
-  [`post_route_util_hier.rpt`](post_route_util_hier.rpt).
-- [`clock_summary.txt`](clock_summary.txt),
-  [`worst_paths.txt`](worst_paths.txt),
-  [`core_near_critical.txt`](core_near_critical.txt),
-  [`main_a0_near_critical.txt`](main_a0_near_critical.txt),
-  [`bus_skew_summary.txt`](bus_skew_summary.txt).
-- [`synth_check.txt`](synth_check.txt): the defines in the build log,
+- `post_route_util_cl.rpt`,
+  `post_route_util_hier.rpt`.
+- `clock_summary.txt`,
+  `worst_paths.txt`,
+  `core_near_critical.txt`,
+  `main_a0_near_critical.txt`,
+  `bus_skew_summary.txt`.
+- `synth_check.txt`: the defines in the build log,
   the `FPGA_TIMING` parameter bindings, and the cell and net checks
   on the post-synth netlist.
-- Scripts, all read-only on the DCPs: [`rpt.tcl`](../rpt.tcl),
-  [`busskew.tcl`](../busskew.tcl), [`synthcheck.tcl`](../synthcheck.tcl),
-  [`netcheck.tcl`](../netcheck.tcl).
+- Scripts, all read-only on the DCPs: `rpt.tcl`,
+  `busskew.tcl`, `synthcheck.tcl`,
+  `netcheck.tcl`.
 
 ## Not done here
 
