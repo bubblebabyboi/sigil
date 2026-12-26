@@ -3,13 +3,31 @@
 //
 // Core side (one request in flight; see docs/CORE.md):
 //   req_valid_i/req_ready_o handshake with {addr, op, wdata, be};
-//   exactly one rsp_valid_o pulse per accepted request, at the
-//   earliest the cycle after acceptance. LOAD returns the
+//   exactly one rsp_valid_o pulse per accepted request, in the
+//   accept cycle for a look-ahead hit (below), else at the
+//   earliest the cycle after. LOAD returns the
 //   aligned 64-bit word containing addr; STORE writes the lanes
 //   in be; CLEAN writes back every dirty line (FENCE.I) and
 //   responds when memory is up to date. The page-table walker
 //   and the core's AMO/LR/SC read and write phases are plain
 //   LOAD/STORE requests, so they are coherent by construction.
+//
+// Look-ahead (#110): pre_valid_i/pre_load_i/pre_addr_i name the
+// access expected in the NEXT cycle (the core: EX's address). When
+// the arrays are free they are read for it, and if the next cycle's
+// request is that access (same set and beat, req_fast_i high) its
+// tags are compared at once: a hit responds in the accept cycle.
+// The look-ahead is only a hint, with no obligation on either side:
+// a wrong, dropped or repeated one costs a cycle, never a wrong
+// answer. It needs the set index inside the 4 KiB page offset (the
+// hint is a virtual address) and a one-cycle array read; otherwise
+// (PRE = 0) every access takes the two-cycle path.
+//
+// Store buffer (PRE only): a store hit marks its line dirty and
+// parks its lanes in one entry, which is written into the data array
+// in the first cycle that port is free. Lookups merge the entry into
+// the way it belongs to, so it is never visible from outside; it is
+// empty before a victim is read or a line filled.
 //
 // Bus side (master): see slop_cpu.sv for the protocol. A
 // line refill is one read burst of LINE_BYTES/8 beats; a dirty
@@ -44,6 +62,17 @@ module slop_dcache import slop_cache_pkg::*; #(
     input  wire [1:0]  req_op_i,
     input  wire [63:0] req_wdata_i,
     input  wire [7:0]  req_be_i,
+    // The requester may present a request this cycle (a superset of
+    // req_valid_i that does not wait for its permission checks).
+    input  wire        req_may_i,
+    // The request may be answered in its accept cycle.
+    input  wire        req_fast_i,
+    // Look-ahead: the access expected next cycle (page offset).
+    input  wire        pre_valid_i,
+    input  wire        pre_load_i,
+    /* verilator lint_off UNUSEDSIGNAL */
+    input  wire [11:0] pre_addr_i,
+    /* verilator lint_on UNUSEDSIGNAL */
     output logic       rsp_valid_o,
     output logic [63:0] rsp_rdata_o,
     // Bus master
@@ -67,6 +96,9 @@ module slop_dcache import slop_cache_pkg::*; #(
   localparam int unsigned WAY_W = (WAYS > 1) ? $clog2(WAYS) : 1;
   localparam int unsigned DA_W = IDX_W + BW;
   localparam logic [7:0] LEN = 8'(BEATS - 1);
+
+  // Look-ahead reads and the store buffer (see the header).
+  localparam bit PRE = !SRAM_OREG && (OFF_W + IDX_W <= 12);
 
   // Geometry limits (elaboration-time).
   if (SETS < 2 || (1 << IDX_W) != SETS) begin : g_bad_sets
@@ -122,6 +154,55 @@ module slop_dcache import slop_cache_pkg::*; #(
 
   logic [IDX_W-1:0] r_idx, line_idx;
   assign r_idx = f_idx(r_addr_q);
+
+  logic req_cacheable;
+  assign req_cacheable = pma_cacheable(req_addr_i, cache_en_i,
+                                       C0_BASE, C0_SIZE, C1_BASE, C1_SIZE);
+
+  // ---- Look-ahead and lookup selection ----
+  // e_*_q: the arrays were read last cycle for this set and beat (a
+  // store's look-ahead reads the tags only).
+  logic            e_tag_q, e_data_q;
+  logic [DA_W-1:0] e_da_q, pre_da;
+  logic            e_match, slow_req, pre_take, st_now;
+  assign pre_da = DA_W'(pre_addr_i[11:3]);
+  assign e_match = PRE && e_tag_q && req_fast_i && (req_op_i != DOP_CLEAN) &&
+                   (e_data_q || (req_op_i == DOP_STORE)) &&
+                   (e_da_q == {f_idx(req_addr_i), f_beat(req_addr_i)});
+  // Idle with a request that has to read the arrays first.
+  assign slow_req = (state_q == S_IDLE) && req_may_i && !e_match;
+  // Cycles whose array ports are free for a look-ahead: the ones the
+  // core may move on in.
+  assign pre_take = PRE && pre_valid_i && !slow_req &&
+                    ((state_q == S_IDLE) || (state_q == S_LOOKUP) ||
+                     (state_q == S_UNC_DONE));
+
+  // The access whose tags are compared this cycle: the registered one
+  // in S_LOOKUP, the incoming one on a look-ahead match.
+  logic            lk_fast, lk_act;
+  logic [63:0]     lk_addr, lk_wdata;
+  logic [1:0]      lk_op;
+  logic [7:0]      lk_be;
+  logic [IDX_W-1:0] lk_idx;
+  assign lk_fast = (state_q == S_IDLE) && req_valid_i && e_match && req_cacheable;
+  assign lk_act = (state_q == S_LOOKUP) || lk_fast;
+  assign lk_addr = (PRE && (state_q != S_LOOKUP)) ? req_addr_i : r_addr_q;
+  assign lk_op = (PRE && (state_q != S_LOOKUP)) ? req_op_i : r_op_q;
+  assign lk_wdata = (PRE && (state_q != S_LOOKUP)) ? req_wdata_i : r_wdata_q;
+  assign lk_be = (PRE && (state_q != S_LOOKUP)) ? req_be_i : r_be_q;
+  assign lk_idx = f_idx(lk_addr);
+
+  // ---- Store buffer ----
+  logic             sb_valid_q, sb_drain, sb_push;
+  logic [WAY_W-1:0] sb_way_q;
+  logic [DA_W-1:0]  sb_da_q;
+  logic [63:0]      sb_data_q;
+  logic [7:0]       sb_be_q;
+  // A store is being presented and may enter the buffer at the end of
+  // this cycle, so an older entry has to leave now (decided before the
+  // hit is known). A store that takes the two-cycle path empties the
+  // buffer here too, so S_LOOKUP never finds it full (a_sb_over).
+  assign st_now = (state_q == S_IDLE) && req_may_i && (req_op_i == DOP_STORE);
   assign line_idx = (r_op_q == DOP_CLEAN) ? sc_set_q : r_idx;
 
   // ---- Arrays ----
@@ -162,35 +243,53 @@ module slop_dcache import slop_cache_pkg::*; #(
     victim = rr_q;
     any_invalid = 1'b0;
     for (int w = 0; w < int'(WAYS); w++) begin
-      hit_vec[w] = valid_q[w][r_idx] && (tag_rdata[w] == f_tag(r_addr_q));
+      hit_vec[w] = valid_q[w][lk_idx] && (tag_rdata[w] == f_tag(lk_addr));
     end
     for (int w = int'(WAYS) - 1; w >= 0; w--) begin
       if (hit_vec[w]) hit_way = WAY_W'(w);
-      if (!valid_q[w][r_idx]) begin
+      if (!valid_q[w][lk_idx]) begin
         victim = WAY_W'(w);
         any_invalid = 1'b1;
       end
     end
   end
   assign hit = |hit_vec;
+  assign sb_push = PRE && lk_act && hit && (lk_op == DOP_STORE);
 
-  logic sc_last, sc_dirty, req_cacheable;
+  // Read data with the store buffer's lanes merged into its way.
+  logic [63:0] way_rdata [WAYS];
+  logic        sb_here;
+  assign sb_here = sb_valid_q && (sb_da_q == {lk_idx, f_beat(lk_addr)});
+  always_comb begin
+    for (int w = 0; w < int'(WAYS); w++) begin
+      way_rdata[w] = data_rdata[w];
+      for (int b = 0; b < 8; b++) begin
+        if (sb_here && (sb_way_q == WAY_W'(w)) && sb_be_q[b])
+          way_rdata[w][b*8 +: 8] = sb_data_q[b*8 +: 8];
+      end
+    end
+  end
+
+  // After a miss: write the victim back first if it is dirty.
+  state_e miss_next;
+  assign miss_next = (valid_q[victim][lk_idx] && dirty_q[victim][lk_idx])
+                     ? S_WB_RD : S_FILL_REQ;
+
+  logic sc_last, sc_dirty;
   assign sc_last = (sc_set_q == IDX_W'(SETS - 1)) &&
                    (sc_way_q == WAY_W'(WAYS - 1));
   assign sc_dirty = valid_q[sc_way_q][sc_set_q] && dirty_q[sc_way_q][sc_set_q];
-  assign req_cacheable = pma_cacheable(req_addr_i, cache_en_i,
-                                       C0_BASE, C0_SIZE, C1_BASE, C1_SIZE);
 
   // ---- Datapath / outputs ----
-  // Response (kept out of the request-side block below: it never
-  // depends on the incoming request).
+  // Response (kept out of the request-side block below). It depends
+  // on the incoming request only through a look-ahead match.
   // The uncached response is registered (S_UNC_DONE): no bus
   // input reaches the core combinationally.
-  assign rsp_valid_o = ((state_q == S_LOOKUP) && hit) ||
+  assign rsp_valid_o = (lk_act && hit) ||
                        (state_q == S_UNC_DONE) ||
                        ((state_q == S_CLEAN) && !sc_dirty && sc_last);
   assign rsp_rdata_o = (state_q == S_UNC_DONE) ? unc_rdata_q
-                                              : data_rdata[hit_way];
+                                              : way_rdata[hit_way];
   always_comb begin
     req_ready_o = 1'b0;
     tag_en = '0;
@@ -201,6 +300,7 @@ module slop_dcache import slop_cache_pkg::*; #(
     tag_wdata = f_tag(r_addr_q);
     data_addr = {r_idx, f_beat(r_addr_q)};
     data_wdata = r_wdata_q;
+    sb_drain = 1'b0;
     bus_req_valid_o = 1'b0;
     bus_req_addr_o = r_addr_q;
     bus_req_write_o = 1'b0;
@@ -211,27 +311,34 @@ module slop_dcache import slop_cache_pkg::*; #(
     unique case (state_q)
       S_IDLE: begin
         req_ready_o = 1'b1;
-        tag_addr = f_idx(req_addr_i);
-        data_addr = {f_idx(req_addr_i), f_beat(req_addr_i)};
-        // FPGA_TIMING (#53): read the arrays in every idle cycle, so
-        // the enables do not wait for the request and its PMA check
-        // (a read has no side effect; S_LOOKUP uses the read taken on
-        // the accept edge). Not for ASIC SRAM macros (read power).
-        if (FPGA_TIMING ||
-            (req_valid_i && req_cacheable && (req_op_i != DOP_CLEAN))) begin
-          tag_en = '1;
-          data_en = '1;
+        if (!PRE || slow_req) begin
+          tag_addr = f_idx(req_addr_i);
+          data_addr = {f_idx(req_addr_i), f_beat(req_addr_i)};
+          // FPGA_TIMING (#53): read the arrays without waiting for the
+          // request and its PMA check (a read has no side effect;
+          // S_LOOKUP uses the read taken on the accept edge). Not for
+          // ASIC SRAM macros (read power).
+          if (FPGA_TIMING ||
+              (req_valid_i && req_cacheable && (req_op_i != DOP_CLEAN))) begin
+            tag_en = '1;
+            data_en = '1;
+          end
+          if (st_now) sb_drain = sb_valid_q;  // a store needs only the tags
+        end else begin
+          sb_drain = sb_valid_q && (st_now || !(pre_valid_i && pre_load_i));
         end
       end
       S_LOOKUP: begin
-        if (hit && (r_op_q == DOP_STORE)) begin
+        if (!PRE && hit && (r_op_q == DOP_STORE)) begin
           data_en[hit_way] = 1'b1;
           data_we[hit_way] = r_be_q;
         end
+        sb_drain = sb_valid_q && !(pre_valid_i && pre_load_i);
       end
       S_WB_RD: begin
         data_addr = {line_idx, cnt_q[BW-1:0]};
-        if (cnt_q < (BW + 1)'(BEATS)) data_en[victim_q] = 1'b1;
+        if (sb_valid_q) sb_drain = 1'b1;  // the victim may hold the store
+        else if (cnt_q < (BW + 1)'(BEATS)) data_en[victim_q] = 1'b1;
       end
       S_WB_BUS: begin
         bus_req_valid_o = 1'b1;
@@ -247,6 +354,7 @@ module slop_dcache import slop_cache_pkg::*; #(
         bus_req_addr_o = {r_addr_q[63:OFF_W], OFF_W'(0)};
         bus_req_len_o = LEN;
         bus_req_be_o = 8'hFF;
+        sb_drain = sb_valid_q;
       end
       S_FILL: begin
         data_addr = {r_idx, cnt_q[BW-1:0]};
@@ -271,9 +379,26 @@ module slop_dcache import slop_cache_pkg::*; #(
       S_CLEAN: begin
         tag_addr = sc_set_q;
         if (sc_dirty) tag_en[sc_way_q] = 1'b1;
+        sb_drain = sb_valid_q;
       end
       default: ;  // S_WB_ACK, S_UNC_RSP, S_UNC_DONE, S_CLEAN_TAG, S_RD, S_CLEAN_RD
     endcase
+    // Look-ahead read, then the buffered store: at most one of them
+    // uses the data port (the drain wins; the look-ahead then only
+    // has its tags, which is enough for a store).
+    if (pre_take) begin
+      tag_addr = pre_da[BW +: IDX_W];
+      tag_en = '1;
+      data_addr = pre_da;
+      data_en = pre_load_i ? '1 : '0;
+    end
+    if (PRE && sb_drain) begin
+      data_addr = sb_da_q;
+      data_wdata = sb_data_q;
+      data_en = '0;
+      data_en[sb_way_q] = 1'b1;
+      data_we[sb_way_q] = sb_be_q;
+    end
   end
 
   always_ff @(posedge clk_i or negedge rst_ni) begin
@@ -294,7 +419,39 @@ module slop_dcache import slop_cache_pkg::*; #(
       sc_set_q <= '0;
       sc_way_q <= '0;
       unc_rdata_q <= 64'd0;
+      e_tag_q <= 1'b0;
+      e_data_q <= 1'b0;
+      e_da_q <= '0;
+      sb_valid_q <= 1'b0;
+      sb_way_q <= '0;
+      sb_da_q <= '0;
+      sb_data_q <= 64'd0;
+      sb_be_q <= 8'd0;
     end else begin
+      e_tag_q <= pre_take;
+      e_data_q <= pre_take && pre_load_i && !sb_drain;
+      e_da_q <= pre_da;
+      if (sb_push) begin
+        sb_valid_q <= 1'b1;
+        sb_way_q <= hit_way;
+        sb_da_q <= {lk_idx, f_beat(lk_addr)};
+        sb_data_q <= lk_wdata;
+        sb_be_q <= lk_be;
+      end else if (sb_drain) begin
+        sb_valid_q <= 1'b0;
+      end
+      // Lookup outcome (S_LOOKUP, or the accept cycle on a look-ahead
+      // match): a store hit dirties its line, a miss picks its victim.
+      if (lk_act) begin
+        if (hit) begin
+          if (lk_op == DOP_STORE) dirty_q[hit_way][lk_idx] <= 1'b1;
+        end else begin
+          victim_q <= victim;
+          vtag_q <= tag_rdata[victim];
+          if (!any_invalid) rr_q <= (rr_q == WAY_W'(WAYS - 1)) ? '0 : rr_q + 1'b1;
+          cnt_q <= '0;
+        end
+      end
       unique case (state_q)
         S_IDLE: begin
           // FPGA_TIMING (#53): the request registers load in every
@@ -310,24 +467,13 @@ module slop_dcache import slop_cache_pkg::*; #(
           end
           if (req_valid_i) begin
             if (req_op_i == DOP_CLEAN) state_q <= S_CLEAN;
+            else if (lk_fast) state_q <= hit ? S_IDLE : miss_next;
             else if (req_cacheable) state_q <= S_RD_NEXT;
             else state_q <= S_UNC_REQ;
           end
         end
-        S_LOOKUP: begin
-          if (hit) begin
-            if (r_op_q == DOP_STORE) dirty_q[hit_way][r_idx] <= 1'b1;
-            state_q <= S_IDLE;
-          end else begin
-            victim_q <= victim;
-            vtag_q <= tag_rdata[victim];
-            if (!any_invalid) rr_q <= (rr_q == WAY_W'(WAYS - 1)) ? '0 : rr_q + 1'b1;
-            cnt_q <= '0;
-            state_q <= (valid_q[victim][r_idx] && dirty_q[victim][r_idx])
-                       ? S_WB_RD : S_FILL_REQ;
-          end
-        end
-        S_WB_RD: begin
+        S_LOOKUP: state_q <= hit ? S_IDLE : miss_next;
+        S_WB_RD: if (!sb_valid_q) begin
           if (cnt_q >= (BW + 1)'(LAT))
             linebuf_q[BW'(cnt_q - (BW + 1)'(LAT))] <= data_rdata[victim_q];
           if (cnt_q == (BW + 1)'(BEATS + LAT - 1)) begin
@@ -431,6 +577,16 @@ module slop_dcache import slop_cache_pkg::*; #(
       (bus_rsp_valid_i && (state_q != S_FILL)) |->
       (bus_rsp_last_i && ((state_q == S_WB_ACK) || (state_q == S_UNC_RSP))))
     else $error("dcache: unexpected bus response");
+  a_req_may: assert property (@(posedge clk_i) disable iff (!chk_live_q)
+      req_valid_i |-> req_may_i)
+    else $error("dcache: request without req_may_i");
+  a_sb_over: assert property (@(posedge clk_i) disable iff (!chk_live_q)
+      sb_push |-> (!sb_valid_q || sb_drain))
+    else $error("dcache: store buffer overwritten");
+  a_sb_fill: assert property (@(posedge clk_i) disable iff (!chk_live_q)
+      sb_valid_q |-> !((state_q == S_FILL) || (state_q == S_REPLAY) ||
+                       (state_q == S_WB_BUS) || (state_q == S_WB_ACK)))
+    else $error("dcache: buffered store outlived the start of a miss");
   // Performance-counter tap, read hierarchically by the
   // simulation-only event counters in slop_cpu (slop_perf.svh):
   // the lookup of the current request missed (write-back and/or
@@ -439,7 +595,7 @@ module slop_dcache import slop_cache_pkg::*; #(
   /* verilator coverage_off */
   /* verilator lint_off UNUSEDSIGNAL */
   logic perf_miss;
-  assign perf_miss = (state_q == S_LOOKUP) && !hit;
+  assign perf_miss = lk_act && !hit;
   /* verilator lint_on UNUSEDSIGNAL */
   /* verilator coverage_on */
 `endif

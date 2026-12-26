@@ -114,6 +114,7 @@ run amo_cache amo_cache_directed.bin
 run mmio_bypass mmio_bypass_directed.bin
 run vm_sfence_cache vm_sfence_cache_directed.bin
 run fp_hold_cache fp_hold_cache_directed.bin
+run store_buffer store_buffer_directed.bin
 run ptw_drop ptw_drop_directed.bin
 # Data-miss preemption of a fetch walk (issue #73): the fetch walk's
 # PTE read in flight (uncached / evicted tables) or issued in the

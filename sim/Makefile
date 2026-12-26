@@ -85,7 +85,8 @@ TESTS    := rv64i_directed rv64m_directed md_directed md_irq_directed md_kill_di
             mem53r_tlbthrash_directed mem53r_vst_ad_directed mem53r_race_directed \
             pipe53_page_hazard_directed pipe53_page_rand_1_directed pipe53_page_rand_2_directed \
             pipe53_page_rand_hlv_1_directed pipe53_page_rand_vu_1_directed \
-            irq_mie_io_sweep_directed fs_dirty_load_directed spec_fetch_io_directed
+            irq_mie_io_sweep_directed fs_dirty_load_directed spec_fetch_io_directed \
+            store_buffer_directed
 
 .PHONY: all alu muldiv muldiv_mc decoder regfile csr plic mmu fpu fpu-ds1 bext rvc vec vec-xinit icache dcache core core-ds1 core-xinit sw coverage clean riscv-tests riscv-dv \
         core-mdcomb srammacro directed-bins \

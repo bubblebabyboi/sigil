@@ -177,12 +177,18 @@ Data port: `dreq_valid_o`, `dreq_ready_i`, `dreq_addr_o` (exact
 byte PA), `dreq_op_o` (`DOP_LOAD`/`DOP_STORE`/`DOP_CLEAN`,
 `slop_cache_pkg`), `dreq_wdata_o` (lane-replicated store
 data), `dreq_be_o` (accessed lanes, for loads too),
-`drsp_valid_i`, `drsp_rdata_i` (the aligned 64-bit word).
+`drsp_valid_i`, `drsp_rdata_i` (the aligned 64-bit word). Two
+qualifiers go with a request: `dreq_may_o` (one may be presented this
+cycle; from registered state, before its permission checks) and
+`dreq_fast_o` (it may be answered in this cycle: MEM's requests, never
+the walker's). The look-ahead `dpre_valid_o`, `dpre_load_o`,
+`dpre_addr_o[11:0]` names the access MEM is expected to make in the
+next cycle.
 
 Rules: at most one request in flight per port; a request is
 accepted in the cycle `valid && ready`; every accepted request
-gets exactly one response, no earlier than the next cycle. The
-core may change or withdraw a request that has not been
+gets exactly one response, no earlier than the next cycle, except that
+the D$ answers a look-ahead hit in the accept cycle. The core may change or withdraw a request that has not been
 accepted (e.g. a fetch whose PC was just redirected), so an L1
 must decide acceptance in the cycle itself (the caches accept
 whenever idle).
@@ -222,12 +228,21 @@ Pipeline behaviour:
 - **MEM** issues its access only when no older instruction is
   trapping (`!trap_fire`), so a MEM access is never abandoned;
   the whole pipeline holds (`mem_stall`) until the final
-  response. Stores, SC and AMO write phases are therefore
+  response. A D$ hit normally responds in the access's first MEM
+  cycle, so it does not hold the pipeline at all. Stores, SC and AMO write phases are therefore
   non-speculative when they reach the D$. A failing SC makes
   no access. AMOs are a LOAD then a STORE of the combined
   value, with the port held by MEM in between (single hart:
   atomic). LR/SC reservations stay physical-address based in
   the core and survive D$ evictions.
+- **Look-ahead** (#110). EX sends the page offset of its load or store
+  to the D$ (`dpre_*`), which reads its arrays while the instruction
+  moves to MEM. Translation, PMP and the tag compare then share the
+  first MEM cycle. While MEM keeps the pipeline for itself the
+  look-ahead names MEM's own next access: the vector element about to
+  be accessed (two cycles per element on a hit) or an AMO's write
+  phase. It is only a hint: a wrong, lost or repeated one costs a
+  cycle and changes no result, so flushes and traps ignore it.
 - **Page-table walker** requests share the data port and go
   through the D$ (coherent with PTE stores by construction;
   A/D updates are D$ stores). MEM has priority; an MMU
@@ -295,7 +310,8 @@ macro or a BRAM in NO_CHANGE mode. Read latency is one cycle, or two
 with registered SRAM outputs (`slop_cache_pkg::SRAM_OREG`: always
 on for the sky130 macro build, `+define+SLOP_SRAM_OREG` elsewhere;
 off by default). Hit latency is one cycle after acceptance (two with
-`SRAM_OREG`: an `S_RD` wait state before the lookup); a miss adds a
+`SRAM_OREG`: an `S_RD` wait state before the lookup), or the accept
+cycle itself for a D$ look-ahead hit; a miss adds a
 line refill (one burst) plus, for a dirty victim, a line
 write-back (one burst) before it, then a one-cycle replay.
 Uncached responses are registered in the cache (one extra
@@ -310,6 +326,32 @@ FENCE.I: it visits every line (SETS x WAYS = 256 cycles at
 least for the default D$) and adds a line write-back burst per
 dirty line; Linux issues FENCE.I when it maps new executable
 pages.
+
+### D$ look-ahead and store buffer
+
+- The look-ahead needs the set index inside the 4 KiB page offset
+  (`DC_SETS * LINE_BYTES <= 4096`, true for every shipped geometry) and
+  a one-cycle array read. Otherwise, and with `SRAM_OREG`, the D$ keeps
+  the two-cycle path for every access and has no store buffer.
+- The D$ remembers the set and doubleword it read ahead (`e_da_q`) and
+  compares them with the request, so it never relies on the core's
+  pipeline to know whether the look-ahead was for this access.
+- The arrays have one port. A store hit therefore marks its line dirty
+  and parks its byte lanes in a one-entry buffer, which is written into
+  the array in the first cycle without a look-ahead load. If the buffer
+  is full and another store arrives, the buffer is written at once and
+  a load behind that store loses its look-ahead (one cycle).
+- Every lookup, including the page-table walker's, takes the buffered
+  lanes in place of the array's, so the buffer is not visible outside
+  the D$. It is empty before a victim line is read, a line is filled or
+  FENCE.I writes a line back.
+- Still two cycles: walker accesses, an access that waited for its
+  translation, and an AMO/SC or load whose look-ahead lost the port.
+
+Tests: `dcache_tb` (right, wrong, stale and missing look-ahead) and
+`store_buffer_directed.S` (every store size and offset against every
+load in the doubleword, evictions with the buffer full, AMO, LR/SC and
+FENCE.I straight after a store).
 
 ### Cacheability (PMA)
 
@@ -363,16 +405,15 @@ beats); see `docs/FPGA_F2.md` (F1).
 
 ### Performance expectations
 
-Correctness first: both caches are blocking and the core issues
-a new request only after the previous response, so a hitting
-request costs two cycles (request, response; three with
-`SRAM_OREG`, i.e. on sky130). A fetch returns 64 bits, so
-straight-line 32-bit code can run at one instruction per cycle
-(two per three cycles on sky130). A load/store holds the pipeline
-for its two or three cycles. Misses add the bus latency plus an
-8-beat burst (and a write-back burst for dirty victims). Obvious
-next steps: accept a new request in the response cycle (pipelined
-hits), a store buffer, critical-word-first refills. Recorded cycle counts are in `docs/evidence/`.
+Both caches are blocking. An I$ hit costs two cycles (request,
+response; three with `SRAM_OREG`, i.e. on sky130). A fetch returns 64
+bits, so straight-line 32-bit code can run at one instruction per cycle
+(two per three cycles on sky130). A load or store that hits the D$ does
+not hold the pipeline (two or three cycles in MEM on sky130); a load
+still costs one bubble if the next instruction uses its result. Misses
+add the bus latency plus an 8-beat burst (and a write-back burst for
+dirty victims). Obvious next steps: critical-word-first refills and
+more than one outstanding miss. Recorded cycle counts are in `docs/evidence/`.
 
 ### Test harness
 

@@ -32,7 +32,8 @@
 //   checked on physical addresses (port C covers PTE accesses).
 // - Memory ports (L1 stage): each port has at most one request
 //   in flight and every accepted request gets exactly one
-//   response, at the earliest the next cycle. IF holds the PC
+//   response, at the earliest the next cycle (the data port: the
+//   same cycle, below). IF holds the PC
 //   until its fetch word arrives (a flush or trap marks an
 //   outstanding fetch stale and its response is dropped). MEM
 //   holds the whole pipeline (mem_stall) until its access
@@ -40,6 +41,11 @@
 //   instruction is trapping, so it is never abandoned. The
 //   page-table walker shares the data port (MEM first); AMOs
 //   are a read then a write with the port held in between.
+// - D$ hits do not stall (#110): EX's address goes to the D$ as a
+//   look-ahead (dpre_*), which reads its arrays while the
+//   instruction moves to MEM; MEM's request then compares the tags
+//   and completes in its first cycle on a hit. The look-ahead is
+//   only a hint: without it the access takes the two-cycle path.
 `default_nettype none
 module slop_core import slop_pkg::*, slop_cache_pkg::*; (
     input  wire        clk_i,
@@ -65,6 +71,15 @@ module slop_core import slop_pkg::*, slop_cache_pkg::*; (
     output logic [1:0] dreq_op_o,
     output logic [63:0] dreq_wdata_o,
     output logic [7:0] dreq_be_o,
+    // MEM or the walker may present a request this cycle (from
+    // registered state: no permission checks); the request may be
+    // answered in its accept cycle (MEM's, never the walker's).
+    output wire        dreq_may_o,
+    output wire        dreq_fast_o,
+    // Look-ahead: the access MEM is expected to make next cycle.
+    output wire        dpre_valid_o,
+    output wire        dpre_load_o,
+    output wire [11:0] dpre_addr_o,
     input  wire        drsp_valid_i,
     input  wire [63:0] drsp_rdata_i,
     // Trap observability: pulses the cycle a trap is taken.
@@ -1771,7 +1786,9 @@ module slop_core import slop_pkg::*, slop_cache_pkg::*; (
                            (!exmem_ctrl_q.amo || amo_wr_q);
   assign mem_issue = mem_needs_port && !walk_lock && !dq_pend_q &&
                      !trap_fire && !freeze;
-  assign mem_rsp = drsp_valid_i && dq_pend_q && !dq_walk_q;
+  // A response with nothing in flight answers the request MEM presents
+  // in this very cycle (a look-ahead hit; never the walker's).
+  assign mem_rsp = drsp_valid_i && !(dq_pend_q && dq_walk_q);
   // The final (or only) phase of MEM's access responds.
   assign mem_port_done = mem_rsp && (!exmem_ctrl_q.amo || amo_wr_q);
   // Walker: PMP-denied PTE accesses complete at once with no
@@ -1803,6 +1820,27 @@ module slop_core import slop_pkg::*, slop_cache_pkg::*; (
   assign walk_rsp = drsp_valid_i && dq_pend_q && dq_walk_q && !dq_drop_q;
   assign walk_grant = walk_skip || walk_rsp;
   assign dreq_valid_o = mem_issue || walk_issue;
+  assign dreq_may_o = data_access || mem_fencei || walk_req;
+  assign dreq_fast_o = mem_port_sel;
+
+  // D$ look-ahead (#110). Normally EX's access, captured by the D$ as
+  // the instruction moves to MEM. While MEM keeps the pipeline for
+  // itself it names MEM's own next access: a vector element about to
+  // be accessed (RD with elements left, RW), or an AMO's write phase
+  // during its read phase. The set index lies inside the page offset,
+  // so the virtual address is enough.
+  logic        pre_vls, pre_amo;
+  logic [11:0] pre_ex_addr;
+  assign pre_vls = vls_is && (((vls_ph == VLS_RD) && vls_in_range) ||
+                              (vls_ph == VLS_RW));
+  assign pre_amo = data_access && exmem_ctrl_q.amo && !amo_wr_q;
+  assign pre_ex_addr = ex_rs1[11:0] + idex_imm_q[11:0];
+  assign dpre_valid_o = pre_vls || pre_amo ||
+                        (idex_valid_q && !idex_exc_q &&
+                         (idex_ctrl_q.mem_read || idex_ctrl_q.mem_write));
+  assign dpre_load_o = pre_vls ? exmem_ctrl_q.mem_read
+                     : !pre_amo && idex_ctrl_q.mem_read && !idex_ctrl_q.sc;
+  assign dpre_addr_o = (pre_vls || pre_amo) ? mem_va[11:0] : pre_ex_addr;
   assign fencei_block = mem_fencei;
   assign icache_inval_o = mem_fencei && mem_rsp;
 
@@ -1824,7 +1862,7 @@ module slop_core import slop_pkg::*, slop_cache_pkg::*; (
         dq_pend_q <= 1'b0;
         dq_drop_q <= 1'b0;
       end
-      if (dreq_valid_o && dreq_ready_i) begin
+      if (dreq_valid_o && dreq_ready_i && !drsp_valid_i) begin
         dq_pend_q <= 1'b1;
         dq_walk_q <= !mem_issue;
         dq_drop_q <= 1'b0;
@@ -1871,8 +1909,13 @@ module slop_core import slop_pkg::*, slop_cache_pkg::*; (
       dreq_valid_o |-> (mem_port_sel == mem_issue))
     else $error("core: data-port payload owner differs from the issuing side");
   a_drsp: assert property (@(posedge clk_i) disable iff (!chk_live_q)
-      drsp_valid_i |-> dq_pend_q)
+      drsp_valid_i |-> (dq_pend_q || (mem_issue && dreq_ready_i)))
     else $error("core: data response with no request");
+  a_pre_addr: assert property (@(posedge clk_i) disable iff (!chk_live_q)
+      (idex_valid_q && !idex_exc_q &&
+       (idex_ctrl_q.mem_read || idex_ctrl_q.mem_write)) |->
+      (pre_ex_addr == alu_result[11:0]))
+    else $error("core: look-ahead address differs from EX's");
   a_irsp: assert property (@(posedge clk_i) disable iff (!chk_live_q)
       irsp_valid_i |-> ifq_pend_q)
     else $error("core: fetch response with no request");
@@ -2807,10 +2850,11 @@ module slop_core import slop_pkg::*, slop_cache_pkg::*; (
       tr_w_ff_q <= tr_m_ff_q;
       tr_w_ffv_q <= tr_m_ffv_q;
       tr_w_vregs_q <= tr_m_vregs_q | tr_vls_row;
-      tr_w_st_q <= tr_m_st_q;
-      tr_w_st_addr_q <= tr_m_st_addr_q;
-      tr_w_st_data_q <= tr_m_st_data_q;
-      tr_w_st_size_q <= tr_m_st_size_q;
+      // (A store that hits issues and leaves MEM in the same cycle.)
+      tr_w_st_q <= tr_m_st_q || tr_st_fire;
+      tr_w_st_addr_q <= tr_st_fire ? mem_va : tr_m_st_addr_q;
+      tr_w_st_data_q <= tr_st_fire ? eff_store_data : tr_m_st_data_q;
+      tr_w_st_size_q <= tr_st_fire ? exmem_ctrl_q.funct3[1:0] : tr_m_st_size_q;
       // EX -> MEM (privilege as executed: xRET changes it at
       // this very edge).
       tr_m_instr_q <= idex_instr_q;

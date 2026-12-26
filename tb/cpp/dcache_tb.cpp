@@ -14,8 +14,10 @@
 // random request spacing, including requests presented while
 // the cache is still busy (req_ready low). Checks:
 //   - every load returns the golden (architectural) word;
-//   - exactly one response per request, never in the accept
-//     cycle;
+//   - exactly one response per request, in the accept cycle only
+//     when req_fast_i allows it (look-ahead hits);
+//   - look-ahead hints (pre_*) that are right, wrong, stale, of the
+//     other kind (load/store) or missing never change an answer;
 //   - I/O accesses reach the bus as single beats, in order,
 //     with the exact address/lanes/data, and never as bursts;
 //   - cacheable traffic reaches the bus only as whole-line
@@ -73,6 +75,10 @@ struct Req {
 };
 
 int g_errors = 0;
+
+// Now and then the look-ahead names the request being presented
+// instead of the one after it (a core that is held).
+bool dut_fast_hint(std::mt19937_64& rng) { return rng() % 8 != 0; }
 #define CHECK(c, ...)                                   \
   do {                                                  \
     if (!(c)) {                                         \
@@ -111,7 +117,7 @@ int main(int argc, char** argv) {
   // High PA bits: tag/index extraction must ignore nothing it
   // should not (all pool addresses are below 2^56).
 
-  long checks = 0, n_load = 0, n_store = 0, n_clean = 0, n_io = 0;
+  long checks = 0, n_load = 0, n_store = 0, n_clean = 0, n_io = 0, n_fast = 0;
   for (int phase = 0; phase < 12; ++phase) {
     MbusConfig cfg;
     cfg.seed = 100 + phase;
@@ -159,20 +165,28 @@ int main(int argc, char** argv) {
     dut->rst_ni = 1;
     dut->eval();
 
-    bool have_req = false, pending = false;
+    bool have_req = false, pending = false, have_next = false;
+    Req next{};
     Req cur{};
     std::deque<Beat> io_expect;
     int idle = 0;
     int ops_left = 3000;
     long cyc = 0;
-    while (ops_left > 0 || have_req || pending) {
+    while (ops_left > 0 || have_next || have_req || pending) {
       if (++cyc > 2000000) {
         CHECK(false, "phase %d hang", phase);
         break;
       }
       // New request? (Allowed while the previous response is
       // arriving: the request then waits for req_ready.)
-      if (!have_req && ops_left > 0 && idle == 0) {
+      if (have_next && !have_req && idle == 0) {
+        cur = next;
+        have_req = true;
+        have_next = false;
+        idle = int(rnd(3)) * int(rnd(2));
+      }
+      if (!have_next && ops_left > 0) {
+        Req& cur = next;
         const int r = int(rnd(100));
         const bool last = ops_left == 1;
         if (last || r < 4) {
@@ -184,7 +198,10 @@ int main(int argc, char** argv) {
           cur.wdata = rng();
         } else {
           cur.op = (r < 55) ? kOpLoad : kOpStore;
-          const uint64_t line = lines[rnd(lines.size())];
+          // Half of the accesses stay on the previous one's line, so
+          // buffered stores meet loads of the same and nearby words.
+          static uint64_t line = lines[0];
+          if (rnd(2) || !Cacheable(line)) line = lines[rnd(lines.size())];
           cur.addr = line + 8 * rnd(kLineBytes / 8);
           const int sz = int(rnd(4));
           const int lane = int(rnd(8)) & ~((1 << sz) - 1);
@@ -193,12 +210,19 @@ int main(int argc, char** argv) {
           cur.addr |= uint64_t(lane);
           cur.wdata = rng();
         }
-        have_req = true;
+        have_next = true;
         --ops_left;
-        idle = int(rnd(3));
-      } else if (idle > 0) {
-        --idle;
       }
+      if (idle > 0 && !have_req) --idle;
+      // Look-ahead: mostly the next request, as the core drives it; at
+      // times nothing, or an unrelated access.
+      const int pr = int(rnd(10));
+      const Req& pq = (have_req && !dut_fast_hint(rng)) ? cur : next;
+      dut->pre_valid_i = pr < 9;
+      dut->pre_addr_i = uint16_t((pr < 8 ? pq.addr : rng()) & 0xFFF);
+      dut->pre_load_i = (rnd(16) == 0) ? rnd(2) : (pq.op == kOpLoad);
+      dut->req_may_i = have_req || rnd(8) == 0;
+      dut->req_fast_i = rnd(8) != 0;
       dut->req_valid_i = have_req;
       dut->req_addr_i = cur.addr;
       dut->req_op_i = cur.op;
@@ -208,11 +232,6 @@ int main(int argc, char** argv) {
       MbusDrive(&bus, dut.get());
       dut->eval();
 
-      // Response for the outstanding request.
-      if (dut->rsp_valid_o) {
-        CHECK(pending, "response with nothing outstanding");
-        pending = false;
-      }
       const bool fire = have_req && dut->req_ready_o;
       // Sample the bus beat before the edge.
       const MbusModel::Req br = MbusSample(dut.get());
@@ -221,6 +240,39 @@ int main(int argc, char** argv) {
       if (br.fire && br.len != 0 && br.len != kLineBytes / 8 - 1) bad_burst = true;
       static Req inflight;
       static uint64_t expect_load;
+      // The accept comes first: its response may be in this cycle.
+      if (fire) {
+        CHECK(!pending, "request accepted while one is outstanding");
+        inflight = cur;
+        pending = true;
+        const bool c = cache_en && Cacheable(cur.addr);
+        if (cur.op == kOpLoad) {
+          expect_load = golden.Get(cur.addr);
+          ++n_load;
+          if (!c) { io_expect.push_back({cur.addr, cur.be, false, 0}); ++n_io; }
+        } else if (cur.op == kOpStore) {
+          golden.Put(cur.addr, cur.be, cur.wdata);
+          ++n_store;
+          if (!c) {
+            io_expect.push_back({cur.addr, cur.be, true, cur.wdata});
+            ++n_io;
+          }
+        } else {
+          ++n_clean;
+        }
+        have_req = false;
+      }
+      // Response for the outstanding request.
+      if (dut->rsp_valid_o) {
+        CHECK(pending, "response with nothing outstanding");
+        if (fire) {
+          CHECK(dut->req_fast_i, "response in the accept cycle without req_fast_i");
+          CHECK(inflight.op != kOpClean && cache_en && Cacheable(inflight.addr),
+                "phase %d same-cycle response to an uncached access", phase);
+          ++n_fast;
+        }
+        pending = false;
+      }
       if (dut->rsp_valid_o && inflight.op == kOpLoad) {
         CHECK(dut->rsp_rdata_o == expect_load,
               "phase %d load 0x%llx got 0x%016llx want 0x%016llx", phase,
@@ -258,35 +310,15 @@ int main(int argc, char** argv) {
         io_seen.clear();
         io_expect.clear();
       }
-      if (fire) {
-        CHECK(!pending, "request accepted while one is outstanding");
-        inflight = cur;
-        pending = true;
-        const bool c = cache_en && Cacheable(cur.addr);
-        if (cur.op == kOpLoad) {
-          expect_load = golden.Get(cur.addr);
-          ++n_load;
-          if (!c) { io_expect.push_back({cur.addr, cur.be, false, 0}); ++n_io; }
-        } else if (cur.op == kOpStore) {
-          golden.Put(cur.addr, cur.be, cur.wdata);
-          ++n_store;
-          if (!c) {
-            io_expect.push_back({cur.addr, cur.be, true, cur.wdata});
-            ++n_io;
-          }
-        } else {
-          ++n_clean;
-        }
-        have_req = false;
-      }
       dut->clk_i = 1;
       dut->eval();
       bus.Edge(br);
     }
     CHECK(!bad_burst, "phase %d illegal burst on the bus", phase);
   }
-  std::printf("dcache_tb: %ld checks, %ld loads, %ld stores, %ld cleans, %ld I/O, %d errors\n",
-              checks, n_load, n_store, n_clean, n_io, g_errors);
+  std::printf("dcache_tb: %ld checks, %ld loads, %ld stores, %ld cleans, %ld I/O, "
+              "%ld same-cycle hits, %d errors\n",
+              checks, n_load, n_store, n_clean, n_io, n_fast, g_errors);
   dut->final();
   if (const char* cov = std::getenv("COV_FILE")) context.coveragep()->write(cov);
   if (g_errors != 0) {
