@@ -32,7 +32,7 @@ CACHE_RTL := rtl/core/slop_sram_sp.sv \
              rtl/core/slop_icache.sv rtl/core/slop_dcache.sv \
              rtl/core/slop_bus_arb.sv rtl/core/slop_cpu.sv
 
-.PHONY: test lint core-test riscv-tests openroad compliance clean
+.PHONY: regs regs-check test lint core-test riscv-tests openroad compliance clean
 test: ## B/Zicond/scalar-crypto unit TB + slop_host host test (needs python3, verilator, cc)
 	$(MAKE) -C sim bext
 	$(MAKE) -C fpga/host test
@@ -69,6 +69,19 @@ lint: ## Verilator lint on all synthesizable RTL
 	verilator --lint-only -Wall -Wno-DECLFILENAME -Irtl/core --top-module slop_fpga_ocl "-GRAM_SIZE=64'h1400000000" "-GHBM_PRESENT=1'b1" $(CORE_RTL) $(CACHE_RTL) $(RTL) $(FPGA_OCL_RTL)
 	verilator --lint-only -Wall -Wno-DECLFILENAME --top-module slop_axi_memeng -GAXI_DATA_W=64 rtl/fpga/slop_axi_memeng.sv
 	verilator --lint-only -Wall -Wno-DECLFILENAME --top-module slop_axi_decerr rtl/fpga/slop_axi_decerr.sv
+
+# CSR description (docs/CSRS.md): the compiler lives in build/regs-venv.
+REGS_VENV := $(BUILD)/regs-venv
+$(REGS_VENV)/stamp: regs/requirements.txt
+	python3 -m venv $(REGS_VENV)
+	$(REGS_VENV)/bin/pip install -q --disable-pip-version-check -r $<
+	touch $@
+
+regs: $(REGS_VENV)/stamp ## Regenerate everything derived from regs/slop_csrs.rdl
+	$(REGS_VENV)/bin/python regs/gen_regs.py
+
+regs-check: $(REGS_VENV)/stamp ## Fail if a generated CSR file is out of date
+	$(REGS_VENV)/bin/python regs/gen_regs.py --check
 
 core-test: ## In-house core C++ Verilator TBs + directed asm + coverage (issue #18)
 	$(MAKE) -C sim

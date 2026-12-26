@@ -207,7 +207,8 @@ part of the regression):
 
 The programmer's guide — toolchain, memory map, SDK API, running in
 simulation and on F2, interrupts, vector, performance counters and
-gotchas — is [`docs/PROGRAMMING.md`](docs/PROGRAMMING.md).
+gotchas — is [`docs/PROGRAMMING.md`](docs/PROGRAMMING.md). Every control
+and status register is listed in [`docs/CSRS.md`](docs/CSRS.md).
 
 ## Status and evidence
 
@@ -254,7 +255,7 @@ on a branch and merges to `main` only with its gates and evidence.
 | [#61 Single-core performance push](https://github.com/bubblebabyboi/slopcore/issues/61) | **In progress**: 64-bit fetch and branch prediction merged ([#109](https://github.com/bubblebabyboi/slopcore/issues/109), [#57](https://github.com/bubblebabyboi/slopcore/issues/57)), and cache hits no longer stall ([#110](https://github.com/bubblebabyboi/slopcore/issues/110)); vector loads and stores move 8 bytes at a time ([#111](https://github.com/bubblebabyboi/slopcore/issues/111)); taken branches lose no fetch cycle when their target is buffered ([#138](https://github.com/bubblebabyboi/slopcore/issues/138)); multiplies no longer hold the pipeline ([#135](https://github.com/bubblebabyboi/slopcore/issues/135)); vector floating point takes a new element every cycle ([#112](https://github.com/bubblebabyboi/slopcore/issues/112)) |
 | [#71 SDK](https://github.com/bubblebabyboi/slopcore/issues/71) | Planned: one command to build, run and debug from your own computer |
 | [#72 Networking](https://github.com/bubblebabyboi/slopcore/issues/72) | Planned: Ethernet, TCP/UDP, SSH, HTTPS, email, text messages |
-| [#114 CSRs in SystemRDL](https://github.com/bubblebabyboi/slopcore/issues/114) | Planned |
+| [#114 CSRs in SystemRDL](https://github.com/bubblebabyboi/slopcore/issues/114) | **In progress**: every register is described once, in [`regs/slop_csrs.rdl`](regs/slop_csrs.rdl); the C header, the [register reference](docs/CSRS.md) and a test of the hardware are generated from it |
 | [#115 Wall-clock timer](https://github.com/bubblebabyboi/slopcore/issues/115) | Planned |
 | [#25 Crypto engine](https://github.com/bubblebabyboi/slopcore/issues/25) | **Dropped**: engine removed, SSH and HTTPS use the CPU's AES, SHA-2 and multiply instructions |
 | [#24 Verification + CI](https://github.com/bubblebabyboi/slopcore/issues/24) | **Done** |

@@ -1,0 +1,6 @@
+# The SystemRDL compiler PeakRDL is built on, for `make regs`.
+systemrdl-compiler==1.33.0
+antlr4-python3-runtime==4.13.2
+colorama==0.4.6
+Markdown==3.11.5
+typing_extensions==4.16.0

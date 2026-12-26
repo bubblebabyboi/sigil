@@ -98,7 +98,7 @@ TESTS    := rv64i_directed rv64m_directed md_directed md_irq_directed md_kill_di
             irq_mie_io_sweep_directed fs_dirty_load_directed spec_fetch_io_directed \
             store_buffer_directed
 
-.PHONY: core-single all alu muldiv muldiv_mc decoder regfile csr plic mmu fpu fpu-ds1 bext rvc vec vec-xinit icache dcache core core-par core-quick core-ds1 core-xinit sw coverage clean riscv-tests riscv-dv \
+.PHONY: core-single all alu muldiv muldiv_mc decoder regfile csr csr-desc plic mmu fpu fpu-ds1 bext rvc vec vec-xinit icache dcache core core-par core-quick core-ds1 core-xinit sw coverage clean riscv-tests riscv-dv \
         core-mdcomb srammacro directed-bins \
         axibridge fpgatop-quick fpgatop-f2-quick fpgatop fpgatop-rvtests fpgatop-hello \
         fpgaocl-quick fpgaocl examples examples-bins fpgatop-examples fpgatop-f2-examples
@@ -199,7 +199,21 @@ $(BUILD)/csr_tb_fpga: $(ROOT)/tb/cpp/csr_tb.cpp $(RTL)/slop_csr.sv | $(BUILD) $(
 	  -o $(abspath $(BUILD)/csr_tb_fpga) $(RTL)/slop_csr.sv \
 	  $(abspath $(ROOT)/tb/cpp/csr_tb.cpp)
 
-csr: $(BUILD)/csr_tb $(BUILD)/csr_tb_fpga
+# The RTL against the CSR description (regs/slop_csrs.rdl via csr_desc.h).
+CSRDESC_SRC := $(ROOT)/tb/cpp/csr_desc_tb.cpp $(ROOT)/tb/cpp/csr_desc.h $(RTL)/slop_csr.sv
+$(BUILD)/csr_desc_tb: $(CSRDESC_SRC) | $(BUILD) $(OBJ)
+	$(VERILATOR) $(VFLAGS) $(OBJ)/csrdesc --top-module slop_csr \
+	  -o $(abspath $@) $(RTL)/slop_csr.sv $(abspath $<)
+$(BUILD)/csr_desc_tb_fpga: $(CSRDESC_SRC) | $(BUILD) $(OBJ)
+	$(VERILATOR) $(VFLAGS) $(OBJ)/csrdesc_fpga --top-module slop_csr "-GFPGA_TIMING=1'b1" \
+	  -o $(abspath $@) $(RTL)/slop_csr.sv $(abspath $<)
+
+csr-desc: $(BUILD)/csr_desc_tb $(BUILD)/csr_desc_tb_fpga
+	cd $(BUILD) && COV_FILE=cov_csr_desc.dat ./csr_desc_tb
+	cd $(BUILD) && COV_FILE=nocov_csr_desc_fpga.dat ./csr_desc_tb_fpga | sed 's/TB PASS.*/& [FPGA_TIMING]/' | tee csr_desc_fpga.log; \
+	  grep -q "TB PASS" csr_desc_fpga.log
+
+csr: csr-desc $(BUILD)/csr_tb $(BUILD)/csr_tb_fpga
 	cd $(BUILD) && COV_FILE=cov_csr.dat ./csr_tb
 	cd $(BUILD) && { COV_FILE=nocov_csr_fpga.dat ./csr_tb_fpga > csr_fpga.log 2>&1 || { cat csr_fpga.log; exit 1; }; } && \
 	  tail -1 csr_fpga.log | sed 's/$$/ [FPGA_TIMING]/'

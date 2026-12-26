@@ -1,0 +1,28 @@
+// What a RISC-V CSR has beyond plain SystemRDL. gen_regs.py reads these.
+
+// ---- registers ----
+// Section of the RISC-V specification that defines the register.
+property spec { type = string; component = reg; };
+// Same storage as another register: bit i here is bit i + view_shift there.
+property view_of { type = string; component = reg; };
+property view_shift { type = longint unsigned; component = reg; default = 0; };
+// Bit i reads 0 and ignores writes unless bit i + delegated_shift of that
+// register is 1.
+property delegated_by { type = string; component = reg; };
+property delegated_shift { type = longint unsigned; component = reg; default = 0; };
+// In a guest (V = 1) this address accesses that register instead.
+property guest { type = string; component = reg; };
+// Extra condition for access: "FS" or "VS" (mstatus field not Off), "TVM"
+// (mstatus.TVM = 0 in S-mode, hstatus.VTVM = 0 in VS-mode).
+property needs { type = string; component = reg; };
+// Below M-mode, needs this bit of the counteren registers.
+property counter_bit { type = longint unsigned; component = reg; };
+// Number of an array's first element (mhpmcounter3).
+property first_index { type = longint unsigned; component = reg; default = 0; };
+
+// ---- fields ----
+// Writing a value that the field's encode list does not have: "zero" makes
+// the field 0, "drop" leaves the whole register as it was.
+property illegal { type = string; component = field; };
+// Once 1, stays 1 until reset and protects its group.
+property locks { type = boolean; component = field; default = false; };

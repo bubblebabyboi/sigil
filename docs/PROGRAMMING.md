@@ -199,7 +199,8 @@ Include `slop.h` and nothing else. The SDK sources are:
 
 **CSRs, counters and barriers:** `slop_csr_read(csr)`,
 `slop_csr_write/set/clear(csr, v)` (names such as `mstatus`, `mie`,
-`frm`, `vlenb`), `slop_rdcycle()`, `slop_rdinstret()`,
+`frm`, `vlenb`; `slop_csr.h` has every register's number and field
+masks, listed in [CSRS.md](CSRS.md)), `slop_rdcycle()`, `slop_rdinstret()`,
 `slop_rdtime()`, `slop_perf_now()` / `slop_perf_since()`,
 `slop_delay_cycles(n)`, `slop_fence()`, `slop_fence_i()`,
 `slop_wfi()`.

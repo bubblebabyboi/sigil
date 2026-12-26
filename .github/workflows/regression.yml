@@ -62,6 +62,9 @@ jobs:
             grep -E "PASS" build-ci-test.log || true
           } >> "$GITHUB_STEP_SUMMARY"
 
+      - name: Check the generated CSR files (regs/slop_csrs.rdl)
+        run: make regs-check
+
       - name: Run Verilator lint
         run: make lint
 

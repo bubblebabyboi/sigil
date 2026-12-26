@@ -51,6 +51,8 @@ import subprocess
 import sys
 from dataclasses import dataclass, field
 
+from csr_names import CSR_NAMES
+
 MASK64 = (1 << 64) - 1
 
 SPIKE_TRAPS = {
@@ -84,19 +86,6 @@ FABI = ["ft0", "ft1", "ft2", "ft3", "ft4", "ft5", "ft6", "ft7", "fs0",
         "fs1", "fa0", "fa1", "fa2", "fa3", "fa4", "fa5", "fa6", "fa7",
         "fs2", "fs3", "fs4", "fs5", "fs6", "fs7", "fs8", "fs9", "fs10",
         "fs11", "ft8", "ft9", "ft10", "ft11"]
-CSR_NAMES = {
-    0x001: "fflags", 0x002: "frm", 0x003: "fcsr", 0x008: "vstart",
-    0x009: "vxsat", 0x00A: "vxrm", 0x00F: "vcsr", 0x100: "sstatus",
-    0x104: "sie", 0x105: "stvec", 0x106: "scounteren", 0x10A: "senvcfg",
-    0x140: "sscratch", 0x141: "sepc", 0x142: "scause", 0x143: "stval",
-    0x144: "sip", 0x180: "satp", 0x300: "mstatus", 0x301: "misa",
-    0x302: "medeleg", 0x303: "mideleg", 0x304: "mie", 0x305: "mtvec",
-    0x306: "mcounteren", 0x30A: "menvcfg", 0x320: "mcountinhibit",
-    0x340: "mscratch", 0x341: "mepc", 0x342: "mcause", 0x343: "mtval",
-    0x344: "mip", 0x34A: "mtinst", 0x34B: "mtval2", 0x3A0: "pmpcfg0",
-    0x3A2: "pmpcfg2", 0xC20: "vl", 0xC21: "vtype",
-}
-CSR_NAMES.update({0x3B0 + i: "pmpaddr%d" % i for i in range(16)})
 # CSR bits whose value is implementation-defined and differs between the
 # two, left out of CSR-write comparisons (docs/VERIFICATION.md):
 # mideleg bit 12 (SGEIP) reads one on Spike with H even with no guest
