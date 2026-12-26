@@ -51,6 +51,8 @@ Predictor MakePredictor(const PredictorConfig& cfg);
 // Guesses x at fetch. Histories and the return stack continue with what
 // really happened: a wrong path is flushed and they are restored.
 Guess Predict(Predictor* p, const Inst& x);
+// Whether fetch would leave the straight line at x now. Changes nothing.
+bool LooksTaken(const Predictor& p, const Inst& x);
 // Trains the direction tables, when the branch executes or retires.
 void Train(Predictor* p, const Inst& x, const Guess& g);
 

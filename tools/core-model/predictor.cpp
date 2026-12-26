@@ -22,22 +22,22 @@ void Count(int8_t* c, bool up, int low, int high) {
   if (!up && *c > low) --*c;
 }
 
-void PredictDirection(Predictor* p, const Inst& x, Guess* g) {
+void PredictDirection(const Predictor& p, const Inst& x, Guess* g) {
   const uint64_t pc = x.pc >> 1;
   uint64_t index = pc;
-  if (p->kind == Predictor::kGshare) index ^= p->recent;
-  g->index[0] = index & (p->base.size() - 1);
-  g->taken = p->base[g->index[0]] >= 2;
-  if (p->kind != Predictor::kTage) return;
+  if (p.kind == Predictor::kGshare) index ^= p.recent;
+  g->index[0] = index & (p.base.size() - 1);
+  g->taken = p.base[g->index[0]] >= 2;
+  if (p.kind != Predictor::kTage) return;
   // The table with the longest history that knows this branch decides.
   const uint32_t base_index = g->index[0];
   const bool base_taken = g->taken;
   g->other_taken = g->provider_taken = base_taken;
-  for (size_t i = 0; i < p->tables.size(); i++) {
-    const int lg = Log2(p->tables[i].size());
-    g->index[i] = (pc ^ pc >> lg ^ Fold(*p, p->lengths[i], lg)) & (p->tables[i].size() - 1);
-    g->tag[i] = (pc ^ Fold(*p, p->lengths[i], 10) ^ Fold(*p, p->lengths[i], 9) << 1) & 1023;
-    const TaggedEntry& e = p->tables[i][g->index[i]];
+  for (size_t i = 0; i < p.tables.size(); i++) {
+    const int lg = Log2(p.tables[i].size());
+    g->index[i] = (pc ^ pc >> lg ^ Fold(p, p.lengths[i], lg)) & (p.tables[i].size() - 1);
+    g->tag[i] = (pc ^ Fold(p, p.lengths[i], 10) ^ Fold(p, p.lengths[i], 9) << 1) & 1023;
+    const TaggedEntry& e = p.tables[i][g->index[i]];
     if (e.tag != g->tag[i]) continue;
     g->other_taken = g->provider_taken;
     g->provider_taken = e.counter >= 0;
@@ -105,7 +105,7 @@ Guess Predict(Predictor* p, const Inst& x) {
   if (x.cls == kBranch) {
     g.taken = x.taken;
     if (p->kind != Predictor::kPerfect) {
-      PredictDirection(p, x, &g);
+      PredictDirection(*p, x, &g);
       p->recent = p->recent << 1 | x.taken;
       if (p->kind == Predictor::kTage) {
         p->history.push_back(x.taken);
@@ -125,6 +125,14 @@ Guess Predict(Predictor* p, const Inst& x) {
   }
   if (p->kind == Predictor::kPerfect) g.wrong = false;
   return g;
+}
+
+bool LooksTaken(const Predictor& p, const Inst& x) {
+  if (x.cls != kBranch) return x.cls == kJal || x.ret;
+  if (p.kind == Predictor::kPerfect) return x.taken;
+  Guess g;
+  PredictDirection(p, x, &g);
+  return g.taken;
 }
 
 void Train(Predictor* p, const Inst& x, const Guess& g) {
