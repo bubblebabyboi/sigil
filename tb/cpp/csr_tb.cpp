@@ -889,9 +889,9 @@ int main(int argc, char** argv) {
       }
       return m;
     };
-    const uint64_t kStep[] = {1, 2, 512, 1024, 4096, 1ull << 19, 1ull << 20};
+    const uint64_t kStep[] = {1, 2, 512, 1024, 4096, 1ull << 17, 1ull << 18, 1ull << 19};
     auto near = [&]() {  // a word address near an edge
-      uint64_t a = 0x20000000ull + rnd(4) * kStep[rnd(7)] + rnd(3) * (1ull << 19);
+      uint64_t a = 0x20000000ull + rnd(4) * kStep[rnd(8)] + rnd(3) * (1ull << 19);
       return a + rnd(5) - 2;
     };
     uint64_t checks = 0, waits = 0;
@@ -899,6 +899,15 @@ int main(int argc, char** argv) {
       if (round % 4 == 0) {  // a reset also drops the lock bits
         d->rst_ni = 0; d->eval(); tick(); d->rst_ni = 1; d->eval();
         for (int i = 0; i < 16; ++i) cfg[i] = 0, adr[i] = 0;
+      }
+      // Half of the time an access is waiting while the PMP changes: its
+      // verdict must be of the new state.
+      if (rnd(2)) {
+        d->pmp_vld_i = 7;
+        d->pmp_addr_a_i = near() * 4;
+        d->pmp_addr_b_i = near() * 4;
+        d->pmp_wide_b_i = 0;
+        for (int n = static_cast<int>(rnd(4)); n > 0; --n) tick();
       }
       for (int n = rnd(12) + 1; n > 0; --n) {
         const int i = static_cast<int>(rnd(16));
@@ -919,7 +928,7 @@ int main(int argc, char** argv) {
       }
       for (int k = 0; k < 12; ++k) {
         // 8-byte accesses are aligned: misaligned ones trap before this.
-        const uint64_t pa = near() * 4 + rnd(4), pc = (near() * 4) & ~7ull;
+        const uint64_t pa = (k || rnd(2)) ? near() * 4 + rnd(4) : d->pmp_addr_a_i, pc = (near() * 4) & ~7ull;
         const int aa = static_cast<int>(rnd(3)), ab = static_cast<int>(rnd(4)), ac = static_cast<int>(rnd(2));
         const bool ma = rnd(3) == 0, mb = rnd(3) == 0, wb = rnd(2);
         const uint64_t pb = wb ? (near() * 4) & ~7ull : near() * 4 + rnd(4);
