@@ -1,0 +1,12 @@
+#   puts [format "NETCHECK %-13s nets=%-5d %-17s nets=%-5d e.g. %s" $on [llength $n1] $off [llength $n0] [lindex $n1 0]]
+NETCHECK g_ireg        nets=4593  g_ireg_off        nets=0     e.g. SLOP/u_top/g_ireg.ir_va_q_reg[63][0]
+NETCHECK g_dreg        nets=5257  g_dreg_off        nets=0     e.g. SLOP/u_top/u_soc/u_cpu/u_core/g_dreg.dl_wf
+NETCHECK g_mc_req      nets=0     g_mc_req_off      nets=0     e.g. 
+NETCHECK g_vls_end     nets=0     g_vls_end_off     nets=0     e.g. 
+NETCHECK g_port_sel    nets=0     g_port_sel_off    nets=0     e.g. 
+NETCHECK g_dl          nets=74    g_dl_off          nets=0     e.g. SLOP/u_top/u_soc/u_cpu/u_core/g_dl.agu[10]
+NETCHECK g_wr_attempt  nets=0     g_wr_attempt_off  nets=0     e.g. 
+NETCHECK g_pmp_par     nets=916   g_pmp_par_off     nets=0     e.g. SLOP/u_top/u_soc/u_cpu/u_core/g_pmp_par.hit00_out
+NETCHECK g_oreg        nets=389   g_noreg           nets=0     e.g. SLOP/u_top/u_soc/u_cpu/u_core/u_vec/g_oreg.out_q[0][63]_i_3_n_0
+# puts "NETCHECK done"
+NETCHECK done

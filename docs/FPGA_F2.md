@@ -225,7 +225,7 @@ settable at run time (`slop_host --recipe-b N` →
 |---|---:|---|
 | **B1** (default) | **62.5 MHz** | **interim label for the first AFI** — F0 closed ~68 MHz OOC; the CL build closes 16 ns with +0.147 ns |
 | B4 | 75 MHz | after partial #53 progress |
-| B5 | 100 MHz | #53: closes 10 ns with `--fpga-timing` (core +0.336 ns); AFI built, not yet run on an F2 ([below](#100-mhz-core-clock-53-afi-built-not-yet-run-on-an-f2)) |
+| **B5** | **100 MHz** | #53: closes 10 ns with `--fpga-timing` (core +0.133 ns); the public AFI ([below](#flash-slopcore-on-your-own-f2)) |
 
 Groups A/C/HBM are instantiated (the SDK's clkgen calls program and
 poll every MMCM) but unused, left at the HDK defaults A1/C0/H2. The
@@ -423,7 +423,7 @@ timeout, 3 setup error.
 Upload the DCP tarball to S3 and `create-fpga-image` (owner sign-off on
 region/budget), make the AFI/AGFI public, load it on an `f2.6xlarge`
 and run the F5 sequence with `slop_host`; nothing here has run on F2
-hardware yet. Raise `--recipe-b` to B5 once #53 closes 100 MHz.
+hardware yet. The 100 MHz build uses `--recipe-b B5`.
 
 ## Linux platform: 64 GiB DDR4 + 16 GiB HBM, devices, console (#65 #66 #67 #62 #63)
 
@@ -619,76 +619,38 @@ sudo fpga/host/slop_host --memtest all                      # full-range DDR4 + 
   finisher, error capture, PCIS read-back of the core's DDR4/HBM lines),
   `test_slop_hash`, `test_slop_host_cosim`.
 
-## 100 MHz core clock (#53): AFI built, not yet run on an F2
-
-The #73 Linux platform with #53's FPGA timing structures, with the core
-on AWS_CLK_GEN recipe B5 (`clk_extra_b1` = 100 MHz) instead of B1
-(62.5 MHz). It is **private** for now and has passed static timing only:
-the F2 smoke tests and the Debian boot at 100 MHz are still to be run,
-and the 62.5 MHz AFI below stays the public one until then.
-
-| | |
-|---|---|
-| AGFI | `agfi-05cbbdc9f2ee7b87b` (AFI `afi-090769c4f8c375270`, us-east-1), name `slop-linux-100mhz-2026_10_22-232507`; load permission: private |
-| Core clock | 100 MHz (AWS_CLK_GEN B5; OCL `CLK_KHZ` = 100000); HBM AXI 250 MHz (H0) |
-| Memory, devices | as the 62.5 MHz Linux AFI: DDR4 64 GiB + HBM 16 GiB, finisher, RTC, OCL v4 |
-| Built from | branch `53-100mhz-afi` commit `cf63ab8` = `73-oops-fix` (walker-race fix) + `53-mem-stage-pipeline` up to `d8d5e92` (#53 ISA review round 2 fixes); `fpga/scripts/build_cl_slop.sh --recipe-b B5 --recipe-hbm H0 --fpga-timing` (`SLOP_FPGA_TIMING` + `SLOP_VRF_OREG`), aws-fpga v2.3.5, Vivado 2025.2, unencrypted DCP (`2026_10_22-232507.Developer_CL.tar`, sha256 `0fe4b1ea0ddf4d40ebc04c5d5925f5bc52abdae82bb1ce24bf87c9a6150ca24c`) |
-| Timing | all constraints met: design WNS +0.033 ns (AWS DDR crossbar IP, 250 MHz), core +0.336 ns at 10 ns, WHS +0.005 ns ([`evidence/f2-100mhz-cl-2026-10-22/`](evidence/f2-100mhz-cl-2026-10-22/README.md)) |
-| Linux device tree | **`slop-f2-100.dtb`** (`timebase-frequency` 100000000; [`LINUX.md` §4.2](LINUX.md#42-by-hand-the-slop_host-command-reference)) |
-
-To try it on your own F2, load it instead of the public AFI (it works
-only for accounts it has been shared with until it is made public):
-
-```sh
-sudo fpga-load-local-image -S 0 -I agfi-05cbbdc9f2ee7b87b -H
-sudo fpga/host/slop_host --info          # core_clk_khz=100000, dtb=slop-f2-100.dtb
-SLOP_AGFI=agfi-05cbbdc9f2ee7b87b ~/bin/slop-linux   # picks slop-f2-100.dtb itself
-```
-
-This needs the `slop_host` and `slop-linux` of #53 (branch
-`53-100mhz-afi` until it is merged): `slop_host --info`, the DTB choice
-and the timebase check. With a release that has no `slop-f2-100.dtb`,
-`slop-linux` boots `slop-f2.dtb` and `slop_host` sets its timebase to
-100 MHz (it says so). Older versions boot `slop-f2.dtb` unchanged on
-this AFI, so Linux time would run 1.6 times too fast.
-
 ## Flash Slopcore on your own F2
 
 The whole Slopcore SoC — in-house RV64GCV core (vector unit, L1 caches),
 crypto/hash engine, CLINT/PLIC/UART/boot ROM, test finisher, RTC — with all
 **64 GiB of DDR4 and 16 GiB of HBM** is published as a **public AFI**.
-Proven on hardware 2026-10-22 (#73): Debian 13 boots on this AFI to a
-login prompt in 5 min 48 s and passes 22/22 acceptance checks plus a
-save/reload of its disk
-([`evidence/linux-debian-73-2026-10-22/f2-boot-fixed/`](evidence/linux-debian-73-2026-10-22/f2-boot-fixed/)).
-The memory platform (full-range memory tests of both memories, firmware,
-SDK examples, console, finisher, bulk load/save, at a measured 62.5 MHz)
-was proven on the previous build of the same CL
-([`evidence/f2-platform-73-2026-10-22/`](evidence/f2-platform-73-2026-10-22/SUMMARY.md));
-this AFI's RTL differs from it only in the core's MMU walker
-(`slop_core.sv`, `slop_mmu.sv`: the walker-race fix, #74, and an atomic
-Svadu A/D update; `git diff e641930 31a1568 -- rtl/` touches nothing else).
+Proven on hardware 2026-12-26 at a measured 100 MHz (#53, #32): Debian 13
+boots on this AFI to a login prompt in @LOGIN@ and passes @CHK@
+acceptance checks plus a save/reload of its disk, and the AFI @PLAT@
+([`evidence/f2-100mhz-release-2026-12-26/`](evidence/f2-100mhz-release-2026-12-26/README.md)).
 
 **To boot Debian on it, see [`LINUX.md` §4](LINUX.md#4-boot-debian-on-your-f2)**:
 after the playground setup below, `~/bin/slop-linux` downloads the
 release's OpenSBI, kernel, device tree and Debian disk, loads this AFI
-and boots to a login prompt, keeping your disk across sessions (Debian
-passed 22/22 checks on the F2 with the `slop_host` command that
-`slop-linux` wraps, and `slop-linux` passed its tests against a
-simulated host). For
+and boots to a login prompt, keeping your disk across sessions. For
 bare-metal programs see [`PROGRAMMING.md`](PROGRAMMING.md#8-running-on-aws-f2).
 
 | | |
 |---|---|
-| AGFI | **`agfi-0c8aa56fde1a48495`** (AFI `afi-059766f9a85c6d39a`, us-east-1) |
+| AGFI | **`agfi-001832f8948ac0d11`** (AFI `afi-01de4c95d3a179598`, us-east-1) |
 | Shell / PCI | Small Shell `0x10212415` / `0x1D0F:0xF054` |
-| Core clock | 62.5 MHz (AWS_CLK_GEN B1, interim until #53 closes 100 MHz); HBM AXI 250 MHz (H0) |
+| Core clock | 100 MHz (AWS_CLK_GEN B5); HBM AXI 250 MHz (H0) |
 | Memory | DDR4 64 GiB at PA `0x8000_0000`, HBM 16 GiB at PA `0x10_8000_0000` ([`LINUX_PLATFORM.md`](LINUX_PLATFORM.md)) |
-| Built from | commit `31a1568`, aws-fpga v2.3.5, Vivado 2025.2, unencrypted DCP (release asset `sigil_f2_linux_cl_dcp_31a1568.Developer_CL.tar`, sha256 `9dd83d291f2bea57026f3eb1d623c89260273fb0c051be318ecbba449a30d246`) |
-| Timing, size | all constraints met, post-route WNS +0.095 ns (core clock, 16 ns), HBM AXI +0.198 ns (4 ns); 131,259 LUTs (10.08% of the VU47P) for the CL, 82,201 for the SoC + OCL block ([`evidence/f2-platform-73-oopsfix-2026-10-22/`](evidence/f2-platform-73-oopsfix-2026-10-22/vivado/build-steps.txt)) |
+| Built from | commit `6d9bb6b` with `--recipe-b B5 --recipe-hbm H0 --fpga-timing`, aws-fpga v2.3.5, Vivado 2025.2, unencrypted DCP (release asset `slop_f2_linux_cl_dcp_6d9bb6b.Developer_CL.tar`, sha256 `c5de4485a6fe4920c9a639e15205fdbf15e2c11f7cedeff18110694437541fa1`) |
+| Timing, size | all constraints met: core clock +0.133 ns at 10 ns, HBM AXI +0.347 ns at 4 ns, hold +0.010 ns; 131,424 LUTs (10.10% of the VU47P) for the CL, 82,553 for the SoC + OCL block ([`evidence/f2-100mhz-release-2026-12-26/`](evidence/f2-100mhz-release-2026-12-26/README.md)) |
+| Linux device tree | `slop-f2-100.dtb` (`timebase-frequency` 100000000) |
 
 Earlier AFIs, kept as history:
 
+- `agfi-0c8aa56fde1a48495` (`afi-059766f9a85c6d39a`, commit `31a1568`,
+  2026-10-22, release `sigil-linux-f2-2026-10-22`): the same platform at
+  62.5 MHz. Boots Debian (5 min 48 s, 22/22 checks), but has the core
+  bugs fixed since (#76–#82, #127).
 - `agfi-0a1fd54ef68bdc754` (`afi-035809e576d7ea8d5`, commit `e641930`,
   2026-10-22): the first 64 GiB + 16 GiB platform build. **Superseded;
   do not use it for Linux**: its core has the MMU walker race (#74), and
@@ -716,7 +678,7 @@ Earlier AFIs, kept as history:
    sdk_setup.sh)`.
 3. Load the public Slopcore AFI and check it:
    ```sh
-   sudo fpga-load-local-image -S 0 -I agfi-0c8aa56fde1a48495 -H
+   sudo fpga-load-local-image -S 0 -I agfi-001832f8948ac0d11 -H
    sudo fpga-describe-local-image -S 0 -H     # status 'loaded', 0x1d0f:0xf054
    ```
 4. Build the host runtime and your payloads:
@@ -733,13 +695,13 @@ Earlier AFIs, kept as history:
    # baremetal: load at 0x8000_0000, release reset, stream the UART
    sudo fpga/host/slop_host --bin build/soc-tests/crypto_soc_test.bin
    # Linux: OpenSBI fw_jump + kernel Image + DTB (+ disk in the pmem window)
-   sudo fpga/host/slop_host --linux --fw fw_jump.bin --image Image --dtb slop-f2.dtb \
+   sudo fpga/host/slop_host --linux --fw fw_jump.bin --image Image --dtb slop-f2-100.dtb \
         --load 0xC80000000=disk.ext4 --save 0xC80000000=disk-saved.ext4:8G --console
    ```
    The host prints the UART, stops on the test finisher or a pass/fail
    marker, and reports the **measured core clock**. The first run after an
    AFI load zeroes all DDR4 once (≈17 s; DDR4 has ECC, #62). The Linux
-   files are assets of the release `sigil-linux-f2-2026-10-22`; the full
+   files are assets of the release `slop-linux-f2-2026-12-26`; the full
    Linux command, the disk and what a power-off saves are in
    [`LINUX.md` §4.2](LINUX.md#42-by-hand-the-slop_host-command-reference).
 
